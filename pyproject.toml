@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jarvis-ultron"
+version = "0.1.0"
+description = "JARVIS / FRIDAY / ULTRON modes assistant — clean-room scaffold inspired by OpenUltron/OpenJarvis"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+voice = ["pyttsx3>=2.90", "faster-whisper>=1.0", "sounddevice>=0.4"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+jarvis-ultron = "jarvis_ultron.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jarvis_ultron"]

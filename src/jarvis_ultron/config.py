@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+
+@dataclass
+class Settings:
+    brain: str = "mock"  # mock | ollama | openrouter
+    ollama_base: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3.5:2b"
+    openrouter_api_key: str = ""
+    openrouter_model: str = "openrouter/free"
+    db_path: str = "data/jarvis_ultron.db"
+    user_name: str = ""
+    allow_actions: bool = False
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            brain=os.environ.get("JARVIS_BRAIN", "mock"),
+            ollama_base=os.environ.get("OLLAMA_BASE", "http://127.0.0.1:11434"),
+            ollama_model=os.environ.get("OLLAMA_MODEL", "qwen3.5:2b"),
+            openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
+            openrouter_model=os.environ.get("OPENROUTER_MODEL", "openrouter/free"),
+            db_path=os.environ.get("JARVIS_DB", "data/jarvis_ultron.db"),
+            user_name=os.environ.get("JARVIS_USER_NAME", ""),
+            allow_actions=os.environ.get("JARVIS_ALLOW_ACTIONS", "") == "1",
+        )
