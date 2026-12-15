@@ -36,8 +36,21 @@ class MemoryStore:
                 due_at TEXT NOT NULL,
                 done INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS vectors (
+                key TEXT PRIMARY KEY,
+                embedding TEXT NOT NULL,
+                model TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS jobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                interval_minutes INTEGER NOT NULL,
+                query TEXT NOT NULL,
+                last_run_at TEXT
+            );
             """
         )
+        self._embedder = None
         try:
             self._conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(key, value)")
             self._fts = True
@@ -58,6 +71,104 @@ class MemoryStore:
         if self._fts:
             self._conn.execute("DELETE FROM facts_fts WHERE key = ?", (self._norm(key),))
             self._conn.execute("INSERT INTO facts_fts(key, value) VALUES (?, ?)", (self._norm(key), value.strip()))
+        self._conn.commit()
+        if self._embedder is not None:
+            try:
+                vec = self._embedder.embed(f"{self._norm(key)} {value.strip()}")
+                self.set_embedding(self._norm(key), vec, getattr(self._embedder, "name", "embedder"))
+            except Exception:
+                pass
+
+    def set_embedder(self, embedder) -> None:
+        self._embedder = embedder
+
+    def reembed_all(self, embedder) -> int:
+        """Recompute every fact embedding with `embedder` (model migration)."""
+        count = 0
+        for key, value in self.all_facts():
+            try:
+                vec = embedder.embed(f"{key} {value}")
+            except Exception:
+                continue
+            self.set_embedding(key, vec, getattr(embedder, "name", "embedder"))
+            count += 1
+        return count
+
+    def set_embedding(self, key: str, vec: list[float], model: str) -> None:
+        import json as _json
+
+        self._conn.execute(
+            "INSERT INTO vectors(key, embedding, model) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET embedding=excluded.embedding, model=excluded.model",
+            (self._norm(key), _json.dumps([float(x) for x in vec]), model),
+        )
+        self._conn.commit()
+
+    def search_semantic(self, query: str, embedder, limit: int = 5) -> list[tuple[str, str, float]]:
+        """Cosine-rank facts with stored embeddings; [] when none indexed."""
+        import json as _json
+
+        from .embeddings import cosine
+
+        try:
+            qvec = embedder.embed(query)
+        except Exception:
+            return []
+        cur = self._conn.execute("SELECT v.key, v.embedding FROM vectors v JOIN facts f ON f.key = v.key")
+        scored = []
+        for row in cur.fetchall():
+            try:
+                vec = _json.loads(row["embedding"])
+            except ValueError:
+                continue
+            if len(vec) != len(qvec):
+                continue
+            scored.append((row["key"], cosine(qvec, vec)))
+        scored.sort(key=lambda x: -x[1])
+        out = []
+        for key, score in scored[:limit]:
+            val = self.recall(key)
+            if val is not None:
+                out.append((key, val, round(score, 3)))
+        return out
+
+    # Scheduled jobs (monitor): run a query every N minutes
+    def add_job(self, name: str, interval_minutes: int, query: str) -> int:
+        cur = self._conn.execute(
+            "INSERT INTO jobs(name, interval_minutes, query) VALUES (?, ?, ?)",
+            (name.strip(), int(interval_minutes), query.strip()),
+        )
+        self._conn.commit()
+        return int(cur.lastrowid)
+
+    def add_job_if_new(self, name: str, interval_minutes: int, query: str) -> bool:
+        cur = self._conn.execute("SELECT 1 FROM jobs WHERE name = ? AND query = ?", (name.strip(), query.strip()))
+        if cur.fetchone():
+            return False
+        self.add_job(name, interval_minutes, query)
+        return True
+
+    def due_jobs(self, now: datetime | None = None) -> list[dict]:
+        now = now or datetime.now(timezone.utc)
+        cur = self._conn.execute("SELECT id, name, interval_minutes, query, last_run_at FROM jobs ORDER BY id")
+        due = []
+        for r in cur.fetchall():
+            last = r["last_run_at"]
+            if not last:
+                due.append(dict(r))
+                continue
+            try:
+                last_dt = datetime.fromisoformat(last)
+            except ValueError:
+                due.append(dict(r))
+                continue
+            if (now - last_dt).total_seconds() >= int(r["interval_minutes"]) * 60:
+                due.append(dict(r))
+        return due
+
+    def mark_job_run(self, job_id: int, when: datetime | None = None) -> None:
+        when = when or datetime.now(timezone.utc)
+        self._conn.execute("UPDATE jobs SET last_run_at = ? WHERE id = ?", (when.isoformat(), job_id))
         self._conn.commit()
 
     def recall(self, key: str) -> str | None:

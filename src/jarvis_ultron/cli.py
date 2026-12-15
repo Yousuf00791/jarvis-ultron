@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 
 from .app import Assistant
 from .config import Settings
@@ -23,6 +24,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--telegram", action="store_true", help="run Telegram bot (needs TELEGRAM_BOT_TOKEN env)")
     p.add_argument("--google-token", default=None, help="Google OAuth token file (default data/google_token.json)")
     p.add_argument("--adb-path", default=None, help="adb executable path")
+    p.add_argument("--embed", default=None, choices=["hash", "ollama"], help="memory embedder (default: env JARVIS_EMBED or hash)")
+    p.add_argument("--workspace", default=None, help="sandbox root for file/shell tools (default: cwd)")
+    p.add_argument("--job", action="append", default=[], metavar="NAME:MINUTES:QUERY", help="scheduled job, repeatable")
+    p.add_argument("--eval", action="store_true", help="run built-in eval cases and exit")
     p.add_argument("--allow-actions", action="store_true", help="permit stub side-effect tools (still stubs in scaffold)")
     p.add_argument("--once", default=None, help="handle one message and exit")
     p.add_argument("--listen", action="store_true", help="mic voice loop (needs --extra voice; implies --speak)")
@@ -47,6 +52,10 @@ def main(argv=None) -> int:
         settings.db_path = args.db
     if args.allow_actions:
         settings.allow_actions = True
+    if args.embed:
+        settings.embed = args.embed
+    if args.workspace:
+        settings.workspace = args.workspace
 
     # Ensure parent dir for file-backed DB exists
     if settings.db_path != ":memory:":
@@ -85,9 +94,20 @@ def main(argv=None) -> int:
         mcp_clients=mcp_clients,
     )
 
-    if args.telegram:
-        import sys
+    for spec in args.job or []:
+        parts = spec.split(":", 2)
+        if len(parts) != 3:
+            print(f"Invalid --job {spec!r} (expected NAME:MINUTES:QUERY)", file=sys.stderr)
+            return 2
+        assistant.memory.add_job_if_new(parts[0], int(parts[1]), parts[2])
 
+    if args.eval:
+        from .evals import run_evals
+
+        summary = run_evals(assistant)
+        return 0 if summary["passed"] == summary["total"] else 1
+
+    if args.telegram:
         from .telegram import TelegramBot
         from .voice import FasterWhisperSTT
 
@@ -105,7 +125,6 @@ def main(argv=None) -> int:
         return 0
 
     if args.listen:
-        import sys
         import threading
 
         from .listen import ListenLoop, MicListener
@@ -121,7 +140,8 @@ def main(argv=None) -> int:
 
             gate = make_detector(args.wake, wake_word=args.mode)
             loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model),
-                              barge_in=args.barge_in, wake_gate=gate)
+                              barge_in=args.barge_in, wake_gate=gate,
+                              scheduler=assistant.check_jobs if args.job else None)
             loop.run_forever(max_turns=args.listen_max_turns)
         except RuntimeError as e:
             print(f"Voice loop unavailable: {e}", file=sys.stderr)
@@ -144,6 +164,8 @@ def main(argv=None) -> int:
     print(f"{assistant.persona.display} online. {assistant.persona.greeting}")
     print("Modes: /mode jarvis|friday|ultron · /exit to quit · 'help' for commands")
     while True:
+        if args.job:
+            assistant.check_jobs()
         try:
             user = input("you> ")
         except (EOFError, KeyboardInterrupt):

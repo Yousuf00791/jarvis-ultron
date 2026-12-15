@@ -43,6 +43,9 @@ class ToolContext:
     google: object = None
     adb: object = None
     brain: object = None
+    embedder: object = None
+    workspace: str = ""
+    command_runner: object = None
     launch_app: Callable[[str], str] | None = None
     open_url_fn: Callable[[str], bool] | None = None
     clipboard_set: Callable[[str], None] | None = None
@@ -195,41 +198,156 @@ def system_info() -> str:
     return "\n".join(lines)
 
 
-def describe_screen(ctx: ToolContext) -> str:
-    import tempfile
+def _image_file_to_b64(path: str) -> str:
+    """Downscale an image file to <=1024px JPEG base64 for local vision."""
+    try:
+        import io
 
-    shot = os.path.join(tempfile.gettempdir(), "jarvis_screen.png")
-    (ctx.screenshot_fn or _default_screenshot)(shot)
+        from PIL import Image
+
+        img = Image.open(path).convert("RGB")
+        img.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=70)
+        return base64.b64encode(buf.getvalue()).decode()
+    except ImportError:
+        with open(path, "rb") as f:
+            return base64.b64encode(f.read()).decode()
+
+
+def _vision_describe(ctx: ToolContext, b64: str, fallback_note: str) -> str:
     settings = ctx.settings
     base = getattr(settings, "ollama_base", "http://127.0.0.1:11434").rstrip("/")
     model = getattr(settings, "ollama_model", "qwen3.5:2b")
     try:
-        # Downscale before sending: full-res screenshots make local vision
-        # encode for minutes on CPU. 1024px JPEG keeps plenty of detail.
-        try:
-            import io
-
-            from PIL import Image
-
-            img = Image.open(shot).convert("RGB")
-            img.thumbnail((1024, 1024))
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=70)
-            b64 = base64.b64encode(buf.getvalue()).decode()
-        except ImportError:
-            with open(shot, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode()
         payload = json.dumps({
             "model": model, "stream": False, "think": False,
-            "messages": [{"role": "user", "content": "Describe what is on this screen briefly. Read any visible text.", "images": [b64]}],
+            "messages": [{"role": "user", "content": "Describe this image briefly. Read any visible text.", "images": [b64]}],
         }).encode()
         req = urllib.request.Request(f"{base}/api/chat", data=payload,
                                      headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=300) as resp:  # noqa: S310 - local Ollama only
             data = json.loads(resp.read())
-        return (data.get("message") or {}).get("content") or f"Screenshot saved to {shot}."
+        return (data.get("message") or {}).get("content") or fallback_note
     except Exception:
-        return f"Screenshot saved to {shot}. (Local vision unavailable — is Ollama running?)"
+        return fallback_note + " (Local vision unavailable — is Ollama running?)"
+
+
+def describe_screen(ctx: ToolContext) -> str:
+    import tempfile
+
+    shot = os.path.join(tempfile.gettempdir(), "jarvis_screen.png")
+    (ctx.screenshot_fn or _default_screenshot)(shot)
+    return _vision_describe(ctx, _image_file_to_b64(shot), f"Screenshot saved to {shot}.")
+
+
+def describe_image_file(ctx: ToolContext, path: str) -> str:
+    target = _safe_path(ctx, path)
+    if not target.exists():
+        return f"No such file: {path}"
+    return _vision_describe(ctx, _image_file_to_b64(str(target)), f"Image: {target}")
+
+
+# --- Workspace file + shell tools (sandboxed to workspace root) -------------
+
+_SKIP_DIRS = {".venv", ".git", "__pycache__", "node_modules", "dist", "build", ".mypy_cache"}
+
+
+def _workspace(ctx: ToolContext) -> Path:
+    return Path(ctx.workspace or os.getcwd()).resolve()
+
+
+def _safe_path(ctx: ToolContext, rel: str) -> Path:
+    ws = _workspace(ctx)
+    target = (ws / rel).resolve()
+    if target != ws and ws not in target.parents:
+        raise ValueError(f"Path '{rel}' is outside the workspace ({ws}).")
+    return target
+
+
+def _walk_files(ws: Path):
+    for root, dirs, files in os.walk(ws):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+        for name in files:
+            yield Path(root) / name
+
+
+def _list_files(ctx: ToolContext, pattern: str = "") -> str:
+    import fnmatch
+
+    ws = _workspace(ctx)
+    out = []
+    for p in _walk_files(ws):
+        rel = p.relative_to(ws).as_posix()
+        if pattern and not (fnmatch.fnmatch(rel, pattern) or pattern.lower() in rel.lower()):
+            continue
+        out.append(rel)
+        if len(out) >= 200:
+            break
+    return "\n".join(out) if out else "(no files)"
+
+
+def _read_file(ctx: ToolContext, path: str) -> str:
+    target = _safe_path(ctx, path)
+    if not target.is_file():
+        return f"No such file: {path}"
+    data = target.read_bytes()[:200_000]
+    return data.decode("utf-8", errors="ignore")[:6000]
+
+
+def _search_files(ctx: ToolContext, query: str) -> str:
+    ws = _workspace(ctx)
+    q = query.lower()
+    hits = []
+    for p in _walk_files(ws):
+        try:
+            if p.stat().st_size > 1_000_000:
+                continue
+            text = p.read_bytes()[:200_000].decode("utf-8", errors="ignore")
+        except OSError:
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if q in line.lower():
+                hits.append(f"{p.relative_to(ws).as_posix()}:{i}: {line.strip()[:160]}")
+                if len(hits) >= 20:
+                    return "\n".join(hits)
+    return "\n".join(hits) if hits else "(no matches)"
+
+
+def _write_file(ctx: ToolContext, path: str, content: str) -> str:
+    target = _safe_path(ctx, path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return f"Wrote {len(content)} chars to {target.relative_to(_workspace(ctx)).as_posix()}."
+
+
+def _run_command(ctx: ToolContext, argv: list) -> str:
+    argv = [str(a) for a in (argv or [])]
+    if not argv:
+        return "No command given."
+    runner = ctx.command_runner
+    if runner is not None:
+        proc = runner(argv, cwd=str(_workspace(ctx)), timeout=60)
+        out = (proc.stdout or "") + (proc.stderr or "")
+        return (out[:3000] or "(no output)") + ("" if getattr(proc, "returncode", 0) == 0 else f"\n[exit {proc.returncode}]")
+    proc = subprocess.run(argv, cwd=str(_workspace(ctx)), capture_output=True, text=True, timeout=60)  # noqa: S603 - argv list, no shell, gated dangerous
+    out = (proc.stdout or "") + (proc.stderr or "")
+    return (out[:3000] or "(no output)") + ("" if proc.returncode == 0 else f"\n[exit {proc.returncode}]")
+
+
+def _memory_search(ctx: ToolContext, query: str) -> str:
+    mem = ctx.memory
+    if mem is None:
+        return "Memory is not available."
+    results: dict[str, str] = {}
+    if ctx.embedder is not None:
+        for key, val, score in mem.search_semantic(query, ctx.embedder):
+            results[key] = f"{val} (relevance {score})"
+    for key, val in mem.search_facts(query):
+        results.setdefault(key, val)
+    if not results:
+        return f"Nothing in memory matches '{query}'."
+    return "\n".join(f"- {k}: {v}" for k, v in results.items())
 
 
 def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
@@ -255,6 +373,14 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
     reg.register("gmail_list", "safe", lambda: _gmail_list(ctx))
     reg.register("calendar_list", "safe", lambda: _calendar_list(ctx))
     reg.register("gmail_draft", "dangerous", lambda to, subject, body: _gmail_draft(ctx, to, subject, body))
+    reg.register("calendar_create", "confirm", lambda summary, start_iso, end_iso: _calendar_create(ctx, summary, start_iso, end_iso))
+    reg.register("memory_search", "safe", lambda query: _memory_search(ctx, query))
+    reg.register("describe_image", "safe", lambda path: describe_image_file(ctx, path))
+    reg.register("list_files", "safe", lambda pattern="": _list_files(ctx, pattern))
+    reg.register("read_file", "safe", lambda path: _read_file(ctx, path))
+    reg.register("search_files", "safe", lambda query: _search_files(ctx, query))
+    reg.register("write_file", "confirm", lambda path, content: _write_file(ctx, path, content))
+    reg.register("run_command", "dangerous", lambda argv: _run_command(ctx, argv))
     reg.register("adb_devices", "safe", lambda: _adb_devices(ctx))
     reg.register("adb_screenshot", "confirm", lambda: _adb_screenshot(ctx))
     reg.register("adb_open_app", "confirm", lambda package: _adb_open(ctx, package))
@@ -371,6 +497,11 @@ def _calendar_list(ctx: ToolContext) -> str:
     if not events:
         return "No upcoming calendar events."
     return "\n".join(f"- {e['start']}: {e['summary']}" for e in events)
+
+
+def _calendar_create(ctx: ToolContext, summary: str, start_iso: str, end_iso: str) -> str:
+    event_id = _google(ctx).create_event(summary, start_iso, end_iso)
+    return f"Calendar event created (id: {event_id}): {summary} at {start_iso}."
 
 
 def _gmail_draft(ctx: ToolContext, to: str, subject: str, body: str) -> str:

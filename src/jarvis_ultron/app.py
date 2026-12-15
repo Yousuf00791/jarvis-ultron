@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import threading
+
 from .actions import ToolContext, ToolRegistry, build_registry, gate_allows
+from .embeddings import get_embedder
 from .brain import Brain, get_brain
 from .config import Settings
 from .memory import MemoryStore
@@ -27,6 +30,9 @@ class Assistant:
         adb=None,
         mcp_clients=(),
         opener=None,
+        embedder=None,
+        workspace=None,
+        command_runner=None,
     ):
         self.settings = settings or Settings.from_env()
         self.brain = brain or get_brain(self.settings)
@@ -34,11 +40,21 @@ class Assistant:
         self.memory = memory or MemoryStore(self.settings.db_path)
         self.mode = mode
         self._pending: tuple[str, dict] | None = None
+        self._lock = threading.RLock()  # HUD threads + listen loop share one assistant
+        self.embedder = embedder or get_embedder(self.settings.embed, self.settings.ollama_base, self.settings.embed_model)
+        try:
+            self.memory.set_embedder(self.embedder)
+            if getattr(self.embedder, "name", "hash-256") != "hash-256":
+                self.memory.reembed_all(self.embedder)  # migrate vectors from any previous embedder
+        except Exception:
+            pass
         if registry is not None:
             self.registry = registry
         else:
             ctx = ToolContext(settings=self.settings, memory=self.memory, google=google, adb=adb,
-                              brain=self.brain, opener=opener)
+                              brain=self.brain, opener=opener, embedder=self.embedder,
+                              workspace=workspace or self.settings.workspace,
+                              command_runner=command_runner)
             self.registry = build_registry(ctx, mcp_clients=mcp_clients)
 
     @property
@@ -74,7 +90,26 @@ class Assistant:
             self.memory.complete_reminder(int(r["id"]))
         return " ".join(lines) + " "
 
+    def check_jobs(self, speak: bool = True) -> str:
+        """Run due scheduled jobs (query through the assistant), speak results."""
+        try:
+            due = self.memory.due_jobs()
+        except Exception:
+            return ""
+        outs = []
+        for job in due:
+            reply = self.handle(job["query"], speak=False)
+            self.memory.mark_job_run(int(job["id"]))
+            outs.append(f"[{job['name']}] {reply}")
+            if speak:
+                self.tts.speak(reply, self.persona)
+        return "\n".join(outs)
+
     def handle(self, text: str, speak: bool = True) -> str:
+        with self._lock:
+            return self._handle(text, speak=speak)
+
+    def _handle(self, text: str, speak: bool = True) -> str:
         original = text.strip()
         if not original:
             return self.persona.greeting

@@ -12,6 +12,9 @@ class Settings:
     openrouter_api_key: str = ""
     openrouter_model: str = "openrouter/free"
     db_path: str = "data/jarvis_ultron.db"
+    embed: str = "hash"  # hash (offline) | ollama (nomic-embed-text etc.)
+    embed_model: str = "nomic-embed-text"
+    workspace: str = ""  # sandbox root for file/shell tools; default cwd
     user_name: str = ""
     allow_actions: bool = False
 
@@ -24,6 +27,9 @@ class Settings:
             openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
             openrouter_model=os.environ.get("OPENROUTER_MODEL", "openrouter/free"),
             db_path=os.environ.get("JARVIS_DB", "data/jarvis_ultron.db"),
+            embed=os.environ.get("JARVIS_EMBED", "hash"),
+            embed_model=os.environ.get("EMBED_MODEL", "nomic-embed-text"),
+            workspace=os.environ.get("JARVIS_WORKSPACE", ""),
             user_name=os.environ.get("JARVIS_USER_NAME", ""),
             allow_actions=os.environ.get("JARVIS_ALLOW_ACTIONS", "") == "1",
         )

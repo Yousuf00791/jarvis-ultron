@@ -119,12 +119,13 @@ class MicListener:
 class ListenLoop:
     """capture -> (wake gate) -> transcribe -> assistant.handle, until exit."""
 
-    def __init__(self, assistant, listener: Listener, stt, barge_in: bool = False, wake_gate=None):
+    def __init__(self, assistant, listener: Listener, stt, barge_in: bool = False, wake_gate=None, scheduler=None):
         self.assistant = assistant
         self.listener = listener
         self.stt = stt
         self.barge_in = barge_in
         self.wake_gate = wake_gate
+        self.scheduler = scheduler  # callable() run before each capture (e.g. Assistant.check_jobs)
 
     def run_once(self) -> str | None:
         audio = self.listener.capture()
@@ -149,6 +150,11 @@ class ListenLoop:
         turns = 0
         print("Listening... say an exit word to stop. Ctrl+C also stops.")
         while max_turns == 0 or turns < max_turns:
+            if self.scheduler is not None:
+                try:
+                    self.scheduler()
+                except Exception as e:
+                    print(f"[scheduler] {e}")
             try:
                 result = self.run_once()
             except KeyboardInterrupt:

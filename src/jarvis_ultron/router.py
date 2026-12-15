@@ -150,6 +150,44 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
     if "calendar" in low and re.search(r"what|today|upcoming|show|check", low):
         return _action("calendar_list", {})
 
+    # Calendar create (before calendar_list: "add meeting ... today at ..." may contain 'today')
+    m = re.search(r"add (?:a )?(?:meeting|event|appointment)\s+(.+?)\s+(today|tomorrow)\s+at\s+(\d{1,2}):(\d{2})", low)
+    if m:
+        base = datetime.now().astimezone().replace(second=0, microsecond=0)
+        if m.group(2) == "tomorrow":
+            base += timedelta(days=1)
+        start = base.replace(hour=int(m.group(3)), minute=int(m.group(4)))
+        end = start + timedelta(hours=1)
+        return _action("calendar_create", {"summary": m.group(1).strip(" .?!"), "start_iso": start.isoformat(), "end_iso": end.isoformat()})
+
+    m = re.search(r"draft (?:an )?email to\s+(\S+)\s+subject\s+(.+?)\s+body\s+(.+)$", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("gmail_draft", {"to": m.group(1), "subject": m.group(2).strip(), "body": m.group(3).strip()})
+
+    m = re.search(r"(?:search (?:your |my )?memory for|find in (?:your |my )?memory|what do you remember about)\s+(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("memory_search", {"query": m.group(1).strip(" .?!")})
+
+    m = re.search(r"describe (?:image|picture|photo)(?:\s+file)?\s+([\w./\\:\-]+)", low)
+    if m:
+        return _action("describe_image", {"path": m.group(1)})
+
+    if "list files" in low:
+        m = re.search(r"list files(?:\s+(?:matching|like|with))?\s*(.+)?$", low)
+        return _action("list_files", {"pattern": (m.group(1).strip() if m and m.group(1) else "")})
+    m = re.search(r"(?:search files for|find in files|grep for)\s+(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("search_files", {"query": m.group(1).strip(" .?!")})
+    m = re.search(r"read (?:the )?file\s+([\w./\\\-]+)", low)
+    if m:
+        return _action("read_file", {"path": m.group(1)})
+    m = re.search(r"write\s+(.+?)\s+to\s+(?:the\s+)?file\s+([\w./\\\-]+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("write_file", {"content": m.group(1).strip(), "path": m.group(2)})
+    m = re.search(r"run command\s+(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("run_command", {"argv": m.group(1).strip().split()})
+
     _sites = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com",
               "github": "https://github.com", "google": "https://www.google.com",
               "stackoverflow": "https://stackoverflow.com", "reddit": "https://www.reddit.com",
