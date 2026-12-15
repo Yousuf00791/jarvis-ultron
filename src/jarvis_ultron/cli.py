@@ -47,9 +47,15 @@ def main(argv=None) -> int:
 
     if args.listen:
         import sys
+        import threading
 
         from .listen import ListenLoop, MicListener
         from .voice import FasterWhisperSTT
+
+        if args.hud:
+            hud_server = make_server("127.0.0.1", args.hud, assistant)
+            threading.Thread(target=hud_server.serve_forever, daemon=True).start()
+            print(f"HUD: http://127.0.0.1:{args.hud}/")
 
         try:
             loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model))
