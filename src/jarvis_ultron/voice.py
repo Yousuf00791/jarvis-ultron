@@ -11,7 +11,11 @@ class PrintTTS:
 
     def speak(self, text: str, persona: Persona) -> None:
         self.last_text = text
-        print(f"[{persona.display}] {text}")
+        line = f"[{persona.display}] {text}"
+        try:
+            print(line)
+        except UnicodeEncodeError:  # e.g. cp1252 console + emoji in model reply
+            print(line.encode("ascii", "replace").decode("ascii"))
 
 
 class Pyttsx3TTS:
@@ -39,8 +43,59 @@ class Pyttsx3TTS:
         self._engine.runAndWait()
 
 
-def make_tts(speak: bool):
-    return Pyttsx3TTS() if speak else PrintTTS()
+class KokoroTTS:
+    """Neural TTS via Kokoro (optional `kokoro` extra, heavy: torch).
+
+    Voice per persona: JARVIS bm_george, FRIDAY af_heart, ULTRON bm_daniel.
+    `_pipeline_factory` injectable for tests. Playback via sounddevice.
+    """
+
+    def __init__(self, _pipeline_factory=None, _player=None):
+        self._factory = _pipeline_factory
+        self._player = _player
+        self._pipeline = None
+        self.last_voice: str = ""
+        self.last_text: str = ""
+
+    def _load(self):
+        if self._pipeline is None:
+            if self._factory is not None:
+                self._pipeline = self._factory()
+            else:
+                try:
+                    from kokoro import KPipeline  # type: ignore
+                except ImportError as e:
+                    raise RuntimeError(
+                        "kokoro is not installed. Run: uv sync --extra kokoro (large: pulls torch)"
+                    ) from e
+                self._pipeline = KPipeline(lang_code="a")
+        return self._pipeline
+
+    def speak(self, text: str, persona: Persona) -> None:
+        self.last_text = text
+        self.last_voice = persona.kokoro_voice
+        pipeline = self._load()
+        chunks = []
+        for _graphemes, _phonemes, audio in pipeline(text, voice=persona.kokoro_voice, lang="a"):
+            chunks.append(audio)
+        if self._player is not None:
+            self._player(chunks)
+            return
+        try:
+            import sounddevice as sd  # type: ignore
+        except ImportError as e:
+            raise RuntimeError("sounddevice is not installed. Run: uv sync --extra voice") from e
+        for chunk in chunks:
+            sd.play(chunk, samplerate=24000)
+            sd.wait()
+
+
+def make_tts(speak: bool = False, engine: str = "print"):
+    if engine == "kokoro":
+        return KokoroTTS()
+    if engine == "pyttsx3" or speak:
+        return Pyttsx3TTS()
+    return PrintTTS()
 
 
 class TextSTT:

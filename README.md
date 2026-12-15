@@ -31,6 +31,34 @@ uv run jarvis-ultron --mode ultron
 uv run jarvis-ultron --hud 8765
 ```
 
+## Features
+
+**Tools** (approval-gated by persona — say `approve` to allow a blocked action, or pass `--allow-actions`):
+PC apps/URLs, clipboard, media keys, system info, keyless weather (Open-Meteo) + web search
+(DuckDuckGo Lite/Bing fallback chain), Playwright page fetch, screenshots + local vision
+describe-screen (Ollama), reminders/timers, morning brief, deep-research reports with sources,
+FTS5 knowledge search + triples, Gmail/Calendar, Android via ADB, external MCP servers (stdio),
+Telegram bot (text + voice notes, locked to your chat id).
+
+**Voice:** faster-whisper mic loop, `--barge-in` (mic interrupts speech), wake-word detectors
+(`--wake transcript|openwakeword|porcupine` — openWakeWord currently maps all personas to its
+`hey_jarvis` model), TTS engines `--tts print|pyttsx3|kokoro` (Kokoro voices per persona).
+
+**Extras setup:**
+```powershell
+uv sync --extra voice --extra tools --extra browser --extra wake   # core features
+uv run playwright install chromium                                  # browser_fetch binary
+uv sync --extra kokoro                                              # neural TTS (heavy: torch)
+python scripts/google_auth.py client_secret.json                    # Gmail/Calendar OAuth once
+$env:TELEGRAM_BOT_TOKEN="..."; $env:TELEGRAM_ALLOWED_CHAT="123456"  # then: jarvis-ultron --telegram
+```
+MCP servers: `--mcp-config servers.json` where the file is `[{"name":"fs","command":["npx","-y","@modelcontextprotocol/server-filesystem","C:\\path"]}]`.
+Android: install platform-tools, connect device with USB debugging, or set `--adb-path`.
+Modes gate side effects differently: JARVIS asks first, FRIDAY auto-runs confirms with
+`--allow-actions` but never dangerous ones, ULTRON auto-runs with `--allow-actions`.
+Single-file exe: `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` → `dist\jarvis-ultron.exe`
+(large ~226 MB with voice deps; mock/text core modes work from the exe).
+
 ## Voice loop (optional, needs mic + extras)
 
 ```powershell

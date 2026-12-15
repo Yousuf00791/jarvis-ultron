@@ -12,6 +12,34 @@ from typing import Iterable, Protocol
 _EXIT_WORDS = {"exit", "quit", "goodbye", "goodbye jarvis", "goodbye ultron"}
 
 
+def split_sentences(text: str) -> list[str]:
+    import re
+
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    return parts or ([text.strip()] if text.strip() else [])
+
+
+class BargeInSpeaker:
+    """Speak sentence-by-sentence; stop when the mic hears the user again."""
+
+    def __init__(self, tts, threshold_rms: float = 3000.0):
+        self.tts = tts
+        self.threshold = threshold_rms
+
+    def speak(self, text: str, persona, listener) -> bool:
+        sentences = split_sentences(text)
+        for i, sentence in enumerate(sentences):
+            if i > 0 and listener is not None and hasattr(listener, "probe_rms"):
+                try:
+                    if float(listener.probe_rms()) >= self.threshold:
+                        print("[barge-in] interrupted")
+                        return False
+                except Exception:
+                    pass
+            self.tts.speak(sentence, persona)
+        return True
+
+
 def _rms(frame: bytes) -> float:
     samples = array.array("h")
     usable = len(frame) - (len(frame) % 2)
@@ -76,18 +104,33 @@ class MicListener:
     def capture(self) -> bytes:
         return collect_until_silence(self._frames(), threshold_rms=self.threshold_rms)
 
+    def probe_rms(self, seconds: float = 0.12) -> float:
+        """Short RMS probe for barge-in detection (opens the mic briefly)."""
+        try:
+            import sounddevice as sd  # type: ignore
+        except ImportError as e:
+            raise RuntimeError("sounddevice is not installed. Run: uv sync --extra voice") from e
+        n = int(self.sample_rate * seconds)
+        data = sd.rec(n, samplerate=self.sample_rate, channels=1, dtype="int16")
+        sd.wait()
+        return _rms(bytes(data.tobytes()))
+
 
 class ListenLoop:
-    """capture -> transcribe -> assistant.handle, until exit word / max turns."""
+    """capture -> (wake gate) -> transcribe -> assistant.handle, until exit."""
 
-    def __init__(self, assistant, listener: Listener, stt):
+    def __init__(self, assistant, listener: Listener, stt, barge_in: bool = False, wake_gate=None):
         self.assistant = assistant
         self.listener = listener
         self.stt = stt
+        self.barge_in = barge_in
+        self.wake_gate = wake_gate
 
     def run_once(self) -> str | None:
         audio = self.listener.capture()
         if not audio:
+            return None
+        if self.wake_gate is not None and not self.wake_gate.detect(audio):
             return None
         text = self.stt.transcribe(audio)
         if not text or not text.strip():
@@ -95,7 +138,11 @@ class ListenLoop:
         if text.strip().lower().strip(".!") in _EXIT_WORDS:
             self.assistant.tts.speak("Goodbye.", self.assistant.persona)
             return "exit"
-        self.assistant.handle(text)
+        if self.barge_in:
+            reply = self.assistant.handle(text, speak=False)
+            BargeInSpeaker(self.assistant.tts).speak(reply, self.assistant.persona, self.listener)
+        else:
+            self.assistant.handle(text)
         return text
 
     def run_forever(self, max_turns: int = 0) -> int:

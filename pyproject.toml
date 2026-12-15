@@ -13,6 +13,10 @@ dependencies = []
 
 [project.optional-dependencies]
 voice = ["pyttsx3>=2.90", "faster-whisper>=1.0", "sounddevice>=0.4"]
+tools = ["pillow>=10", "pyperclip>=1.8"]
+browser = ["playwright>=1.40"]
+wake = ["openwakeword>=0.6"]
+kokoro = ["kokoro>=0.9", "sounddevice>=0.4"]
 dev = ["pytest>=8"]
 
 [project.scripts]

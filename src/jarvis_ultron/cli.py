@@ -16,6 +16,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--brain", default=None, choices=["mock", "ollama", "openrouter"], help="brain provider (default: env JARVIS_BRAIN or mock)")
     p.add_argument("--db", default=None, help="SQLite memory path")
     p.add_argument("--speak", action="store_true", help="use pyttsx3 TTS if installed (else prints)")
+    p.add_argument("--tts", default=None, choices=["print", "pyttsx3", "kokoro"], help="TTS engine (default: pyttsx3 if --speak/--listen else print)")
+    p.add_argument("--barge-in", action="store_true", help="interrupt speech when the mic hears you again")
+    p.add_argument("--wake", default="transcript", choices=["transcript", "openwakeword", "porcupine"], help="wake-word detector")
+    p.add_argument("--mcp-config", default=None, help="JSON file: [{name, command:[...]}] MCP stdio servers")
+    p.add_argument("--telegram", action="store_true", help="run Telegram bot (needs TELEGRAM_BOT_TOKEN env)")
+    p.add_argument("--google-token", default=None, help="Google OAuth token file (default data/google_token.json)")
+    p.add_argument("--adb-path", default=None, help="adb executable path")
     p.add_argument("--allow-actions", action="store_true", help="permit stub side-effect tools (still stubs in scaffold)")
     p.add_argument("--once", default=None, help="handle one message and exit")
     p.add_argument("--listen", action="store_true", help="mic voice loop (needs --extra voice; implies --speak)")
@@ -26,6 +33,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    try:  # Windows consoles may be cp1252; never crash on emoji replies
+        import sys
+
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     args = build_parser().parse_args(argv)
     settings = Settings.from_env()
     if args.brain:
@@ -40,10 +53,56 @@ def main(argv=None) -> int:
         parent = os.path.dirname(os.path.abspath(settings.db_path))
         os.makedirs(parent, exist_ok=True)
 
-    if args.listen:
-        args.speak = True
+    engine = args.tts or ("pyttsx3" if (args.speak or args.listen) else "print")
 
-    assistant = Assistant(settings=settings, tts=make_tts(args.speak), mode=Mode(args.mode))
+    google_client = None
+    if args.google_token:
+        from .google import GoogleClient
+
+        google_client = GoogleClient(token_path=args.google_token)
+    adb_client = None
+    if args.adb_path:
+        from .adb import AdbClient
+
+        adb_client = AdbClient(adb_path=args.adb_path)
+
+    mcp_clients = []
+    if args.mcp_config:
+        import json
+
+        from .mcp_client import McpClient
+
+        with open(args.mcp_config, encoding="utf-8") as f:
+            for entry in json.load(f):
+                mcp_clients.append(McpClient(entry.get("name", "mcp"), command=list(entry.get("command") or [])))
+
+    assistant = Assistant(
+        settings=settings,
+        tts=make_tts(engine=engine),
+        mode=Mode(args.mode),
+        google=google_client,
+        adb=adb_client,
+        mcp_clients=mcp_clients,
+    )
+
+    if args.telegram:
+        import sys
+
+        from .telegram import TelegramBot
+        from .voice import FasterWhisperSTT
+
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        if not token:
+            print("TELEGRAM_BOT_TOKEN is not set.", file=sys.stderr)
+            return 2
+        bot = TelegramBot(
+            token, assistant,
+            stt=FasterWhisperSTT(model_size=args.whisper_model),
+            allowed_chat=os.environ.get("TELEGRAM_ALLOWED_CHAT") or None,
+        )
+        print("Telegram bot polling...")
+        bot.run_polling()
+        return 0
 
     if args.listen:
         import sys
@@ -58,7 +117,11 @@ def main(argv=None) -> int:
             print(f"HUD: http://127.0.0.1:{args.hud}/")
 
         try:
-            loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model))
+            from .wake import make_detector
+
+            gate = make_detector(args.wake, wake_word=args.mode)
+            loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model),
+                              barge_in=args.barge_in, wake_gate=gate)
             loop.run_forever(max_turns=args.listen_max_turns)
         except RuntimeError as e:
             print(f"Voice loop unavailable: {e}", file=sys.stderr)

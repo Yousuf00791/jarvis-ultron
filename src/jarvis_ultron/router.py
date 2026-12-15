@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from .memory import MemoryStore
 from .modes import Mode, PERSONAS, parse_mode
@@ -26,6 +27,12 @@ class RouteResult:
     text: str = ""
     intent: str = "brain"
     switch_mode: Mode | None = None
+    action_name: str | None = None
+    action_args: dict | None = None
+
+
+def _action(name: str, args: dict) -> RouteResult:
+    return RouteResult(True, intent=name, action_name=name, action_args=args)
 
 
 def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteResult:
@@ -67,6 +74,91 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
             return RouteResult(True, "I don't have anything stored yet.", "recall_all")
         listing = "; ".join(f"{k}: {v}" for k, v in facts)
         return RouteResult(True, f"I remember -- {listing}.", "recall_all")
+
+    # --- Tool intents (Assistant executes via registry; side effects gated) ---
+    if re.search(r"morning brief|daily brief|brief me", low):
+        return _action("morning_brief", {})
+
+    m = re.search(r"(?:deep research|research)(?:\s+(?:on|into|about))?\s+(.+)", low)
+    if m and "research" in low:
+        return _action("deep_research", {"query": m.group(1).strip(" .?!")})
+
+    # Reminders / timers (local SQLite; fires on next turn via Assistant._due_prefix)
+    _unit = {"second": "seconds", "seconds": "seconds", "minute": "minutes",
+             "minutes": "minutes", "hour": "hours", "hours": "hours"}
+    m = re.match(r"(?:remind me to|remind me|set a? reminder(?: to)?|set reminder to)\s+(.+?)\s+in\s+(\d+)\s+(seconds?|minutes?|hours?)\.?$", low)
+    if m and memory is not None:
+        due = datetime.now(timezone.utc) + timedelta(**{_unit[m.group(3)]: int(m.group(2))})
+        memory.add_reminder(m.group(1).strip(), due)
+        return RouteResult(True, f"Reminder set for {due.astimezone().strftime('%I:%M %p')}: {m.group(1).strip()}.", "reminder")
+    m = re.match(r"(?:set (?:a )?timer|timer)(?:\s+for)?\s+(\d+)\s+(seconds?|minutes?|hours?)\.?$", low)
+    if m and memory is not None:
+        due = datetime.now(timezone.utc) + timedelta(**{_unit[m.group(2)]: int(m.group(1))})
+        memory.add_reminder("Timer finished", due)
+        return RouteResult(True, f"Timer set for {m.group(1)} {m.group(2)}.", "timer")
+
+    # Android (before generic screenshot)
+    if "android" in low and "screenshot" in low:
+        return _action("adb_screenshot", {})
+    if re.search(r"android devices|list.*android", low):
+        return _action("adb_devices", {})
+    m = re.search(r"android open\s+([\w.\-]+)", low)
+    if m:
+        return _action("adb_open_app", {"package": m.group(1)})
+
+    if re.search(r"what(?:'s| is) on (?:my|the) screen|describe (?:my|the) screen|read (?:my|the) screen", low):
+        return _action("describe_screen", {})
+    if re.search(r"(take|capture) (?:a )?(?:screenshot|screen shot)", low):
+        return _action("screenshot", {})
+
+    if "weather" in low:
+        city = ""
+        m = re.search(r"weather(?:\s+in|\s+for)?\s+([a-z .'-]+)$", low)
+        if m:
+            city = re.sub(r"\b(today|tomorrow|now|please)\b", "", m.group(1)).strip(" .?!")
+        if not city and memory is not None:
+            city = memory.recall("city") or ""
+        return _action("weather", {"city": city})
+
+    m = re.search(r"(?:search (?:the web |online )?for|look up|google)\s+(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("web_search", {"query": m.group(1).strip(" .?!")})
+
+    m = re.search(r"(?:fetch|browse|read)(?:\s+(?:page|webpage))?\s+(https?://\S+)", low)
+    if m:
+        return _action("browser_fetch", {"url": m.group(1).strip(" .?!")})
+
+    if re.search(r"system info|computer info|device status", low):
+        return _action("system_info", {})
+
+    m = re.search(r"copy\s+(.+?)\s+to\s+(?:my\s+)?clipboard", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("clipboard_copy", {"text": m.group(1).strip()})
+    if "clipboard" in low and re.search(r"what|read|show|paste|get", low):
+        return _action("clipboard_get", {})
+
+    _media = [(r"volume up|turn it up", "volume_up"), (r"volume down|turn it down", "volume_down"),
+              (r"\bmute\b", "mute"), (r"next (track|song)|skip (this|track|song)", "next"),
+              (r"previous track|last song", "previous"), (r"\bpause\b|stop the music", "play_pause"),
+              (r"\bplay\b.*(music|song)", "play_pause")]
+    for pat, key in _media:
+        if re.search(pat, low):
+            return _action("media_key", {"key": key})
+
+    if re.search(r"(check|read|show).{0,20}(email|inbox|mail)|any new mail", low):
+        return _action("gmail_list", {})
+    if "calendar" in low and re.search(r"what|today|upcoming|show|check", low):
+        return _action("calendar_list", {})
+
+    _sites = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com",
+              "github": "https://github.com", "google": "https://www.google.com",
+              "stackoverflow": "https://stackoverflow.com", "reddit": "https://www.reddit.com",
+              "duckduckgo": "https://duckduckgo.com", "x": "https://x.com", "twitter": "https://x.com"}
+    m = re.match(r"open\s+(?:the\s+)?([\w.\-]+)\s*$", low)
+    if m and m.group(1) in _sites:
+        return _action("open_url", {"url": _sites[m.group(1)]})
+    if m:
+        return _action("open_app", {"app": m.group(1)})
 
     # Time / date (instant local path, no model call — OpenUltron pattern)
     if re.search(r"\btime\b", low) and ("what" in low or "current" in low or low.strip() == "time"):

@@ -29,12 +29,22 @@ Real mic STT, neural TTS, launching apps/controlling the PC, MCP servers,
 cloud sync, packaging installers.
 
 ## Roadmap
-1. Mic loop: faster-whisper + energy VAD — **done** (`listen.py`, `--listen`);
-   remaining: streaming partials + barge-in interruption during TTS.
-2. TTS quality: Kokoro local (per-persona pitch: Ultron pitched-down + echo).
-3. Tools behind approval gate: open apps/files, browser (Playwright), Gmail/Calendar.
-4. MCP client as the tool layer (isair/OpenJarvis pattern).
-5. Optional: run on top of Stanford OpenJarvis (`open-jarvis/OpenJarvis`) for
+1. Mic loop: faster-whisper + energy VAD — **done** (`listen.py`, `--listen`),
+   plus barge-in sentence interruption (`--barge-in`); remaining: streaming partials.
+2. Wake-word detector: openWakeWord ONNX (`--wake openwakeword`, hey_jarvis model
+   for all personas until custom models are trained) + Porcupine option — **done**.
+3. TTS quality: Kokoro per-persona voices (`--tts kokoro`, heavy torch extra) — **done**
+   (code path; not installed by default). Remaining: Ultron pitch-down/echo polish.
+4. Tools behind approval gate — **done**: open apps/URLs, clipboard, media keys, system
+   info, weather/web search (keyless), Playwright fetch, screenshots + Ollama vision,
+   reminders/timers, morning brief, deep research, Gmail/Calendar (OAuth script),
+   Android ADB, MCP stdio client, Telegram bot. Persona-tiered gating (JARVIS asks,
+   FRIDAY fast-but-safe, ULTRON autonomous with `--allow-actions`).
+5. Memory: FTS5 fact search + knowledge triples — **done**; remaining: embeddings.
+6. Packaging: one-file PyInstaller exe (`scripts/build.ps1`) — **done** (~226 MB);
+   remaining: size trim, installer/signing.
+7. Cosmetic HUD redesign — **deferred** (functional orb shipped).
+8. Optional: run on top of Stanford OpenJarvis (`open-jarvis/OpenJarvis`) for
    agents/presets/evals, keeping this persona/HUD layer.
 
 ## Safety

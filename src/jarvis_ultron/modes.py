@@ -21,6 +21,8 @@ class Persona:
     system_prompt: str
     voice_rate: int  # relative TTS speed; lower = slower/darker
     color: str  # HUD accent (hex)
+    kokoro_voice: str = "bf_emma"  # Kokoro voice id (see voice.KokoroTTS)
+    autonomy: str = "confirm"  # confirm | fast | autonomous (dangerous actions still gated in actions.py)
 
 
 PERSONAS: dict[Mode, Persona] = {
@@ -37,6 +39,8 @@ PERSONAS: dict[Mode, Persona] = {
         ),
         voice_rate=165,
         color="#38bdf8",
+        kokoro_voice="bm_george",
+        autonomy="confirm",
     ),
     Mode.FRIDAY: Persona(
         mode=Mode.FRIDAY,
@@ -50,6 +54,8 @@ PERSONAS: dict[Mode, Persona] = {
         ),
         voice_rate=195,
         color="#34d399",
+        kokoro_voice="af_heart",
+        autonomy="fast",
     ),
     Mode.ULTRON: Persona(
         mode=Mode.ULTRON,
@@ -64,6 +70,8 @@ PERSONAS: dict[Mode, Persona] = {
         ),
         voice_rate=125,
         color="#fb7185",
+        kokoro_voice="bm_daniel",
+        autonomy="autonomous",
     ),
 }
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .actions import ToolContext, ToolRegistry, build_registry, gate_allows
 from .brain import Brain, get_brain
 from .config import Settings
 from .memory import MemoryStore
@@ -7,9 +8,12 @@ from .modes import Mode, PERSONAS, parse_mode, strip_wake_word
 from .router import route
 from .voice import PrintTTS
 
+_APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
+_CANCEL = {"cancel", "never mind", "nevermind", "no"}
+
 
 class Assistant:
-    """Orchestrator: wake/mode -> instant router -> brain -> TTS. Logs to memory."""
+    """Orchestrator: wake/mode -> reminders -> router/tools -> brain -> TTS."""
 
     def __init__(
         self,
@@ -18,12 +22,24 @@ class Assistant:
         tts=None,
         memory: MemoryStore | None = None,
         mode: Mode = Mode.JARVIS,
+        registry: ToolRegistry | None = None,
+        google=None,
+        adb=None,
+        mcp_clients=(),
+        opener=None,
     ):
         self.settings = settings or Settings.from_env()
         self.brain = brain or get_brain(self.settings)
         self.tts = tts or PrintTTS()
         self.memory = memory or MemoryStore(self.settings.db_path)
         self.mode = mode
+        self._pending: tuple[str, dict] | None = None
+        if registry is not None:
+            self.registry = registry
+        else:
+            ctx = ToolContext(settings=self.settings, memory=self.memory, google=google, adb=adb,
+                              brain=self.brain, opener=opener)
+            self.registry = build_registry(ctx, mcp_clients=mcp_clients)
 
     @property
     def persona(self):
@@ -34,17 +50,56 @@ class Assistant:
         p = PERSONAS[mode]
         return f"{p.display} online. {p.greeting}"
 
-    def handle(self, text: str) -> str:
+    def execute_tool(self, name: str, args: dict, approved: bool = False) -> str:
+        spec = self.registry.tools.get(name)
+        if spec is None:
+            return f"Unknown tool: {name}"
+        if not gate_allows(spec.risk, self.persona, bool(self.settings.allow_actions), approved):
+            self._pending = (name, dict(args))
+            return (f"That needs approval before I run '{name}'. "
+                    "Say 'approve' to proceed, or start me with --allow-actions.")
+        result = self.registry.call(name, args)
+        return result.output
+
+    def _due_prefix(self) -> str:
+        try:
+            due = self.memory.due_reminders()
+        except Exception:
+            return ""
+        if not due:
+            return ""
+        lines = []
+        for r in due:
+            lines.append(f"Reminder: {r['text']}")
+            self.memory.complete_reminder(int(r["id"]))
+        return " ".join(lines) + " "
+
+    def handle(self, text: str, speak: bool = True) -> str:
         original = text.strip()
         if not original:
             return self.persona.greeting
+
+        # Pending approval resolution ("approve" / "cancel")
+        low0 = original.lower().strip(".!")
+        if self._pending is not None and low0 in _APPROVE | _CANCEL:
+            name, args = self._pending
+            self._pending = None
+            if low0 in _CANCEL:
+                reply = f"Cancelled. I won't run '{name}'."
+            else:
+                reply = self.execute_tool(name, args, approved=True)
+            self.memory.log("assistant", reply, self.mode.value)
+            if speak:
+                self.tts.speak(reply, self.persona)
+            return reply
 
         # /mode ultron command (CLI + HUD)
         if original.lower().startswith("/mode"):
             target = parse_mode(original)
             reply = self.switch_mode(target) if target else "Usage: /mode jarvis|friday|ultron"
             self.memory.log("assistant", reply, self.mode.value)
-            self.tts.speak(reply, self.persona)
+            if speak:
+                self.tts.speak(reply, self.persona)
             return reply
 
         # Wake word: "Ultron, ..." switches persona mid-conversation
@@ -56,7 +111,9 @@ class Assistant:
         self.memory.log("user", user_text, self.mode.value)
 
         result = route(user_text, self.memory, self.mode)
-        if result.handled:
+        if result.action_name:
+            reply = self.execute_tool(result.action_name, result.action_args or {})
+        elif result.handled:
             if result.switch_mode is not None:
                 self.mode = result.switch_mode
             reply = result.text
@@ -67,6 +124,8 @@ class Assistant:
                 system = system + " " + facts
             reply = self.brain.complete(system, user_text, self.mode)
 
+        reply = self._due_prefix() + reply
         self.memory.log("assistant", reply, self.mode.value)
-        self.tts.speak(reply, self.persona)
+        if speak:
+            self.tts.speak(reply, self.persona)
         return reply
