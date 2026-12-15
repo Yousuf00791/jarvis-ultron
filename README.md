@@ -60,7 +60,7 @@ you> /mode jarvis
 | `--brain` | What | Config |
 |---|---|---|
 | `mock` (default) | Deterministic offline replies — proves the pipeline with no setup | — |
-| `ollama` | Local model via Ollama HTTP API | `OLLAMA_MODEL` (default `qwen3.5:2b`), `OLLAMA_BASE` |
+| `ollama` | Local model via Ollama HTTP API (`think` disabled for latency — qwen3.5 thinking tokens otherwise take ~60s+/reply on CPU) | `OLLAMA_MODEL` (default `qwen3.5:2b`), `OLLAMA_BASE` |
 | `openrouter` | OpenRouter chat API (free `:free` models work) | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
 
 Copy `.env.example` values into your environment — **never commit keys**.

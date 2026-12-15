@@ -57,11 +57,13 @@ class OllamaBrain:
                 {
                     "model": self.model,
                     "stream": False,
+                    "think": False,  # qwen3.5 thinking tokens make replies ~60s+; assistant should answer directly
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
                     ],
                 },
+                timeout=120,  # local model cold-start can exceed 30s
             )
             return (data.get("message") or {}).get("content") or self.fallback.complete(system, user, mode)
         except (urllib.error.URLError, OSError, ValueError):
