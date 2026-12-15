@@ -22,6 +22,8 @@ class Persona:
     voice_rate: int  # relative TTS speed; lower = slower/darker
     color: str  # HUD accent (hex)
     kokoro_voice: str = "bf_emma"  # Kokoro voice id (see voice.KokoroTTS)
+    piper_voice_file: str = "en_GB-alan-medium.onnx"  # Piper model filename in data/piper/
+    piper_length_scale: float = 1.0  # >1 slower (Ultron), <1 faster (Friday)
     autonomy: str = "confirm"  # confirm | fast | autonomous (dangerous actions still gated in actions.py)
 
 
@@ -40,6 +42,8 @@ PERSONAS: dict[Mode, Persona] = {
         voice_rate=165,
         color="#38bdf8",
         kokoro_voice="bm_george",
+        piper_voice_file="en_GB-alan-medium.onnx",
+        piper_length_scale=1.0,
         autonomy="confirm",
     ),
     Mode.FRIDAY: Persona(
@@ -55,6 +59,8 @@ PERSONAS: dict[Mode, Persona] = {
         voice_rate=195,
         color="#34d399",
         kokoro_voice="af_heart",
+        piper_voice_file="en_US-amy-medium.onnx",
+        piper_length_scale=0.9,
         autonomy="fast",
     ),
     Mode.ULTRON: Persona(
@@ -71,6 +77,8 @@ PERSONAS: dict[Mode, Persona] = {
         voice_rate=125,
         color="#fb7185",
         kokoro_voice="bm_daniel",
+        piper_voice_file="en_GB-northern_english_male-medium.onnx",
+        piper_length_scale=1.25,
         autonomy="autonomous",
     ),
 }

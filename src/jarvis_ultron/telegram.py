@@ -17,10 +17,11 @@ import urllib.request
 
 class TelegramBot:
     def __init__(self, token: str, assistant, stt=None, allowed_chat: int | str | None = None,
-                 api_base: str = "https://api.telegram.org", opener=None, converter=None):
+                 api_base: str = "https://api.telegram.org", opener=None, converter=None, tts_wav_fn=None):
         self.token = token
         self.assistant = assistant
         self.stt = stt
+        self.tts_wav_fn = tts_wav_fn  # callable(text, persona) -> wav bytes: voice-note replies answered with voice
         self.allowed_chat = str(allowed_chat) if allowed_chat is not None else None
         self.api_base = api_base.rstrip("/")
         self._opener = opener or urllib.request.urlopen
@@ -81,12 +82,22 @@ class TelegramBot:
         if self.allowed_chat and chat_id != self.allowed_chat:
             return None  # locked to owner's chat
         text = msg.get("text") or ""
+        was_voice = False
         if not text and (msg.get("voice") or msg.get("audio")):
+            was_voice = True
             file_id = (msg.get("voice") or msg.get("audio")).get("file_id", "")
             text = self._voice_to_text(file_id) if file_id else ""
         if not text:
             return None
         reply = self.assistant.handle(text, speak=False)
+        if was_voice and self.tts_wav_fn is not None:
+            try:
+                wav = self.tts_wav_fn(reply, self.assistant.persona)
+                if wav:
+                    self.send_audio(chat_id, wav)
+                    return reply
+            except Exception:
+                pass  # fall back to text
         self.send_message(chat_id, reply)
         return reply
 

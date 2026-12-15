@@ -104,6 +104,9 @@ class MicListener:
     def capture(self) -> bytes:
         return collect_until_silence(self._frames(), threshold_rms=self.threshold_rms)
 
+    def stream_frames(self):
+        yield from self._frames()
+
     def probe_rms(self, seconds: float = 0.12) -> float:
         """Short RMS probe for barge-in detection (opens the mic briefly)."""
         try:
@@ -116,24 +119,53 @@ class MicListener:
         return _rms(bytes(data.tobytes()))
 
 
+class StreamingTranscriber:
+    """Accumulate frames; emit interim transcripts every ~window of speech."""
+
+    def __init__(self, stt, on_partial=None, window_frames: int = 66, threshold_rms: float = 500.0):
+        self.stt = stt
+        self.on_partial = on_partial
+        self.window_frames = window_frames
+        self.threshold = threshold_rms
+        self._buffer = bytearray()
+        self._since_window = 0
+        self.heard = False
+
+    def feed(self, frame: bytes) -> str | None:
+        self._buffer += frame
+        self._since_window += 1
+        if _rms(frame) >= self.threshold:
+            self.heard = True
+        if self.heard and self._since_window >= self.window_frames:
+            self._since_window = 0
+            try:
+                partial = self.stt.transcribe(bytes(self._buffer))
+            except Exception:
+                return None
+            if partial and self.on_partial is not None:
+                self.on_partial(partial)
+            return partial or None
+        return None
+
+    def finish(self) -> bytes:
+        return bytes(self._buffer) if self.heard else b""
+
+
 class ListenLoop:
     """capture -> (wake gate) -> transcribe -> assistant.handle, until exit."""
 
-    def __init__(self, assistant, listener: Listener, stt, barge_in: bool = False, wake_gate=None, scheduler=None):
+    def __init__(self, assistant, listener: Listener, stt, barge_in: bool = False, wake_gate=None,
+                 scheduler=None, stream: bool = False, on_partial=None):
         self.assistant = assistant
         self.listener = listener
         self.stt = stt
         self.barge_in = barge_in
         self.wake_gate = wake_gate
         self.scheduler = scheduler  # callable() run before each capture (e.g. Assistant.check_jobs)
+        self.stream = stream
+        self.on_partial = on_partial
 
-    def run_once(self) -> str | None:
-        audio = self.listener.capture()
-        if not audio:
-            return None
-        if self.wake_gate is not None and not self.wake_gate.detect(audio):
-            return None
-        text = self.stt.transcribe(audio)
+    def _process_text(self, text: str) -> str | None:
         if not text or not text.strip():
             return None
         if text.strip().lower().strip(".!") in _EXIT_WORDS:
@@ -145,6 +177,30 @@ class ListenLoop:
         else:
             self.assistant.handle(text)
         return text
+
+    def _capture_streaming(self) -> bytes:
+        threshold = float(getattr(self.listener, "threshold_rms", 500.0))
+        transcriber = StreamingTranscriber(self.stt, on_partial=self.on_partial, threshold_rms=threshold)
+        frames = self.listener.stream_frames() if hasattr(self.listener, "stream_frames") else [self.listener.capture()]
+        silence = 0
+        for frame in frames:
+            transcriber.feed(frame)
+            if _rms(frame) >= threshold:
+                silence = 0
+            else:
+                silence += 1
+                if transcriber.heard and silence >= 20:
+                    break
+        return transcriber.finish()
+
+    def run_once(self) -> str | None:
+        audio = self._capture_streaming() if self.stream else self.listener.capture()
+        if not audio:
+            return None
+        if self.wake_gate is not None and not self.wake_gate.detect(audio):
+            return None
+        text = self.stt.transcribe(audio)
+        return self._process_text(text)
 
     def run_forever(self, max_turns: int = 0) -> int:
         turns = 0

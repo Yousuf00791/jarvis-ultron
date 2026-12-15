@@ -15,6 +15,7 @@ class Settings:
     embed: str = "hash"  # hash (offline) | ollama (nomic-embed-text etc.)
     embed_model: str = "nomic-embed-text"
     workspace: str = ""  # sandbox root for file/shell tools; default cwd
+    piper_dir: str = "data/piper"
     user_name: str = ""
     allow_actions: bool = False
 
@@ -30,6 +31,7 @@ class Settings:
             embed=os.environ.get("JARVIS_EMBED", "hash"),
             embed_model=os.environ.get("EMBED_MODEL", "nomic-embed-text"),
             workspace=os.environ.get("JARVIS_WORKSPACE", ""),
+            piper_dir=os.environ.get("PIPER_DIR", "data/piper"),
             user_name=os.environ.get("JARVIS_USER_NAME", ""),
             allow_actions=os.environ.get("JARVIS_ALLOW_ACTIONS", "") == "1",
         )

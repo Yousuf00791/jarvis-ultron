@@ -4,6 +4,7 @@ __pycache__/
 data/*.db
 data/*.json
 data/shots/
+data/piper/
 client_secret.json
 dist/
 build/

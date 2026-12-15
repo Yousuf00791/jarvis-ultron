@@ -90,9 +90,109 @@ class KokoroTTS:
             sd.wait()
 
 
-def make_tts(speak: bool = False, engine: str = "print"):
+class PiperTTS:
+    """Local neural TTS via Piper (onnxruntime, `--extra piper`).
+
+    Voice models live in voices_dir (download: scripts/download_piper_voices.py).
+    `_loader(model_path, config_path) -> voice` injectable for tests; the
+    voice object needs `.config.sample_rate` and `.synthesize(text, wav_wave)`.
+    """
+
+    def __init__(self, voices_dir: str = "data/piper", _loader=None, _player=None):
+        self.voices_dir = voices_dir
+        self._loader = _loader
+        self._player = _player
+        self._voices: dict[str, object] = {}
+        self.last_text: str = ""
+
+    def _model_path(self, persona: Persona) -> str:
+        import os
+
+        return os.path.join(self.voices_dir, persona.piper_voice_file)
+
+    def _load(self, persona: Persona):
+        if persona.mode not in self._voices:
+            import os
+
+            model_path = self._model_path(persona)
+            config_path = model_path + ".json"
+            if self._loader is None and not (os.path.exists(model_path) and os.path.exists(config_path)):
+                raise RuntimeError(
+                    f"Piper voice missing: {model_path}. Run: python scripts/download_piper_voices.py"
+                )
+            if self._loader is not None:
+                self._voices[persona.mode] = self._loader(model_path, config_path)
+            else:
+                try:
+                    from piper import PiperVoice  # type: ignore
+                except ImportError as e:
+                    raise RuntimeError("piper-tts is not installed. Run: uv sync --extra piper") from e
+                self._voices[persona.mode] = PiperVoice.load(model_path, config_path)
+        return self._voices[persona.mode]
+
+    def synthesize_wav(self, text: str, persona: Persona) -> bytes:
+        import io
+        import wave as _wave
+
+        self.last_text = text
+        voice = self._load(persona)
+        rate = int(getattr(getattr(voice, "config", None), "sample_rate", 22050))
+
+        # piper-tts >= 1.9 API: synthesize(text, syn_config=...) -> Iterator[AudioChunk]
+        try:
+            try:
+                from piper_tts.config import SynthesisConfig  # type: ignore
+            except ImportError:
+                from piper.config import SynthesisConfig  # type: ignore
+
+            cfg = SynthesisConfig(length_scale=persona.piper_length_scale)
+            chunks = list(voice.synthesize(text, syn_config=cfg))
+            if chunks and hasattr(chunks[0], "audio_int16_array"):
+                frames = b"".join(bytes(c.audio_int16_array.tobytes()) for c in chunks)
+                rate = int(getattr(chunks[0], "sample_rate", rate))
+                buf = io.BytesIO()
+                with _wave.open(buf, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(rate)
+                    wf.writeframes(frames)
+                return buf.getvalue()
+        except Exception:
+            pass  # fall through to the older wave-writer API
+
+        # piper-tts < 1.9 API: synthesize(text, wav_wave)
+        buf = io.BytesIO()
+        with _wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(rate)
+            voice.synthesize(text, wf)
+        return buf.getvalue()
+
+    def speak(self, text: str, persona: Persona) -> None:
+        data = self.synthesize_wav(text, persona)
+        if self._player is not None:
+            self._player(data)
+            return
+        import wave as _wave
+
+        with _wave.open(__import__("io").BytesIO(data), "rb") as wf:
+            rate = wf.getframerate()
+            frames = wf.readframes(wf.getnframes())
+        try:
+            import sounddevice as sd  # type: ignore
+            import numpy as np
+        except ImportError as e:
+            raise RuntimeError("sounddevice/numpy not installed. Run: uv sync --extra voice") from e
+        sd.play(np.frombuffer(frames, dtype=np.int16), samplerate=rate)
+        sd.wait()
+
+
+def make_tts(speak: bool = False, engine: str = "print", piper_dir: str = "data/piper"):
     if engine == "kokoro":
         return KokoroTTS()
+    if engine == "piper":
+        return PiperTTS(voices_dir=piper_dir)
     if engine == "pyttsx3" or speak:
         return Pyttsx3TTS()
     return PrintTTS()

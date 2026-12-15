@@ -23,16 +23,18 @@ _MODEL_BY_WAKE = {"jarvis": "hey_jarvis", "friday": "hey_jarvis", "ultron": "hey
 
 
 class OpenWakeWordDetector:
-    def __init__(self, wake_word: str = "jarvis", threshold: float = 0.5, _model_factory=None):
+    def __init__(self, wake_word: str = "jarvis", threshold: float = 0.5, _model_factory=None, model_path: str | None = None):
         self.wake_word = wake_word
         self.threshold = threshold
         self._factory = _model_factory
         self._model = None
+        # Custom trained .onnx wins over the pretrained hey_jarvis model.
+        self.model_path = model_path or os.environ.get(f"{wake_word.upper()}_WAKE_MODEL_PATH") or os.environ.get("WAKE_MODEL_PATH")
 
     def _load(self):
         if self._model is None:
             if self._factory is not None:
-                self._model = self._factory(_MODEL_BY_WAKE.get(self.wake_word, "hey_jarvis"))
+                self._model = self._factory(self.model_path or _MODEL_BY_WAKE.get(self.wake_word, "hey_jarvis"))
             else:
                 try:
                     from openwakeword.model import Model  # type: ignore
@@ -44,7 +46,7 @@ class OpenWakeWordDetector:
                     download_models()
                 except Exception:
                     pass
-                name = _MODEL_BY_WAKE.get(self.wake_word, "hey_jarvis")
+                name = self.model_path or _MODEL_BY_WAKE.get(self.wake_word, "hey_jarvis")
                 try:  # ONNX only: default also tries TFLite models (needs tflite-runtime)
                     self._model = Model(wakeword_models=[name], inference_framework="onnx")
                 except Exception:
@@ -70,11 +72,12 @@ class OpenWakeWordDetector:
 
 
 class PorcupineDetector:
-    def __init__(self, wake_word: str = "jarvis", access_key: str | None = None, _factory=None):
+    def __init__(self, wake_word: str = "jarvis", access_key: str | None = None, _factory=None, keyword_path: str | None = None):
         self.wake_word = wake_word
         self.access_key = access_key or os.environ.get("PORCUPINE_ACCESS_KEY", "")
         self._factory = _factory
         self._handle = None
+        self.keyword_path = keyword_path or os.environ.get("PORCUPINE_KEYWORD_PATH")
 
     def _load(self):
         if self._handle is None:
@@ -87,9 +90,12 @@ class PorcupineDetector:
                     import pvporcupine  # type: ignore
                 except ImportError as e:
                     raise RuntimeError("pvporcupine is not installed. Run: pip install pvporcupine") from e
-                keywords = list(getattr(pvporcupine, "KEYWORDS", []))
-                kw = self.wake_word if self.wake_word in keywords else keywords[0]
-                self._handle = pvporcupine.create(access_key=self.access_key, keywords=[kw])
+                if self.keyword_path:
+                    self._handle = pvporcupine.create(access_key=self.access_key, keyword_paths=[self.keyword_path])
+                else:
+                    keywords = list(getattr(pvporcupine, "KEYWORDS", []))
+                    kw = self.wake_word if self.wake_word in keywords else keywords[0]
+                    self._handle = pvporcupine.create(access_key=self.access_key, keywords=[kw])
         return self._handle
 
     def detect(self, audio: bytes) -> bool:
