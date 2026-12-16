@@ -32,7 +32,12 @@ cloud sync, packaging installers.
 1. Mic loop: faster-whisper + energy VAD — **done** (`listen.py`, `--listen`),
    plus barge-in sentence interruption (`--barge-in`); remaining: streaming partials.
 2. Wake-word detector: openWakeWord ONNX (`--wake openwakeword`, hey_jarvis model
-   for all personas until custom models are trained) + Porcupine option — **done**.
+   for all personas) + Porcupine option — **done**. Custom per-phrase models
+   (`--wake custom`): logistic head on openWakeWord embeddings trained synthetically
+   with Piper voices (`scripts/train_wake.py`); shipped `ultron.npz`/`friday.npz`
+   pass live spot checks (7/7, 6/6) but clip-level precision on held-out-rate
+   negatives is weak (~0.5) — synth-only models, retrain with real mic samples
+   (`scripts/collect_wake_samples.py`) before relying on them.
 3. TTS quality: Kokoro per-persona voices (`--tts kokoro`, heavy torch extra) — **done**
    (code path; not installed by default). Remaining: Ultron pitch-down/echo polish.
 4. Tools behind approval gate — **done**: open apps/URLs, clipboard, media keys, system

@@ -46,7 +46,13 @@ def run_preset(name: str, assistant, query: str = "") -> str:
 
 
 class OpenJarvisAdapter:
-    """Delegate a query to an external OpenJarvis install, if configured."""
+    """Delegate a query to an external OpenJarvis install, if configured.
+
+    Real OpenJarvis CLI (verified against the repo): entry point `jarvis`,
+    subcommand `jarvis ask <query...>`. Resolution order:
+    explicit command > OPENJARVIS_COMMAND (JSON list) > OPENJARVIS_PATH clone
+    (.venv jarvis.exe) > `jarvis` on PATH.
+    """
 
     def __init__(self, command: list[str] | None = None, runner=None):
         env_cmd = os.environ.get("OPENJARVIS_COMMAND", "")
@@ -58,18 +64,35 @@ class OpenJarvisAdapter:
         self.command = command
         self._runner = runner
 
-    def available(self) -> bool:
+    def _resolve_base(self) -> list[str] | None:
         if self.command:
-            return True
-        return shutil.which("openjarvis") is not None
+            base = list(self.command)
+        else:
+            base = None
+            root = os.environ.get("OPENJARVIS_PATH", "")
+            if root:
+                for cand in (os.path.join(root, ".venv", "Scripts", "jarvis.exe"),
+                             os.path.join(root, ".venv", "bin", "jarvis"),
+                             os.path.join(root, "Scripts", "jarvis.exe")):
+                    if os.path.exists(cand):
+                        base = [cand]
+                        break
+            if base is None and shutil.which("jarvis"):
+                base = ["jarvis"]
+        if base and "ask" not in base:
+            base = [*base, "ask"]
+        return base
+
+    def available(self) -> bool:
+        return self._resolve_base() is not None
 
     def ask(self, query: str, timeout: int = 300) -> str:
-        cmd = list(self.command) if self.command else (["openjarvis"] if shutil.which("openjarvis") else None)
+        cmd = self._resolve_base()
         if not cmd:
             raise RuntimeError(
                 "OpenJarvis is not configured. Clone https://github.com/open-jarvis/OpenJarvis, "
-                "install it, and set OPENJARVIS_COMMAND='[\"openjarvis\",\"ask\"]' (JSON list). "
-                "Native presets (--preset) work without it."
+                "install it (uv sync in the clone), then set OPENJARVIS_PATH to the clone or "
+                "OPENJARVIS_COMMAND='[\"jarvis\",\"ask\"]'. Native presets (--preset) work without it."
             )
         argv = [*cmd, query]
         if self._runner is not None:

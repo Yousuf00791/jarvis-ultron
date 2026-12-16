@@ -57,6 +57,8 @@ uv run playwright install chromium                                  # browser_fe
 uv sync --extra kokoro                                              # neural TTS (heavy: torch)
 uv sync --extra piper && python scripts/download_piper_voices.py    # Piper TTS voices (~180MB, gitignored)
 ollama pull nomic-embed-text                                        # real semantic memory (--embed ollama)
+python scripts/train_wake.py --phrase ultron                        # custom wake models (synthetic Piper; see script caveats)
+python scripts/train_wake.py --phrase friday                        # trained friday.npz/ultron.npz ship in data/wake_models/
 python scripts/google_auth.py client_secret.json                    # Gmail/Calendar OAuth once
 $env:TELEGRAM_BOT_TOKEN="..."; $env:TELEGRAM_ALLOWED_CHAT="123456"  # then: jarvis-ultron --telegram
 ```

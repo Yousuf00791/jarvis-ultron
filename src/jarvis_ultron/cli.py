@@ -20,7 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tts", default=None, choices=["print", "pyttsx3", "kokoro", "piper"], help="TTS engine (default: pyttsx3 if --speak/--listen else print)")
     p.add_argument("--stream", action="store_true", help="streaming partial transcripts while listening (--listen)")
     p.add_argument("--barge-in", action="store_true", help="interrupt speech when the mic hears you again")
-    p.add_argument("--wake", default="transcript", choices=["transcript", "openwakeword", "porcupine"], help="wake-word detector")
+    p.add_argument("--wake", default="transcript", choices=["transcript", "openwakeword", "porcupine", "custom"], help="wake-word detector (custom = trained .npz model)")
     p.add_argument("--mcp-config", default=None, help="JSON file: [{name, command:[...]}] MCP stdio servers")
     p.add_argument("--telegram", action="store_true", help="run Telegram bot (needs TELEGRAM_BOT_TOKEN env)")
     p.add_argument("--google-token", default=None, help="Google OAuth token file (default data/google_token.json)")

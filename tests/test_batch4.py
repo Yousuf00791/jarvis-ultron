@@ -153,6 +153,36 @@ class TestBrowserSession(unittest.TestCase):
         s.close()
 
 
+class TestEmbeddingWake(unittest.TestCase):
+    def test_padded_detector_with_fake_model(self):
+        import numpy as np
+
+        from jarvis_ultron.wake import EmbeddingWakeDetector
+
+        class FakePre:
+            def get_features(self, n):
+                return np.zeros(1536)
+
+        class FakeModel:
+            model_inputs = {"hey_jarvis": 16}
+            preprocessor = FakePre()
+
+            def reset(self):
+                pass
+
+            def predict(self, x):
+                return {}
+
+        with tempfile.TemporaryDirectory() as td:
+            path = str(Path(td) / "m.npz")
+            np.savez(path, coef=np.zeros(1536, dtype=np.float32), intercept=np.float32(-10.0), threshold=np.float32(0.5))
+            det = EmbeddingWakeDetector(wake_word="ultron", model_path=path, _model_factory=lambda: FakeModel())
+            self.assertFalse(det.detect(b"\x00\x00" * 8000))
+            np.savez(path, coef=np.ones(1536, dtype=np.float32), intercept=np.float32(0.0), threshold=np.float32(0.5))
+            det2 = EmbeddingWakeDetector(wake_word="ultron", model_path=path, _model_factory=lambda: FakeModel())
+            self.assertTrue(det2.detect(b"\x01\x00" * 16000))
+
+
 class TestAudioFile(unittest.TestCase):
     def _write_wav(self, path, samples, rate=22050):
         with wave.open(path, "wb") as wf:
