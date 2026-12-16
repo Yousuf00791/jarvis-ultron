@@ -46,6 +46,23 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
             p = PERSONAS[target]
             return RouteResult(True, f"{p.display} online. {p.greeting}", "switch_mode", target)
 
+    # Planner: "plan and do: ..." / "plan: ..."
+    m = re.match(r"plan(?:\s+and\s+do)?\s*:\s*(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("plan_task", {"task": m.group(1).strip()})
+
+    # Knowledge triples from conversation: "Anna is Alex's sister"
+    m = re.match(r"([\w ]+?)\s+is\s+([\w ]+?)'s\s+(\w+)\.?$", text.strip(), re.IGNORECASE)
+    if m and memory is not None:
+        memory.add_triple(m.group(2).strip(), m.group(3).strip(), m.group(1).strip())
+        return RouteResult(True, f"Noted: {m.group(2).strip()}'s {m.group(3).strip()} is {m.group(1).strip()}.", "triple")
+    m = re.match(r"who is\s+([\w ]+?)\??$", text.strip(), re.IGNORECASE)
+    if m and memory is not None:
+        triples = memory.triples_for(m.group(1).strip())
+        if triples:
+            listing = "; ".join(f"{p}: {o}" for p, o in triples)
+            return RouteResult(True, f"{m.group(1).strip().title()} — {listing}.", "triple_recall")
+
     # Address learning: "call me Alex"
     m = re.match(r"call me\s+([A-Za-z][\w ]*?)\.?$", text.strip(), re.IGNORECASE)
     if m and memory is not None:
@@ -130,6 +147,17 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
     if m:
         return _action("web_search", {"query": m.group(1).strip(" .?!")})
 
+    m = re.search(r"browser goto\s+(https?://\S+)", low)
+    if m:
+        return _action("browser_goto", {"url": m.group(1).strip(" .?!")})
+    m = re.search(r"browser click\s+(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("browser_click", {"text": m.group(1).strip(" .?!")})
+    m = re.search(r"browser type\s+(.+?)\s+into\s+(\S+)", text.strip(), re.IGNORECASE)
+    if m:
+        return _action("browser_fill", {"text": m.group(1).strip(), "selector": m.group(2)})
+    if re.search(r"browser (snapshot|content|what does the page say)", low):
+        return _action("browser_snapshot", {})
     m = re.search(r"browser screenshot\s+(https?://\S+)", low)
     if m:
         return _action("browser_screenshot", {"url": m.group(1).strip(" .?!")})

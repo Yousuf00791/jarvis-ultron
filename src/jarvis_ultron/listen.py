@@ -119,6 +119,55 @@ class MicListener:
         return _rms(bytes(data.tobytes()))
 
 
+def frames_from_wav(path: str, chunk_ms: int = 30, target_rate: int = 16000):
+    """Yield int16 PCM frames from a wav file, resampled to 16kHz."""
+    import wave as _wave
+
+    with _wave.open(path, "rb") as wf:
+        rate = wf.getframerate()
+        channels = wf.getnchannels()
+        width = wf.getsampwidth()
+        raw = wf.readframes(wf.getnframes())
+    if width != 2:
+        raise RuntimeError(f"only 16-bit PCM wav supported, got sampwidth={width}")
+    samples = array.array("h")
+    usable = len(raw) - (len(raw) % 2)
+    samples.frombytes(raw[:usable])
+    if channels > 1:
+        samples = array.array("h", [samples[i] for i in range(0, len(samples) - channels + 1, channels)])
+    if rate != target_rate and samples:
+        n_out = max(1, round(len(samples) * target_rate / rate))
+        resampled = array.array("h", bytes(2 * n_out))
+        for i in range(n_out):
+            pos = i * rate / target_rate
+            lo = int(pos)
+            hi = min(lo + 1, len(samples) - 1)
+            frac = pos - lo
+            resampled[i] = int(samples[lo] * (1 - frac) + samples[hi] * frac)
+        samples = resampled
+    chunk = max(1, target_rate * chunk_ms // 1000)
+    for i in range(0, len(samples), chunk):
+        yield samples[i:i + chunk].tobytes()
+
+
+class AudioFileListener:
+    """ListenLoop-compatible listener over a wav file (testing / file input)."""
+
+    threshold_rms = 500.0
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def stream_frames(self):
+        yield from frames_from_wav(self.path)
+
+    def capture(self) -> bytes:
+        return collect_until_silence(self.stream_frames(), threshold_rms=self.threshold_rms)
+
+    def probe_rms(self) -> float:
+        return 0.0
+
+
 class StreamingTranscriber:
     """Accumulate frames; emit interim transcripts every ~window of speech."""
 
@@ -219,4 +268,9 @@ class ListenLoop:
             turns += 1
             if result == "exit":
                 break
+            if turns % 10 == 0:
+                try:
+                    self.assistant.maybe_compact()
+                except Exception:
+                    pass
         return turns

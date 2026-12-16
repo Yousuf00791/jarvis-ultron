@@ -90,6 +90,29 @@ class Assistant:
             self.memory.complete_reminder(int(r["id"]))
         return " ".join(lines) + " "
 
+    def maybe_compact(self, threshold: int = 20, keep_recent: int = 10) -> bool:
+        """Summarize older conversation into a stored fact when history grows."""
+        try:
+            history = self.memory.history(limit=200)
+        except Exception:
+            return False
+        if len(history) <= threshold:
+            return False
+        older = history[:-keep_recent] if keep_recent else history
+        transcript = "\n".join(f"{m['role']}: {m['content']}" for m in older)
+        prev = self.memory.recall("summary") or ""
+        system = self.persona.system_prompt + " Summarize the conversation into durable facts. Be brief."
+        user = (f"Previous summary: {prev}\n\nNewer messages to merge:\n{transcript}" if prev
+                else f"Summarize this conversation into durable facts:\n{transcript}")
+        try:
+            summary = self.brain.complete(system, user, self.mode)
+        except Exception:
+            return False
+        if summary:
+            self.memory.remember("summary", summary.strip()[:2000])
+            return True
+        return False
+
     def check_jobs(self, speak: bool = True) -> str:
         """Run due scheduled jobs (query through the assistant), speak results."""
         try:
@@ -146,7 +169,11 @@ class Assistant:
         self.memory.log("user", user_text, self.mode.value)
 
         result = route(user_text, self.memory, self.mode)
-        if result.action_name:
+        if result.action_name == "plan_task":
+            from .planner import Planner
+
+            reply = Planner().execute((result.action_args or {}).get("task", user_text), self)
+        elif result.action_name:
             reply = self.execute_tool(result.action_name, result.action_args or {})
         elif result.handled:
             if result.switch_mode is not None:
@@ -154,7 +181,12 @@ class Assistant:
             reply = result.text
         else:
             system = self.persona.system_prompt
-            facts = self.memory.facts_context()
+            try:
+                facts = self.memory.relevant_context(user_text, self.embedder)
+            except Exception:
+                facts = ""
+            if not facts:
+                facts = self.memory.facts_context()
             if facts:
                 system = system + " " + facts
             reply = self.brain.complete(system, user_text, self.mode)

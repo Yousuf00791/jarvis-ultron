@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", default=None, choices=["morning-digest", "deep-research", "code-assistant", "scheduled-monitor"], help="run a preset and exit")
     p.add_argument("--preset-query", default="", help="query for --preset deep-research")
     p.add_argument("--openjarvis-query", default=None, help="ask an external OpenJarvis install (OPENJARVIS_COMMAND)")
+    p.add_argument("--audio-file", default=None, help="transcribe a wav file through the listening pipeline and exit")
     p.add_argument("--allow-actions", action="store_true", help="permit stub side-effect tools (still stubs in scaffold)")
     p.add_argument("--once", default=None, help="handle one message and exit")
     p.add_argument("--listen", action="store_true", help="mic voice loop (needs --extra voice; implies --speak)")
@@ -118,6 +119,23 @@ def main(argv=None) -> int:
             print(OpenJarvisAdapter().ask(args.openjarvis_query))
         except Exception as e:
             print(f"OpenJarvis unavailable: {e}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.audio_file:
+        from .listen import AudioFileListener, ListenLoop
+        from .voice import FasterWhisperSTT
+
+        try:
+            loop = ListenLoop(
+                assistant, AudioFileListener(args.audio_file),
+                FasterWhisperSTT(model_size=args.whisper_model),
+                stream=args.stream,
+                on_partial=(lambda t: print(f"[hearing] {t}")) if args.stream else None,
+            )
+            loop.run_once()
+        except RuntimeError as e:
+            print(f"Audio file failed: {e}", file=sys.stderr)
             return 2
         return 0
 

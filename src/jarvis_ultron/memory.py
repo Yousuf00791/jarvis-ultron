@@ -208,6 +208,31 @@ class MemoryStore:
         )
         return [(r["key"], r["value"]) for r in cur.fetchall()]
 
+    def relevant_context(self, query: str, embedder=None, limit: int = 3) -> str:
+        """Identity facts always + top relevant (semantic, then FTS) for query."""
+        picked: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for key in ("name", "address_name", "city"):
+            val = self.recall(key)
+            if val and key not in seen:
+                picked.append((key, val))
+                seen.add(key)
+        if embedder is not None:
+            try:
+                for key, val, _score in self.search_semantic(query, embedder, limit=limit):
+                    if key not in seen:
+                        picked.append((key, val))
+                        seen.add(key)
+            except Exception:
+                pass
+        for key, val in self.search_facts(query, limit=limit):
+            if key not in seen:
+                picked.append((key, val))
+                seen.add(key)
+        if not picked:
+            return ""
+        return "Known facts: " + "; ".join(f"{k}: {v}" for k, v in picked) + "."
+
     # Knowledge triples: (subject, predicate, object)
     def add_triple(self, subject: str, predicate: str, object_: str) -> None:
         self._conn.execute(

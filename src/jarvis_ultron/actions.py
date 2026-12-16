@@ -46,6 +46,8 @@ class ToolContext:
     embedder: object = None
     workspace: str = ""
     command_runner: object = None
+    browser_session: object = None
+    browser_factory: object = None
     launch_app: Callable[[str], str] | None = None
     open_url_fn: Callable[[str], bool] | None = None
     clipboard_set: Callable[[str], None] | None = None
@@ -359,6 +361,10 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
                  lambda url: ("Opened " + url) if (ctx.open_url_fn or _open_url)(url) else f"Couldn't open {url}")
     reg.register("browser_fetch", "safe", lambda url: _browser_fetch(url))
     reg.register("browser_screenshot", "safe", lambda url: _browser_screenshot(url))
+    reg.register("browser_goto", "safe", lambda url: _get_browser_session(ctx).goto(url))
+    reg.register("browser_click", "confirm", lambda text: _get_browser_session(ctx).click_text(text))
+    reg.register("browser_fill", "confirm", lambda selector, text: _get_browser_session(ctx).fill(selector, text))
+    reg.register("browser_snapshot", "safe", lambda: _get_browser_session(ctx).content())
     reg.register("code_assistant", "safe", lambda: _code_assistant(ctx))
     reg.register("web_search", "safe",
                  lambda query: _fmt_search(web_search_fn(query, opener=opener)))
@@ -431,6 +437,79 @@ def _browser_fetch(url: str, _factory=None) -> str:
     with _playwright_page(_factory) as page:
         page.goto(url, timeout=30000)
         return f"{page.title()}\n{page.inner_text('body')[:3000]}"
+
+
+class BrowserSession:
+    """Stateful Playwright session: goto/click/fill/screenshot across turns."""
+
+    def __init__(self, _factory=None):
+        self._factory = _factory
+        self._pw = None
+        self._browser = None
+        self.page = None
+
+    def _ensure(self):
+        if self.page is not None:
+            return self.page
+        try:
+            from playwright.sync_api import sync_playwright  # type: ignore
+        except ImportError as e:
+            raise RuntimeError("Playwright is not installed. Run: uv sync --extra browser") from e
+        factory = self._factory or sync_playwright
+        self._pw_cm = factory()
+        self._pw = self._pw_cm.__enter__()
+        self._browser = self._pw.chromium.launch(channel="chromium", headless=True,
+                                                  args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"])
+        self.page = self._browser.new_page()
+        return self.page
+
+    def goto(self, url: str) -> str:
+        page = self._ensure()
+        page.goto(url, timeout=30000)
+        return f"{page.title()} — {page.url}"
+
+    def click_text(self, text: str) -> str:
+        page = self._ensure()
+        try:
+            page.get_by_text(text, exact=False).first.click(timeout=10000)
+        except Exception as e:
+            raise RuntimeError(f"Couldn't find/click text '{text}' on {page.url}.") from e
+        try:
+            page.wait_for_load_state(timeout=10000)
+        except Exception:
+            pass
+        return f"Clicked '{text}' -> {page.url} ({page.title()})"
+
+    def fill(self, selector: str, text: str) -> str:
+        page = self._ensure()
+        page.fill(selector, text, timeout=10000)
+        return f"Filled {selector}."
+
+    def content(self, limit: int = 3000) -> str:
+        page = self._ensure()
+        return f"{page.title()}\n{page.inner_text('body')[:limit]}"
+
+    def screenshot(self) -> str:
+        import tempfile
+
+        path = os.path.join(tempfile.gettempdir(), "jarvis_browser_session.png")
+        self._ensure().screenshot(path=path)
+        return path
+
+    def close(self):
+        try:
+            if self._browser:
+                self._browser.close()
+        finally:
+            if getattr(self, "_pw_cm", None):
+                self._pw_cm.__exit__(None, None, None)
+            self.page = self._browser = self._pw = self._pw_cm = None
+
+
+def _get_browser_session(ctx: ToolContext) -> BrowserSession:
+    if ctx.browser_session is None:
+        ctx.browser_session = BrowserSession(_factory=ctx.browser_factory)
+    return ctx.browser_session
 
 
 def _browser_screenshot(url: str, _factory=None) -> str:
