@@ -23,8 +23,8 @@ class MockBrain:
     """Offline deterministic brain. Default so the scaffold runs with no keys."""
 
     def complete(self, system: str, user: str, mode: Mode) -> str:
-        low = user.lower()
-        if any(w in low for w in ("hello", "hi ", "hey")):
+        low = user.strip().lower()
+        if len(low) < 40 and low.startswith(("hello", "hi", "hey")):
             return PERSONAS[mode].greeting
         return (
             _PREFIX[mode]
@@ -63,7 +63,7 @@ class OllamaBrain:
                         {"role": "user", "content": user},
                     ],
                 },
-                timeout=120,  # local model cold-start can exceed 30s
+                timeout=600,  # local CPU model: cold start + long generations (code/research summaries) measured at ~240s
             )
             return (data.get("message") or {}).get("content") or self.fallback.complete(system, user, mode)
         except (urllib.error.URLError, OSError, ValueError):

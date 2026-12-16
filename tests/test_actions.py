@@ -126,7 +126,7 @@ class TestBrowserFetch(unittest.TestCase):
         class PW:
             class chromium:
                 @staticmethod
-                def launch(headless=True):
+                def launch(headless=True, **kw):
                     return Browser()
 
         class Ctx:

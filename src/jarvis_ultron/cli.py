@@ -29,6 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workspace", default=None, help="sandbox root for file/shell tools (default: cwd)")
     p.add_argument("--job", action="append", default=[], metavar="NAME:MINUTES:QUERY", help="scheduled job, repeatable")
     p.add_argument("--eval", action="store_true", help="run built-in eval cases and exit")
+    p.add_argument("--preset", default=None, choices=["morning-digest", "deep-research", "code-assistant", "scheduled-monitor"], help="run a preset and exit")
+    p.add_argument("--preset-query", default="", help="query for --preset deep-research")
+    p.add_argument("--openjarvis-query", default=None, help="ask an external OpenJarvis install (OPENJARVIS_COMMAND)")
     p.add_argument("--allow-actions", action="store_true", help="permit stub side-effect tools (still stubs in scaffold)")
     p.add_argument("--once", default=None, help="handle one message and exit")
     p.add_argument("--listen", action="store_true", help="mic voice loop (needs --extra voice; implies --speak)")
@@ -107,6 +110,26 @@ def main(argv=None) -> int:
 
         summary = run_evals(assistant)
         return 0 if summary["passed"] == summary["total"] else 1
+
+    if args.openjarvis_query is not None:
+        from .presets import OpenJarvisAdapter
+
+        try:
+            print(OpenJarvisAdapter().ask(args.openjarvis_query))
+        except Exception as e:
+            print(f"OpenJarvis unavailable: {e}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.preset:
+        from .presets import run_preset
+
+        try:
+            print(run_preset(args.preset, assistant, query=args.preset_query))
+        except Exception as e:
+            print(f"Preset failed: {e}", file=sys.stderr)
+            return 2
+        return 0
 
     if args.telegram:
         from .telegram import TelegramBot

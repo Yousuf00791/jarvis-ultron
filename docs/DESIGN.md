@@ -40,9 +40,13 @@ cloud sync, packaging installers.
    reminders/timers, morning brief, deep research, Gmail/Calendar (OAuth script),
    Android ADB, MCP stdio client, Telegram bot. Persona-tiered gating (JARVIS asks,
    FRIDAY fast-but-safe, ULTRON autonomous with `--allow-actions`).
-5. Memory: FTS5 fact search + knowledge triples — **done**; remaining: embeddings.
-6. Packaging: one-file PyInstaller exe (`scripts/build.ps1`) — **done** (~226 MB);
-   remaining: size trim, installer/signing.
+5. Memory: FTS5 + triples + semantic embeddings (hash default, Ollama nomic-embed-text
+   with automatic re-index on model change) — **done**.
+6. Packaging: one-file PyInstaller exe (`scripts/build.ps1`), trimmed 226→143 MB by
+   excluding scipy/sklearn/torch/wake/playwright modules — **done**; remaining: installer/signing.
+7. Presets + optional OpenJarvis delegation, scheduled jobs/monitor, HUD chat/webhook,
+   file/shell tools, Piper TTS, streaming partials, custom wake-model paths, Telegram
+   voice replies — **done**.
 7. Cosmetic HUD redesign — **deferred** (functional orb shipped).
 8. Optional: run on top of Stanford OpenJarvis (`open-jarvis/OpenJarvis`) for
    agents/presets/evals, keeping this persona/HUD layer.

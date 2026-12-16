@@ -25,6 +25,11 @@ _PAGE = """<!doctype html>
     <button data-mode="jarvis">JARVIS</button><button data-mode="friday">FRIDAY</button><button data-mode="ultron">ULTRON</button>
   </div>
   <p style="opacity:.6">POST /api/mode {&quot;mode&quot;:&quot;ultron&quot;} or click — scaffold HUD, stdlib only.</p>
+  <div style="margin-top:1.5rem">
+    <input id="msg" placeholder="Talk to JARVIS / FRIDAY / ULTRON..." style="width:320px;padding:.5rem;border-radius:999px;border:1px solid #334155;background:#0f172a;color:#e2e8f0">
+    <button id="send" style="padding:.5rem 1rem;border-radius:999px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer">Send</button>
+    <div id="log" style="margin-top:1rem;text-align:left;max-width:560px;white-space:pre-wrap"></div>
+  </div>
 </div>
 <script>
 async function refresh(){
@@ -34,10 +39,20 @@ async function refresh(){
   document.getElementById('tagline').textContent = s.tagline;
   document.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b.dataset.mode===s.mode));
 }
-document.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+document.querySelectorAll('button[data-mode]').forEach(b=>b.onclick=async()=>{
   await fetch('/api/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:b.dataset.mode})});
   refresh();
 });
+async function sendChat(){
+  const input = document.getElementById('msg'); const text = input.value.trim(); if(!text) return;
+  const log = document.getElementById('log');
+  log.textContent += 'you> ' + text + '\n'; input.value = '';
+  const r = await (await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})})).json();
+  log.textContent += r.display + '> ' + r.reply + '\n';
+  refresh();
+}
+document.getElementById('send').onclick = sendChat;
+document.getElementById('msg').addEventListener('keydown', e=>{ if(e.key==='Enter') sendChat(); });
 refresh(); setInterval(refresh, 2000);
 </script>
 """
@@ -64,6 +79,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
         def do_GET(self):
             if self.path == "/api/state":
                 self._json(_state(assistant))
+            elif self.path == "/api/reminders":
+                try:
+                    pending = assistant.memory.pending_reminders()
+                except Exception:
+                    pending = []
+                self._json({"pending": pending})
             elif self.path in ("/", "/index.html"):
                 body = _PAGE.encode()
                 self.send_response(200)
@@ -75,7 +96,19 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self._json({"error": "not found"}, 404)
 
         def do_POST(self):
-            if self.path == "/api/mode":
+            if self.path in ("/api/chat", "/api/trigger"):
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    text = str(data.get("text") or data.get("query") or "").strip()
+                    if not text:
+                        self._json({"error": "empty text"}, 400)
+                        return
+                    reply = assistant.handle(text, speak=False)
+                    self._json({**_state(assistant), "reply": reply})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/mode":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")

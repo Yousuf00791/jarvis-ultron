@@ -46,6 +46,12 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
             p = PERSONAS[target]
             return RouteResult(True, f"{p.display} online. {p.greeting}", "switch_mode", target)
 
+    # Address learning: "call me Alex"
+    m = re.match(r"call me\s+([A-Za-z][\w ]*?)\.?$", text.strip(), re.IGNORECASE)
+    if m and memory is not None:
+        memory.remember("address_name", m.group(1).strip())
+        return RouteResult(True, f"Very well — I'll call you {m.group(1).strip()}.", "address")
+
     # Remember: "remember that my name is Yousuf" / "remember that ..."
     # Match against original text (ignorecase) so values keep their casing.
     m = re.match(r"remember(?:\s+that)?\s+my\s+(\w+)\s+is\s+(.+)", text.strip(), re.IGNORECASE)
@@ -76,7 +82,7 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
         return RouteResult(True, f"I remember -- {listing}.", "recall_all")
 
     # --- Tool intents (Assistant executes via registry; side effects gated) ---
-    if re.search(r"morning brief|daily brief|brief me", low):
+    if re.search(r"morning (brief|digest)|daily brief|brief me", low):
         return _action("morning_brief", {})
 
     m = re.search(r"(?:deep research|research)(?:\s+(?:on|into|about))?\s+(.+)", low)
@@ -124,9 +130,15 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
     if m:
         return _action("web_search", {"query": m.group(1).strip(" .?!")})
 
+    m = re.search(r"browser screenshot\s+(https?://\S+)", low)
+    if m:
+        return _action("browser_screenshot", {"url": m.group(1).strip(" .?!")})
     m = re.search(r"(?:fetch|browse|read)(?:\s+(?:page|webpage))?\s+(https?://\S+)", low)
     if m:
         return _action("browser_fetch", {"url": m.group(1).strip(" .?!")})
+
+    if re.search(r"summarize (?:this|the) (repo|codebase|project)|describe (?:this|the) codebase", low):
+        return _action("code_assistant", {})
 
     if re.search(r"system info|computer info|device status", low):
         return _action("system_info", {})

@@ -39,6 +39,12 @@ PC apps/URLs, clipboard, media keys, system info, keyless weather (Open-Meteo) +
 describe-screen (Ollama), reminders/timers, morning brief, deep-research reports with sources,
 FTS5 knowledge search + triples, Gmail/Calendar, Android via ADB, external MCP servers (stdio),
 Telegram bot (text + voice notes, locked to your chat id).
+Sandboxed workspace file tools (list/read/search/write) + gated `run_command`, semantic memory
+search (`--embed hash|ollama`, auto re-index on model change), scheduled jobs (`--job Name:30:query`,
+checked by the listen loop/REPL), HUD chat + `/api/trigger` webhook + `/api/reminders`,
+browser screenshots, presets (`--preset morning-digest|deep-research|code-assistant|scheduled-monitor`),
+optional external OpenJarvis delegation (`--openjarvis-query` with `OPENJARVIS_COMMAND`), address
+learning (*"call me Alex"*), and a built-in eval harness (`--eval`, 10/10).
 
 **Voice:** faster-whisper mic loop, `--barge-in` (mic interrupts speech), wake-word detectors
 (`--wake transcript|openwakeword|porcupine` — openWakeWord currently maps all personas to its
@@ -49,6 +55,8 @@ Telegram bot (text + voice notes, locked to your chat id).
 uv sync --extra voice --extra tools --extra browser --extra wake   # core features
 uv run playwright install chromium                                  # browser_fetch binary
 uv sync --extra kokoro                                              # neural TTS (heavy: torch)
+uv sync --extra piper && python scripts/download_piper_voices.py    # Piper TTS voices (~180MB, gitignored)
+ollama pull nomic-embed-text                                        # real semantic memory (--embed ollama)
 python scripts/google_auth.py client_secret.json                    # Gmail/Calendar OAuth once
 $env:TELEGRAM_BOT_TOKEN="..."; $env:TELEGRAM_ALLOWED_CHAT="123456"  # then: jarvis-ultron --telegram
 ```
@@ -57,7 +65,7 @@ Android: install platform-tools, connect device with USB debugging, or set `--ad
 Modes gate side effects differently: JARVIS asks first, FRIDAY auto-runs confirms with
 `--allow-actions` but never dangerous ones, ULTRON auto-runs with `--allow-actions`.
 Single-file exe: `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` → `dist\jarvis-ultron.exe`
-(large ~226 MB with voice deps; mock/text core modes work from the exe).
+(trimmed build ~143 MB; wake/playwright/kokoro modules excluded from the exe — use `uv run` for those).
 
 ## Voice loop (optional, needs mic + extras)
 

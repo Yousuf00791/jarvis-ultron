@@ -358,6 +358,8 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
     reg.register("open_url", "confirm",
                  lambda url: ("Opened " + url) if (ctx.open_url_fn or _open_url)(url) else f"Couldn't open {url}")
     reg.register("browser_fetch", "safe", lambda url: _browser_fetch(url))
+    reg.register("browser_screenshot", "safe", lambda url: _browser_screenshot(url))
+    reg.register("code_assistant", "safe", lambda: _code_assistant(ctx))
     reg.register("web_search", "safe",
                  lambda query: _fmt_search(web_search_fn(query, opener=opener)))
     reg.register("weather", "safe", lambda city="": weather_fn(city, opener=opener))
@@ -399,26 +401,52 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
     return reg
 
 
+def _playwright_page(_factory=None):
+    import contextlib
+
+    @contextlib.contextmanager
+    def _ctx():
+        try:
+            from playwright.sync_api import sync_playwright  # type: ignore
+        except ImportError as e:
+            raise RuntimeError("Playwright is not installed. Run: uv sync --extra browser") from e
+        factory = _factory or sync_playwright
+        with factory() as pw:
+            # channel="chromium": the default headless-shell build crashes on some Windows setups
+            browser = pw.chromium.launch(channel="chromium", headless=True,
+                                         args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"])
+            try:
+                yield browser.new_page()
+            finally:
+                browser.close()
+
+    return _ctx()
+
+
 def _browser_fetch(url: str, _factory=None) -> str:
     """Headless page fetch via Playwright (extra `browser`).
 
     Needs browsers installed once: uv run playwright install chromium
     """
-    try:
-        from playwright.sync_api import sync_playwright  # type: ignore
-    except ImportError as e:
-        raise RuntimeError("Playwright is not installed. Run: uv sync --extra browser") from e
-    factory = _factory or sync_playwright
-    with factory() as pw:
-        browser = pw.chromium.launch(headless=True)
-        try:
-            page = browser.new_page()
-            page.goto(url, timeout=30000)
-            title = page.title()
-            text = page.inner_text("body")[:3000]
-        finally:
-            browser.close()
-    return f"{title}\n{text}"
+    with _playwright_page(_factory) as page:
+        page.goto(url, timeout=30000)
+        return f"{page.title()}\n{page.inner_text('body')[:3000]}"
+
+
+def _browser_screenshot(url: str, _factory=None) -> str:
+    import tempfile
+
+    path = os.path.join(tempfile.gettempdir(), "jarvis_browser.png")
+    with _playwright_page(_factory) as page:
+        page.goto(url, timeout=30000)
+        page.screenshot(path=path)
+    return path
+
+
+def _code_assistant(ctx: ToolContext) -> str:
+    from .presets import run_code_assistant
+
+    return run_code_assistant(ctx)
 
 
 def _open_url(url: str) -> bool:
