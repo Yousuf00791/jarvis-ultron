@@ -59,9 +59,21 @@ uv sync --extra piper && python scripts/download_piper_voices.py    # Piper TTS 
 ollama pull nomic-embed-text                                        # real semantic memory (--embed ollama)
 python scripts/train_wake.py --phrase ultron                        # custom wake models (synthetic Piper; see script caveats)
 python scripts/train_wake.py --phrase friday                        # trained friday.npz/ultron.npz ship in data/wake_models/
+python scripts/collect_wake_samples.py --phrase ultron --count 20 --auto   # hands-free: just say the phrase, pause, repeat
+python scripts/train_wake.py --phrase ultron --real-samples data/wake_samples/ultron  # retrain on YOUR voice
 python scripts/google_auth.py client_secret.json                    # Gmail/Calendar OAuth once
 $env:TELEGRAM_BOT_TOKEN="..."; $env:TELEGRAM_ALLOWED_CHAT="123456"  # then: jarvis-ultron --telegram
 ```
+**OpenJarvis delegation (live-verified):** upstream `openjarvis` 1.0.4 installed in a separate
+Python 3.11 venv at `C:\Users\HP\Desktop\open-jarvis-ref\.venv` (PyPI requires Python <3.14).
+Point this project at it:
+```powershell
+$env:OPENJARVIS_COMMAND='["C:\\Users\\HP\\Desktop\\open-jarvis-ref\\.venv\\Scripts\\jarvis.exe","ask","--engine","ollama","-m","qwen3.5:2b","--no-stream","--agent",""]'
+uv run jarvis-ultron --openjarvis-query "what is 2 times 2?"
+```
+Expect the upstream banner + answer, plus a harmless `openjarvis_rust` rate-limiter warning
+(the optional Rust bridge isn't installed). Native `--preset` commands need no external install.
+
 MCP servers: `--mcp-config servers.json` where the file is `[{"name":"fs","command":["npx","-y","@modelcontextprotocol/server-filesystem","C:\\path"]}]`.
 Android: install platform-tools, connect device with USB debugging, or set `--adb-path`.
 Modes gate side effects differently: JARVIS asks first, FRIDAY auto-runs confirms with

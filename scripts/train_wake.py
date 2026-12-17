@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import os
 import sys
 import tempfile
@@ -72,7 +73,29 @@ def augment(rng: np.random.Generator, samples: np.ndarray, kind: str) -> np.ndar
     return np.clip(noisy, -32768, 32767).astype(np.int16)
 
 
-def build_dataset(tts, model, phrase: str):
+def real_samples(model, samples_dir: str, input_size: int) -> list[np.ndarray]:
+    """Load mic-recorded wav samples (manifest.json or sample_*.wav)."""
+    import glob
+    import wave
+
+    manifest = os.path.join(samples_dir, "manifest.json")
+    paths: list[str] = []
+    if os.path.exists(manifest):
+        with open(manifest, encoding="utf-8") as f:
+            paths = [p for p in json.load(f).get("samples", []) if os.path.exists(p)]
+    if not paths:
+        paths = sorted(glob.glob(os.path.join(samples_dir, "sample_*.wav")))
+    windows: list[np.ndarray] = []
+    for path in paths:
+        with wave.open(path, "rb") as wf:
+            if wf.getnchannels() != 1 or wf.getsampwidth() != 2:
+                continue
+            samples = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
+        windows.extend(extract_windows(model, samples, input_size))
+    return windows
+
+
+def build_dataset(tts, model, phrase: str, real_dir: str | None = None):
     from jarvis_ultron.modes import PERSONAS
 
     rng = np.random.default_rng(7)
@@ -105,6 +128,13 @@ def build_dataset(tts, model, phrase: str):
     silence = np.zeros(16000 * 3, dtype=np.int16)
     add(silence, 0, False)
     add(silence, 0, True)
+
+    if real_dir:
+        real_windows = real_samples(model, real_dir, input_size)
+        X_train.extend(real_windows)
+        y_train.extend([1] * len(real_windows))
+        print(f"added {len(real_windows)} real voice windows from {real_dir}")
+
     return (np.array(X_train), np.array(y_train), np.array(X_val), np.array(y_val), val_groups)
 
 
@@ -113,6 +143,7 @@ def main() -> int:
     ap.add_argument("--phrase", default="ultron")
     ap.add_argument("--out", default=None)
     ap.add_argument("--voices-dir", default="data/piper")
+    ap.add_argument("--real-samples", default=None, help="dir of mic-recorded wavs from collect_wake_samples.py (merged as positives)")
     args = ap.parse_args()
 
     from openwakeword.model import Model
@@ -127,7 +158,7 @@ def main() -> int:
     tts = PiperTTS(voices_dir=args.voices_dir)
     model = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
     print("extracting features (synthetic positives/negatives)...")
-    X_train, y_train, X_val, y_val, val_groups = build_dataset(tts, model, args.phrase)
+    X_train, y_train, X_val, y_val, val_groups = build_dataset(tts, model, args.phrase, args.real_samples)
     print(f"train windows={len(X_train)} (pos={int(y_train.sum())})  val windows={len(X_val)} (pos={int(y_val.sum())}) clips={len(val_groups)}")
 
     from sklearn.linear_model import LogisticRegression
