@@ -59,10 +59,14 @@ _PAGE = """<!doctype html>
   #msg:focus { border-color:var(--c); box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent); }
   #send { border:1px solid var(--c); color:#04121c; background:var(--c); border-radius:10px; padding:0 20px; font-weight:700; cursor:pointer; }
   #send:hover { filter:brightness(1.12); }
-  .hint { font-size:10px; color:#5f718d; padding:0 14px 9px; }
+  #send:active { transform:scale(.97); }
+  :focus-visible { outline:2px solid var(--c); outline-offset:3px; }
+  .msg.pending { opacity:.6; font-style:italic; }
+  .hint { font-size:11px; color:#8497b4; padding:0 14px 9px; }
   @media (max-width:600px){ #orbWrap{width:220px;height:220px} h1{font-size:22px} main{padding-bottom:210px} }
   @media (max-height:720px){ main{padding:52px 16px 172px;gap:0} #orbWrap{width:180px;height:180px} h1{font-size:21px;margin-top:2px} #tagline{font-size:11px} .modes{margin-top:7px} section.deck{bottom:10px} #log{height:96px} .hint{display:none} }
   @media (max-height:560px){ main{padding:48px 16px 150px} #orbWrap{width:126px;height:126px} h1{font-size:17px} #tagline{font-size:10px} .modes button{padding:4px 10px;font-size:10px} #log{height:72px} }
+  @media (prefers-reduced-motion: reduce){ #orbWrap{animation:none} *{scroll-behavior:auto !important} }
 </style></head>
 <body>
 <header><div class="brand">J.A.R.V.I.S <b>command deck</b></div><div class="status"><span class="chip"><i></i>core online</span><span class="chip" id="brainChip">brain: local</span></div></header>
@@ -81,6 +85,7 @@ _PAGE = """<!doctype html>
 <script>
 const cv = document.getElementById('orb'), cx = cv.getContext('2d');
 let color = '#38bdf8', t = 0, state = {mode:'jarvis'};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function hex2rgb(h){const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255];}
 function draw(){
   t += .012; const W=cv.width,H=cv.height,[r,g,b]=hex2rgb(color);
@@ -98,17 +103,19 @@ function draw(){
     const x=Math.cos(a)*d,y=Math.sin(a)*d*.85;
     cx.beginPath();cx.arc(x,y,i%5===0?2.6:1.4,0,7);cx.fillStyle=`rgba(${r},${g},${b},${.25+(i%4)*.16})`;cx.fill();
   }
-  cx.restore(); requestAnimationFrame(draw);
+  cx.restore(); if(!reduceMotion) requestAnimationFrame(draw);
 }
 draw();
 function bubble(text,who,cls){
   const log=document.getElementById('log'), el=document.createElement('div');
   el.className='msg '+cls;el.innerHTML=(who?`<span class="who">${who}</span>`:'')+text.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  log.appendChild(el);log.scrollTop=log.scrollHeight;
+  log.appendChild(el);log.scrollTop=log.scrollHeight;return el;
 }
 async function refresh(){
   try{ state=await(await fetch('/api/state')).json(); }catch(e){return;}
+  const changed = color !== state.color;
   color=state.color; document.documentElement.style.setProperty('--c',color);
+  if(changed && reduceMotion) draw();
   document.getElementById('name').textContent=state.display;
   document.getElementById('tagline').textContent=state.tagline;
   document.getElementById('deckMode').textContent=state.mode+' mode';
@@ -123,8 +130,12 @@ document.querySelectorAll('.modes button').forEach(b=>b.onclick=async()=>{
 async function sendChat(){
   const input=document.getElementById('msg'), text=input.value.trim();if(!text)return;
   bubble(text,'you','you');input.value='';
-  const r=await(await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})})).json();
-  bubble(r.reply,r.display,'ai');refresh();
+  const pending=bubble('working…','','ai pending');
+  try{
+    const r=await(await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})})).json();
+    pending.textContent=''; pending.innerHTML=`<span class="who">${r.display}</span>`+r.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    pending.className='msg ai'; refresh();
+  }catch(e){ pending.textContent='Could not reach the assistant. Try again.'; }
 }
 document.getElementById('send').onclick=sendChat;
 document.getElementById('msg').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
