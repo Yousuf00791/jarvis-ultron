@@ -93,6 +93,12 @@ Mic (sounddevice, 16kHz) → energy-VAD silence detection → faster-whisper STT
 Say "exit" to stop. Note: TTS is blocking, so true barge-in interruption is
 not yet implemented (see Roadmap). First run downloads the Whisper model.
 
+## HUD — Energy Core
+Minimal chrome around one large Fresnel hologram: Paper Shaders god-ray backdrop,
+three.js Fresnel/scanline orb with UnrealBloom + chromatic aberration, status island,
+live telemetry chips, waveform and a single-line transcript. See `docs/DESIGN-TOKENS.md`.
+Five visual concepts are archived in `web/concepts/*.html`.
+
 ## HUD stack (installed from the GitHub research)
 The command interface is now built with real open-source tooling:
 - **Style Dictionary** — `web/tokens.json` → `src/jarvis_ultron/static/tokens.css`

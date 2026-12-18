@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept 1 — Arc Reactor Minimal</title>
+<style>
+:root{--c:#5ff2ff;--bg:#03060b;--text:#d9f6ff;--muted:#6f93a6;--line:rgba(95,242,255,.22)}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(60% 55% at 50% 46%,rgba(95,242,255,.14),transparent 70%)}
+.hud{position:fixed;inset:0;display:grid;place-items:center}
+.reactor{position:relative;width:min(58vh,540px);aspect-ratio:1;display:grid;place-items:center}
+.reactor::before{content:"";position:absolute;inset:-34%;border-radius:50%;background:radial-gradient(circle,rgba(95,242,255,.09),transparent 62%);animation:breathe 5s ease-in-out infinite}
+.core{position:absolute;width:56%;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(circle at 38% 32%,#d8ffff,#5ff2ff 26%,#0a6b7d 58%,#02131a 76%);
+ box-shadow:0 0 80px rgba(95,242,255,.55),inset 0 0 40px rgba(255,255,255,.3);animation:pulse 2.8s ease-in-out infinite}
+.tri{position:absolute;width:70%;aspect-ratio:1;border:1px solid rgba(95,242,255,.55);transform:rotate(45deg);animation:spin 28s linear infinite}
+.tri.two{width:86%;transform:rotate(20deg);border-style:dashed;opacity:.4;animation:spin 40s linear infinite reverse}
+.ring{position:absolute;width:96%;aspect-ratio:1;border:1px dashed rgba(95,242,255,.28);border-radius:50%;animation:spin 60s linear infinite}
+.ring.r2{width:118%;border-style:solid;opacity:.12;animation-duration:90s;animation-direction:reverse}
+.title{position:absolute;bottom:-94px;text-align:center;white-space:nowrap}
+.title h1{font-size:30px;font-weight:500;letter-spacing:.5em;text-indent:.5em;margin:0;color:#fff;text-shadow:0 0 30px var(--c)}
+.title p{margin:8px 0 0;color:var(--muted);letter-spacing:.3em;font-size:10px}
+.brand{position:fixed;top:26px;left:32px;font-size:10px;letter-spacing:.34em;color:var(--c)}
+.status{position:fixed;top:26px;right:32px;font-size:10px;letter-spacing:.2em;color:var(--muted);display:flex;gap:20px}
+.status b{color:var(--c);font-weight:500}
+.modes{position:fixed;left:32px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px}
+.modes button{font:inherit;font-size:9px;letter-spacing:.24em;color:var(--muted);background:none;border:0;border-left:1px solid var(--line);padding:6px 12px;cursor:pointer;text-align:left}
+.modes button.on{color:var(--c);border-left-color:var(--c)}
+.input{position:fixed;bottom:38px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:8px 4px;width:min(620px,80vw)}
+.input span{color:var(--c)}.input input{flex:1;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:11px}
+.input input::placeholder{color:var(--muted)}
+@keyframes spin{to{transform:rotate(405deg)}}@keyframes pulse{50%{transform:scale(1.05);filter:brightness(1.2)}}@keyframes breathe{50%{transform:scale(1.08);opacity:.7}}
+</style></head><body>
+<div class="brand">STARK INDUSTRIES // ARC REACTOR</div>
+<div class="status"><span>CORE <b>ONLINE</b></span><span>MODE <b>JARVIS</b></span><span>05:44</span></div>
+<div class="modes"><button class="on">JARVIS</button><button>FRIDAY</button><button>ULTRON</button></div>
+<div class="hud"><div class="reactor"><div class="ring r2"></div><div class="ring"></div><div class="tri two"></div><div class="tri"></div><div class="core"></div>
+<div class="title"><h1>JARVIS</h1><p>AT YOUR SERVICE</p></div></div></div>
+<div class="input"><span>&gt;</span><input placeholder="issue a command"></div>
+</body></html>

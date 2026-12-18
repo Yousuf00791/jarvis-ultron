@@ -1,266 +1,280 @@
-import * as THREE from './three.module.js';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import {
+  ShaderMount, godRaysFragmentShader,
+  getShaderColorFromString, getShaderNoiseTexture
+} from './paper/index.js';
 
 const gsap = window.gsap;
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight, false);
 
+/* Full-viewport ambient backdrop from paper-design/shaders (vanilla WebGL) */
+const bgUniforms = {
+  u_colorBack: getShaderColorFromString('#03060b'),
+  u_colorBloom: getShaderColorFromString('#0b3a4a'),
+  u_colors: [getShaderColorFromString('#136f82'), getShaderColorFromString('#3b2f6b'), getShaderColorFromString('#6b4218')],
+  u_colorsCount: 3, u_spotty: 0.82, u_midSize: 1.1, u_midIntensity: 0.18,
+  u_density: 0.48, u_intensity: 0.16, u_bloom: 0.1
+};
+const noise = getShaderNoiseTexture();
+let bgMount = null;
+
+async function startBackdrop() {
+  if (noise && !noise.complete) await new Promise(r => { noise.onload = r; noise.onerror = r; });
+  bgUniforms.u_noiseTexture = noise;
+  bgMount = new ShaderMount(document.getElementById('bg'), godRaysFragmentShader, bgUniforms, {}, reduceMotion ? 0 : 0.12);
+}
+startBackdrop();
+
+/* three.js Fresnel hologram orb with bloom + chromatic aberration */
+const canvas = document.getElementById('orb');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(0, 0, 7);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 5.6);
 const world = new THREE.Group();
 scene.add(world);
 
-function radialTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(128, 128, 4, 128, 128, 128);
-  g.addColorStop(0, 'rgba(255,255,255,.85)');
-  g.addColorStop(.25, 'rgba(255,255,255,.28)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-}
-function radarTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const g = x.createConicGradient(0, 128, 128);
-  g.addColorStop(0, 'rgba(255,255,255,0)');
-  g.addColorStop(.82, 'rgba(255,255,255,0)');
-  g.addColorStop(.98, 'rgba(255,255,255,.7)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-}
+const fresnelUniforms = {
+  uTime: { value: 0 },
+  uColor: { value: new THREE.Color('#5ff2ff') },
+  uFresnel: { value: 2.6 },
+  uBrightness: { value: 0.95 },
+  uScan: { value: 1.0 },
+  uOpacity: { value: 0.9 }
+};
+const fresnelMat = new THREE.ShaderMaterial({
+  uniforms: fresnelUniforms,
+  vertexShader: `
+    varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vN = normalize(normalMatrix * normal);
+      vV = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform float uTime; uniform vec3 uColor; uniform float uFresnel;
+    uniform float uBrightness; uniform float uScan; uniform float uOpacity;
+    varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+    void main() {
+      float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), uFresnel);
+      float scan = sin(vUv.y * 220.0 + uTime * 5.0) * 0.5 + 0.5;
+      float edge = smoothstep(0.0, 0.4, f);
+      vec3 col = uColor * (0.3 + 1.7 * f) + vec3(0.85) * f * uBrightness;
+      float a = (f * 0.85 + 0.06) * uOpacity * (0.75 + 0.25 * scan * uScan) * edge;
+      gl_FragColor = vec4(col, a);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
 
-const starPositions = [];
-for (let i = 0; i < 1200; i++) {
-  const u = Math.random(), v = Math.random();
-  const theta = 2 * Math.PI * u, phi = Math.acos(2 * v - 1);
-  const r = 9 + Math.random() * 22;
-  starPositions.push(r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi));
-}
-const starGeo = new THREE.BufferGeometry();
-starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-const starMat = new THREE.PointsMaterial({ color: 0x5ff2ff, size: 0.045, transparent: true, opacity: .55, blending: THREE.AdditiveBlending });
-const stars = new THREE.Points(starGeo, starMat);
-world.add(stars);
+const orb = new THREE.Group();
+world.add(orb);
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(1.32, 64, 64), fresnelMat));
+const inner = new THREE.Mesh(
+  new THREE.SphereGeometry(1.24, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0x031019, transparent: true, opacity: 0.72 })
+);
+orb.add(inner);
+const wire = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(1.02, 1),
+  new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: 0.18 })
+);
+orb.add(wire);
 
-const coreMat = new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: .85 });
-const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), coreMat);
-world.add(core);
-
-const glowMat = new THREE.SpriteMaterial({ map: radialTexture(), color: 0x5ff2ff, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false });
-const glow = new THREE.Sprite(glowMat);
-glow.scale.set(6.4, 6.4, 1);
-world.add(glow);
-
-const radarMat = new THREE.MeshBasicMaterial({ map: radarTexture(), color: 0x5ff2ff, transparent: true, opacity: .18, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-const radar = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 6.3), radarMat);
-radar.position.z = -0.2;
-world.add(radar);
-
-const rings = [];
+const ringMats = [];
 for (let i = 0; i < 4; i++) {
   const pts = [];
-  for (let a = 0; a <= 160; a++) {
-    const th = a / 160 * Math.PI * 2;
-    const r = 1.62 + i * 0.36;
+  for (let a = 0; a <= 180; a++) {
+    const th = a / 180 * Math.PI * 2;
+    const r = 1.75 + i * 0.32;
     pts.push(new THREE.Vector3(Math.cos(th) * r, Math.sin(th) * r, 0));
   }
-  const mat = new THREE.LineDashedMaterial({ color: 0x5ff2ff, transparent: true, opacity: .5 - i * .08, dashSize: .08, gapSize: .12 });
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const line = new THREE.LineLoop(geo, mat);
+  const mat = new THREE.LineDashedMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.42 - i * 0.07, dashSize: 0.06, gapSize: 0.14 });
+  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat);
   line.computeLineDistances();
-  line.rotation.x = (i - 1.5) * .55;
-  line.rotation.y = i * .4;
+  line.rotation.x = (i - 1.5) * 0.5;
+  line.rotation.y = i * 0.35;
   world.add(line);
-  rings.push({ line, mat, base: .5 - i * .08 });
+  ringMats.push(mat);
 }
 
-const motes = [];
-for (let i = 0; i < 220; i++) {
+const motePos = [];
+for (let i = 0; i < 600; i++) {
   const u = Math.random(), v = Math.random();
-  const theta = 2 * Math.PI * u, phi = Math.acos(2 * v - 1);
-  const r = 2 + Math.random() * 1.6;
-  motes.push(new THREE.Vector3(r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi)));
+  const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+  const r = 1.9 + Math.random() * 1.4;
+  motePos.push(r * Math.sin(ph) * Math.cos(th), r * Math.sin(ph) * Math.sin(th), r * Math.cos(ph));
 }
-const moteGeo = new THREE.BufferGeometry().setFromPoints(motes);
-const moteMat = new THREE.PointsMaterial({ color: 0x5ff2ff, size: .035, transparent: true, opacity: .75, blending: THREE.AdditiveBlending });
-const moteField = new THREE.Points(moteGeo, moteMat);
-world.add(moteField);
+const moteGeo = new THREE.BufferGeometry();
+moteGeo.setAttribute('position', new THREE.Float32BufferAttribute(motePos, 3));
+const moteMat = new THREE.PointsMaterial({ color: 0x5ff2ff, size: 0.022, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+const motes = new THREE.Points(moteGeo, moteMat);
+world.add(motes);
 
-let state = { mode: 'jarvis' };
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.62, 0.55, 0.14);
+composer.addPass(bloom);
+const ChromaticShader = {
+  uniforms: { tDiffuse: { value: null }, amount: { value: 0.0008 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+    void main(){ vec2 o=amount*vec2(vUv.x-.5,vUv.y-.5);
+      float r=texture2D(tDiffuse,vUv+o).r; float g=texture2D(tDiffuse,vUv).g;
+      float b=texture2D(tDiffuse,vUv-o).b; gl_FragColor=vec4(r,g,b,1.0); }`
+};
+const chroma = new ShaderPass(ChromaticShader);
+composer.addPass(chroma);
+
 let color = '#5ff2ff';
+let state = { mode: 'jarvis' };
 let activity = 'idle';
-
-function hexToThree(hex) { return new THREE.Color(hex); }
+let t = 0;
 
 function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
-  const target = hexToThree(hex);
-  const mats = [coreMat, starMat, glowMat, radarMat, moteMat, ...rings.map(r => r.mat)];
-  for (const mat of mats) {
-    if (gsap && !immediate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: .35, overwrite: true });
+  const c = new THREE.Color(hex);
+  if (gsap && !immediate) gsap.to(fresnelUniforms.uColor.value, { r: c.r, g: c.g, b: c.b, duration: 0.4, overwrite: true });
+  else fresnelUniforms.uColor.value.set(hex);
+  for (const mat of [...ringMats, moteMat, wire.material]) {
+    if (gsap && !immediate) gsap.to(mat.color, { r: c.r, g: c.g, b: c.b, duration: 0.4, overwrite: true });
     else mat.color.set(hex);
   }
-  if (reduceMotion) renderer.render(scene, camera);
+  if (bgMount) {
+    bgUniforms.u_colors = [c, getShaderColorFromString('#3b2f6b'), getShaderColorFromString('#6b4218')];
+    bgMount.setUniforms(bgUniforms);
+  }
+  if (reduceMotion) composer.render();
 }
 
-/* State choreography: idle / listening / thinking / speaking */
+/* idle / listening / thinking / speaking */
 function setState(next) {
   if (next === activity) return;
   activity = next;
-  document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
-  document.body.classList.add('state-' + next);
+  const pill = document.getElementById('statePill');
+  if (pill) pill.textContent = next.toUpperCase();
+  document.body.className = 'state-' + next;
+  if (bgMount) bgMount.setSpeed(reduceMotion ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.2 : 0.12));
   if (reduceMotion || !gsap) return;
-  gsap.killTweensOf([core.scale, glowMat, radarMat, moteMat, ...rings.map(r => r.mat)]);
+  gsap.killTweensOf([fresnelUniforms, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
-    gsap.to(core.scale, { x: 1, y: 1, z: 1, duration: .6, ease: 'power2.out' });
-    gsap.to(glowMat, { opacity: .55, duration: .4 });
-    gsap.to(radarMat, { opacity: .18, duration: .4 });
-    rings.forEach(r => gsap.to(r.mat, { opacity: r.base, duration: .4 }));
+    gsap.to(fresnelUniforms.uFresnel, { value: 2.6, duration: 0.5 });
+    gsap.to(fresnelUniforms.uBrightness, { value: 0.95, duration: 0.5 });
+    gsap.to(bloom, { strength: 0.62, duration: 0.5 });
+    gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: 0.5 });
+    gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.5 });
   } else if (next === 'listening') {
-    gsap.to(core.scale, { x: 1.1, y: 1.1, z: 1.1, duration: .3, ease: 'back.out(2)' });
-    gsap.to(glowMat, { opacity: .85, duration: .3 });
-    gsap.to(radarMat, { opacity: .35, duration: .3 });
-    rings.forEach(r => gsap.to(r.mat, { opacity: .9, duration: .3 }));
-    gsap.to(moteMat, { size: .06, duration: .3 });
+    gsap.to(fresnelUniforms.uFresnel, { value: 1.8, duration: 0.3 });
+    gsap.to(fresnelUniforms.uBrightness, { value: 1.35, duration: 0.3 });
+    gsap.to(bloom, { strength: 1.05, duration: 0.3 });
+    gsap.to(chroma.uniforms.amount, { value: 0.0015, duration: 0.3 });
+    gsap.to(orb.scale, { x: 1.06, y: 1.06, z: 1.06, duration: 0.3, ease: 'back.out(2)' });
   } else if (next === 'thinking') {
-    const v = hexToThree('#a78bfa');
-    gsap.to(core.scale, { x: .86, y: .86, z: .86, duration: .5, ease: 'power2.inOut' });
-    gsap.to(coreMat.color, { r: v.r, g: v.g, b: v.b, duration: .4, overwrite: true });
-    gsap.to(glowMat, { opacity: .35, duration: .4 });
-    gsap.to(radarMat, { opacity: .6, duration: .4 });
-    gsap.to(moteMat, { size: .02, duration: .4 });
+    const v = new THREE.Color('#a78bfa');
+    gsap.to(fresnelUniforms.uColor.value, { r: v.r, g: v.g, b: v.b, duration: 0.4, overwrite: true });
+    gsap.to(fresnelUniforms.uFresnel, { value: 3.4, duration: 0.5 });
+    gsap.to(fresnelUniforms.uBrightness, { value: 0.7, duration: 0.5 });
+    gsap.to(bloom, { strength: 0.5, duration: 0.5 });
+    gsap.to(chroma.uniforms.amount, { value: 0.0022, duration: 0.5 });
+    gsap.to(orb.scale, { x: 0.92, y: 0.92, z: 0.92, duration: 0.6, ease: 'power2.inOut' });
   } else if (next === 'speaking') {
     gsap.timeline({ repeat: 2, yoyo: true })
-      .to(core.scale, { x: 1.14, y: 1.14, z: 1.14, duration: .18, ease: 'power2.out' })
-      .to(core.scale, { x: 1.02, y: 1.02, z: 1.02, duration: .18, ease: 'power2.in' });
-    gsap.to(glowMat, { opacity: .9, duration: .25 });
-    rings.forEach((r, i) => gsap.fromTo(r.mat, { opacity: 1 }, { opacity: r.base, duration: .5, delay: i * .06 }));
-    gsap.delayedCall(1.6, () => { if (activity === 'speaking') setState('idle'); });
+      .to(orb.scale, { x: 1.12, y: 1.12, z: 1.12, duration: 0.18 })
+      .to(orb.scale, { x: 1.02, y: 1.02, z: 1.02, duration: 0.18 });
+    gsap.to(fresnelUniforms.uBrightness, { value: 1.25, duration: 0.25 });
+    gsap.to(bloom, { strength: 0.95, duration: 0.25 });
+    gsap.delayedCall(1.7, () => { if (activity === 'speaking') setState('idle'); });
   }
 }
 
-function burst() {
-  if (reduceMotion || !gsap) return;
-  gsap.fromTo(glow.scale, { x: 5, y: 5 }, { x: 8.5, y: 8.5, duration: .5, ease: 'power3.out', yoyo: true, repeat: 1 });
-  gsap.fromTo(core.rotation, { z: core.rotation.z - .5 }, { z: core.rotation.z + .5, duration: .6, ease: 'power2.out' });
-}
-
-/* parallax: pointer movement nudges the camera for depth */
+/* parallax: pointer drives camera and orb tilt */
 window.addEventListener('pointermove', (e) => {
-  const nx = e.clientX / window.innerWidth - .5;
-  const ny = e.clientY / window.innerHeight - .5;
-  gsap.to(camera.position, { x: nx * .7, y: -ny * .45, duration: .9, ease: 'power2.out' });
+  const nx = e.clientX / window.innerWidth - 0.5;
+  const ny = e.clientY / window.innerHeight - 0.5;
+  gsap.to(camera.position, { x: nx * 0.45, y: -ny * 0.3, duration: 0.9, ease: 'power2.out' });
+  gsap.to(orb.rotation, { y: nx * 0.25, x: -ny * 0.18, duration: 0.9, ease: 'power2.out' });
 });
 
 function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.render(scene, camera);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.render();
 }
 window.addEventListener('resize', resize);
 
 function animate() {
   if (reduceMotion) return;
   requestAnimationFrame(animate);
-  stars.rotation.y += .00035;
-  world.rotation.y += .0004;
-  core.rotation.x += .0022;
-  core.rotation.y += .0031;
-  radar.rotation.z += .006;
-  moteField.rotation.y -= .0015;
-  moteField.rotation.x += .0006;
-  rings.forEach((r, i) => {
-    r.line.rotation.z += (i % 2 ? -.002 : .0025);
-    r.line.rotation.y += .001;
-  });
-  renderer.render(scene, camera);
+  t += 0.01;
+  fresnelUniforms.uTime.value = t;
+  wire.rotation.y += 0.003;
+  wire.rotation.x += 0.0015;
+  ringMats.forEach((m, i) => { m.opacity = Math.max(0.08, m.opacity * (i % 2 ? 0.999 : 1.001)); });
+  motes.rotation.y -= 0.0008;
+  motes.rotation.x += 0.0003;
+  composer.render();
 }
 
 function line(text, who, cls) {
   const log = document.getElementById('log');
   const el = document.createElement('div');
   el.className = 'line ' + cls;
-  let whoNode = null;
   if (who) {
-    whoNode = document.createElement('span');
-    whoNode.className = 'who';
-    whoNode.textContent = who + '>';
-    el.appendChild(whoNode);
+    const w = document.createElement('span');
+    w.className = 'who';
+    w.textContent = who + '>';
+    el.appendChild(w);
   }
-  const textNode = document.createElement('span');
-  textNode.textContent = text;
-  el.appendChild(textNode);
+  const txt = document.createElement('span');
+  txt.textContent = text;
+  el.appendChild(txt);
   log.appendChild(el);
   log.scrollTop = log.scrollHeight;
-  if (gsap && !reduceMotion) gsap.from(el, { x: -14, opacity: 0, duration: .25, ease: 'power2.out' });
-  return { el, textNode, whoNode };
+  if (gsap && !reduceMotion) gsap.from(el, { y: 8, opacity: 0, duration: 0.25 });
 }
 
 async function updateTelemetry() {
   try {
     const d = await (await fetch('/api/telemetry')).json();
-    const map = {
-      tmSystem: d.system,
-      tmCpu: d.cpu_cores + ' cores',
-      tmMem: d.memory_percent + '%',
-      tmDisk: d.disk_used_gb + ' / ' + d.disk_total_gb + ' GB',
-      tmTime: d.time,
-      clockChip: d.time,
-    };
+    const map = { tmCpu: d.cpu_cores + ' cores', tmMem: d.memory_percent + '%', tmDisk: d.disk_used_gb + ' GB' };
     for (const [id, value] of Object.entries(map)) {
-      const node = document.getElementById(id);
-      if (node) node.textContent = value;
+      const n = document.getElementById(id);
+      if (n) n.textContent = value;
     }
-    const memFill = document.getElementById('memFill');
-    const diskFill = document.getElementById('diskFill');
-    if (memFill && gsap) gsap.to(memFill, { width: Math.min(100, d.memory_percent) + '%', duration: .6 });
-    if (diskFill && d.disk_total_gb && gsap) {
-      gsap.to(diskFill, { width: (d.disk_used_gb / d.disk_total_gb * 100).toFixed(1) + '%', duration: .6 });
-    }
-  } catch (e) { /* telemetry is non-critical */ }
+  } catch (e) { /* non-critical */ }
 }
 
 async function refresh() {
-  try {
-    state = await (await fetch('/api/state')).json();
-  } catch (e) { return; }
+  try { state = await (await fetch('/api/state')).json(); } catch (e) { return; }
   if (state.color !== color) applyColor(state.color);
   document.getElementById('name').textContent = state.display;
   document.getElementById('tagline').textContent = state.tagline;
-  document.getElementById('modeChip').innerHTML = 'MODE: <b>' + state.display + '</b>';
-  document.getElementById('deckMode').textContent = state.display + ' MODE';
-  document.querySelectorAll('.mode-btn').forEach((b) => {
+  document.getElementById('modeChip').textContent = state.display;
+  document.querySelectorAll('.mode-btn').forEach(b => {
     const active = b.dataset.mode === state.mode;
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
-  const rem = await (await fetch('/api/reminders')).json().catch(() => ({ pending: [] }));
-  document.getElementById('reminders').textContent = rem.pending.length ? rem.pending.length + ' PENDING' : '';
 }
 
-document.querySelectorAll('.mode-btn').forEach((b) => {
+document.querySelectorAll('.mode-btn').forEach(b => {
   b.onclick = async () => {
-    burst();
+    if (gsap && !reduceMotion) gsap.fromTo(orb.scale, { x: 0.9, y: 0.9, z: 0.9 }, { x: 1, y: 1, z: 1, duration: 0.6, ease: 'back.out(2)' });
     setState('thinking');
-    await fetch('/api/mode', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: b.dataset.mode }),
-    });
+    await fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: b.dataset.mode }) });
     line('MODE -> ' + b.dataset.mode.toUpperCase(), 'SYS', 'sys');
     refresh();
-    gsap.delayedCall(.7, () => setState('idle'));
+    gsap.delayedCall(0.7, () => setState('idle'));
   };
 });
 
@@ -271,44 +285,42 @@ async function sendChat() {
   line(text, 'YOU', 'you');
   input.value = '';
   setState('listening');
-  const pending = line('working...', 'SYS', 'sys');
-  gsap.delayedCall(.5, () => setState('thinking'));
+  gsap.delayedCall(0.45, () => setState('thinking'));
   try {
-    const r = await (await fetch('/api/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-    })).json();
-    if (pending.whoNode) pending.whoNode.textContent = r.display + '>';
-    pending.textNode.textContent = r.reply;
-    pending.el.className = 'line ai';
+    const r = await (await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })).json();
+    line(r.reply, r.display, 'ai');
     setState('speaking');
     refresh();
   } catch (e) {
-    pending.textNode.textContent = 'LINK FAILURE - retry command.';
-    pending.el.className = 'line sys';
+    line('LINK FAILURE - retry command.', 'SYS', 'sys');
     setState('idle');
   }
 }
-
 document.getElementById('send').onclick = sendChat;
-document.getElementById('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
 
 function boot() {
   const overlay = document.getElementById('boot');
   if (reduceMotion || !gsap) { overlay.style.display = 'none'; return; }
-  const tl = gsap.timeline({ onComplete: () => { overlay.style.display = 'none'; } });
-  tl.from('.boot-bar', { scaleX: 0, duration: 1, ease: 'power2.inOut' })
-    .to(overlay, { autoAlpha: 0, duration: .3 })
-    .from('.hud-glass', { y: 18, opacity: 0, stagger: .07, duration: .4, ease: 'power3.out' }, '-=.1')
-    .from(core.scale, { x: 0, y: 0, z: 0, duration: .7, ease: 'back.out(1.8)' }, '-=.6');
+  // Plain timer guarantee: GSAP ticker can be throttled in headless/background tabs.
+  setTimeout(() => {
+    overlay.style.display = 'none';
+    gsap.set('.mode-btn', { clearProps: 'opacity,transform,translate,rotate,scale' });
+    gsap.set(orb.scale, { x: 1, y: 1, z: 1 });
+  }, 1600);
+  gsap.timeline({ onComplete: () => { overlay.style.display = 'none'; } })
+    .from('.boot-bar', { scaleX: 0, duration: 1, ease: 'power2.inOut' })
+    .to(overlay, { autoAlpha: 0, duration: 0.3 })
+    .from('.mode-btn', { x: -16, opacity: 0, stagger: 0.08, duration: 0.35 }, '-=.1')
+    .from(orb.scale, { x: 0.2, y: 0.2, z: 0.2, duration: 0.8, ease: 'back.out(1.7)' }, '-=.7');
 }
 
 resize();
 applyColor('#5ff2ff', true);
 animate();
 boot();
-line('STARK INDUSTRIES BRIDGE ONLINE. AWAITING INPUT.', 'SYS', 'sys');
+line('STARK INDUSTRIES ENERGY CORE ONLINE. AWAITING INPUT.', 'SYS', 'sys');
 refresh();
 updateTelemetry();
 setInterval(refresh, 2200);
-setInterval(updateTelemetry, 4000);
+setInterval(updateTelemetry, 5000);

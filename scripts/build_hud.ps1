@@ -17,4 +17,12 @@ Copy-Item node_modules\three\build\three.core.js src\jarvis_ultron\static\three.
 Copy-Item node_modules\gsap\dist\gsap.min.js src\jarvis_ultron\static\gsap.min.js -Force
 Copy-Item web\hud.js src\jarvis_ultron\static\hud.js -Force
 
+Write-Host 'Vendoring Paper Shaders and three.js postprocessing...'
+if (Test-Path src\jarvis_ultron\static\paper) { Remove-Item src\jarvis_ultron\static\paper -Recurse -Force }
+Copy-Item node_modules\@paper-design\shaders\dist src\jarvis_ultron\static\paper -Recurse -Force
+if (Test-Path src\jarvis_ultron\static\three-addons) { Remove-Item src\jarvis_ultron\static\three-addons -Recurse -Force }
+New-Item -ItemType Directory -Force -Path src\jarvis_ultron\static\three-addons | Out-Null
+Copy-Item node_modules\three\examples\jsm\postprocessing src\jarvis_ultron\static\three-addons\postprocessing -Recurse -Force
+Copy-Item node_modules\three\examples\jsm\shaders src\jarvis_ultron\static\three-addons\shaders -Recurse -Force
+
 Write-Host 'HUD assets built in src/jarvis_ultron/static/'

@@ -14,7 +14,7 @@ class TestHolographicHud(unittest.TestCase):
     def test_holographic_markers_present(self):
         for marker in (
             "STARK INDUSTRIES",
-            "reticle",
+            "vignette",
             "scanline",
             "aria-live",
             "prefers-reduced-motion",
@@ -36,14 +36,14 @@ class TestHolographicHud(unittest.TestCase):
 
     def test_bundled_js_uses_endpoints_and_three(self):
         js = (STATIC / "hud.js").read_text(encoding="utf-8")
-        for endpoint in ("/api/chat", "/api/mode", "/api/state", "/api/reminders"):
+        for endpoint in ("/api/chat", "/api/mode", "/api/state", "/api/telemetry"):
             self.assertIn(endpoint, js)
-        self.assertIn("import * as THREE from './three.module.js'", js)
-        self.assertIn("const gsap = window.gsap", js)
+        self.assertIn("from 'three'", js)
+        self.assertIn("UnrealBloomPass", js)
 
-    def test_pending_reply_has_a_speaker_node(self):
+    def test_reply_uses_speaker_label(self):
         js = (STATIC / "hud.js").read_text(encoding="utf-8")
-        self.assertIn("line('working...', 'SYS', 'sys')", js)
+        self.assertIn("line(r.reply, r.display, 'ai')", js)
 
 
 if __name__ == "__main__":

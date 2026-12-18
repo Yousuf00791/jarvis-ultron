@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept 2 — Spatial 3D Room</title>
+<style>
+:root{--c:#5ff2ff;--bg:#03060b;--text:#d9f6ff;--muted:#6f93a6;--line:rgba(95,242,255,.22);--px:0deg;--py:0deg}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:radial-gradient(circle at 50% 60%,#0b1b2b,var(--bg) 65%);color:var(--text);font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.scene{position:fixed;inset:0;perspective:1100px;transform-style:preserve-3d;transform:rotateY(var(--px)) rotateX(var(--py));transition:transform .25s ease-out}
+.floor{position:absolute;inset:40% -20% -30%;background:linear-gradient(rgba(95,242,255,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(95,242,255,.09) 1px,transparent 1px);background-size:60px 60px;transform:rotateX(70deg);mask-image:linear-gradient(transparent,#000 40%,transparent)}
+.orb{position:absolute;left:50%;top:46%;width:330px;aspect-ratio:1;transform:translate(-50%,-50%) translateZ(120px);border-radius:50%;
+ background:radial-gradient(circle at 34% 30%,#dfffff,#5ff2ff 24%,#0b5f72 56%,#02131a 75%);box-shadow:0 0 110px rgba(95,242,255,.5),inset 0 0 50px rgba(255,255,255,.2);animation:float 6s ease-in-out infinite}
+.orb::after{content:"";position:absolute;inset:-16%;border:1px dashed rgba(95,242,255,.35);border-radius:50%;animation:spin 50s linear infinite}
+.panel{position:absolute;background:rgba(8,18,30,.58);border:1px solid var(--line);backdrop-filter:blur(12px);padding:18px;font-size:10px;letter-spacing:.16em;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.left{left:5%;top:32%;width:170px;transform:rotateY(24deg) translateZ(40px)}
+.right{right:5%;top:30%;width:180px;transform:rotateY(-24deg) translateZ(40px)}
+.bottom{left:50%;bottom:7%;width:620px;transform:translateX(-50%) rotateX(18deg) translateZ(60px);padding:14px 18px}
+.top{left:50%;top:5%;transform:translateX(-50%) translateZ(80px);background:none;border:0;box-shadow:none;letter-spacing:.36em;font-size:11px;color:var(--c)}
+.modes{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.modes div{padding:8px;border-left:2px solid var(--line);color:var(--muted)}.modes div.on{color:var(--c);border-left-color:var(--c)}
+.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(95,242,255,.1);color:var(--muted)}
+.row b{color:var(--text);font-weight:400}
+.input{display:flex;gap:10px;align-items:center}.input input{flex:1;background:none;border:0;outline:0;color:var(--text);font:inherit}.input input::placeholder{color:var(--muted)}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes float{50%{transform:translate(-50%,-54%) translateZ(120px)}}
+</style></head><body>
+<div class="scene" id="scene">
+<div class="floor"></div><div class="orb"></div>
+<div class="panel top">STARK INDUSTRIES // SPATIAL BRIDGE</div>
+<div class="panel left">PERSONA<div class="modes"><div class="on">JARVIS</div><div>FRIDAY</div><div>ULTRON</div></div><div class="row"><span>MIC</span><b>ON</b></div><div class="row"><span>LLM</span><b>LOCAL</b></div></div>
+<div class="panel right">TELEMETRY<div class="row"><span>CPU</span><b>8 CORES</b></div><div class="row"><span>MEM</span><b>54%</b></div><div class="row"><span>DISK</span><b>158 GB</b></div><div class="row"><span>TIME</span><b>05:44</b></div></div>
+<div class="panel bottom"><div class="input"><span style="color:var(--c)">&gt;</span><input placeholder="issue a command"></div></div>
+</div>
+<script>addEventListener('pointermove',e=>{const s=document.getElementById('scene');s.style.setProperty('--px',((e.clientX/innerWidth-.5)*14)+'deg');s.style.setProperty('--py',((.5-e.clientY/innerHeight)*10)+'deg')})</script>
+</body></html>

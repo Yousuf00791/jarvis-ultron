@@ -19,8 +19,9 @@ class TestStaticAssets(unittest.TestCase):
         self.assertIn("/static/app.css", _PAGE)
         self.assertIn("/static/hud.js", _PAGE)
         self.assertIn("/static/gsap.min.js", _PAGE)
+        self.assertIn("/static/three.module.js", _PAGE)
         js = (STATIC / "hud.js").read_text(encoding="utf-8")
-        self.assertIn("three.module.js", js)
+        self.assertIn("from 'three'", js)
 
     def test_tokens_css_contains_palette(self):
         css = (STATIC / "tokens.css").read_text(encoding="utf-8")

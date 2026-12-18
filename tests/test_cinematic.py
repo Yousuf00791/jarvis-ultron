@@ -14,11 +14,12 @@ class TestCinematicBridge(unittest.TestCase):
     def test_page_has_bridge_structure(self):
         for marker in (
             "STARK INDUSTRIES",
-            "BOOT",
-            "scene",
+            "ENERGY CORE",
+            'id="bg"',
+            "status-island",
             "waveform",
-            "telemetry",
-            "reticle",
+            "tmCpu",
+            "vignette",
             "aria-live",
             "prefers-reduced-motion",
             "/static/app.css",
@@ -28,12 +29,12 @@ class TestCinematicBridge(unittest.TestCase):
 
     def test_js_has_state_choreography(self):
         js = (WEB / "hud.js").read_text(encoding="utf-8")
-        for marker in ("requestAnimationFrame", "gsap.timeline", "setState", "telemetry", "parallax"):
+        for marker in ("requestAnimationFrame", "gsap.timeline", "setState", "updateTelemetry", "parallax"):
             self.assertIn(marker, js)
 
-    def test_css_has_motion_keyframes(self):
+    def test_css_has_energy_core_motion(self):
         css = (WEB / "input.css").read_text(encoding="utf-8")
-        for marker in ("@keyframes radarSweep", "backdrop-filter", "waveBar", "@keyframes boot", "glass"):
+        for marker in ("backdrop-filter", "waveBar", "@keyframes boot", "status-island", "vignette"):
             self.assertIn(marker, css)
 
 
