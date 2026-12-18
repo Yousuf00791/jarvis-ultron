@@ -93,6 +93,20 @@ Mic (sounddevice, 16kHz) → energy-VAD silence detection → faster-whisper STT
 Say "exit" to stop. Note: TTS is blocking, so true barge-in interruption is
 not yet implemented (see Roadmap). First run downloads the Whisper model.
 
+## HUD stack (installed from the GitHub research)
+The command interface is now built with real open-source tooling:
+- **Style Dictionary** — `web/tokens.json` → `src/jarvis_ultron/static/tokens.css`
+- **Tailwind CSS 4 + daisyUI 5** — `web/input.css` → `static/app.css`
+- **three.js + GSAP** — wireframe orb and persona color transitions (`web/hud.js`)
+- **axe-core + Playwright** — WCAG and visual verification
+
+Rebuild assets after editing any `web/*` file:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build_hud.ps1
+```
+The Python stdlib server serves the bundled assets from `/static/`; no frontend runtime
+or Node process is needed to run the assistant.
+
 ## Try this
 
 ```

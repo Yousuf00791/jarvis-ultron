@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from jarvis_ultron.hud import _PAGE
 from jarvis_ultron.modes import Mode, PERSONAS
 
+STATIC = Path(__file__).resolve().parents[1] / "src" / "jarvis_ultron" / "static"
+
 
 class TestHolographicHud(unittest.TestCase):
     def test_holographic_markers_present(self):
@@ -20,9 +22,6 @@ class TestHolographicHud(unittest.TestCase):
             "JARVIS",
             "FRIDAY",
             "ULTRON",
-            "/api/chat",
-            "/api/mode",
-            "/api/state",
         ):
             self.assertIn(marker, _PAGE)
 
@@ -35,8 +34,16 @@ class TestHolographicHud(unittest.TestCase):
         self.assertEqual(PERSONAS[Mode.FRIDAY].color, "#ffb545")
         self.assertEqual(PERSONAS[Mode.ULTRON].color, "#ff453a")
 
+    def test_bundled_js_uses_endpoints_and_three(self):
+        js = (STATIC / "hud.js").read_text(encoding="utf-8")
+        for endpoint in ("/api/chat", "/api/mode", "/api/state", "/api/reminders"):
+            self.assertIn(endpoint, js)
+        self.assertIn("import * as THREE from './three.module.js'", js)
+        self.assertIn("const gsap = window.gsap", js)
+
     def test_pending_reply_has_a_speaker_node(self):
-        self.assertIn("line('working...','SYS','sys')", _PAGE)
+        js = (STATIC / "hud.js").read_text(encoding="utf-8")
+        self.assertIn("line('working...', 'SYS', 'sys')", js)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,35 @@
+{
+  "name": "jarvis-ultron",
+  "version": "1.0.0",
+  "description": "One assistant, **three switchable personas**, built clean-room from the patterns\r found in the deep scrape (`../Jarvis-Ultron-Deep-Scrape.md`): OpenUltron's voice\r layer on Stanford's OpenJarvis, `isair/jarvis`, `Gityus13/jarvis` mode-switching.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yousuf00791/jarvis-ultron.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Yousuf00791/jarvis-ultron/issues"
+  },
+  "homepage": "https://github.com/Yousuf00791/jarvis-ultron#readme",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "style-dictionary": "^5.8.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "three": "^0.187.0"
+  }
+}
