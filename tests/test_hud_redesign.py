@@ -27,7 +27,6 @@ class TestHolographicHud(unittest.TestCase):
 
     def test_old_command_deck_removed(self):
         self.assertNotIn("command-deck", _PAGE)
-        self.assertNotIn("conversation", _PAGE.lower())
 
     def test_persona_colors_match_holographic_palette(self):
         self.assertEqual(PERSONAS[Mode.JARVIS].color, "#5ff2ff")

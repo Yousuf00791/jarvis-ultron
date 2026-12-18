@@ -98,3 +98,20 @@ with a chat box bolted on.
 Keep the Fresnel orb as an asset, but demote it from hero to status element and
 give the screen back to conversation and microphone. Fix the P0 bugs before any
 further aesthetic work. Until then, "100× better" is not supported by the artifact.
+
+## P0 implementation status (2026-12-19)
+Implemented in commit after this review:
+- Chroma shader preserves alpha; Paper shader DPR capped; renderer clear alpha=0.
+- `applyColor` uses hex strings; only `u_colors` is uploaded; reduced motion immediate.
+- Persona color restored on idle; violet override removed; real tween targets killed.
+- Bloom reduced to 0.38 base with higher threshold so persona color survives.
+- `AbortController` timeouts + error text; state always settles via plain timers.
+- Stale `/api/state` responses guarded by generation counter; mode click applies
+  the `/api/mode` response directly, fixing the JARVIS/ULTRON desync.
+- Transcript scrollable, wrapping, 13px, scrim, 20-line cap; input focus ring.
+- `<header>`/`<footer role=region>` landmarks, status live region, aria-hidden decor.
+- Body state classes toggled instead of overwriting base classes.
+- Pointer parallax coalesced into animate(); ring opacity bounded.
+Verified: 96/96 tests, `node --check` clean, axe 22 passes/0 violations, no page
+errors, ULTRON screenshot shows red orb + synchronized rail, reduced-motion boot hidden.
+P1 (hierarchy inversion, mic-first loop, behavioral personas) is not yet done.

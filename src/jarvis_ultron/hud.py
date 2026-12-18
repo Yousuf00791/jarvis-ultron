@@ -35,14 +35,18 @@ _PAGE = """<!doctype html>
   <small>INITIALIZING STARK INDUSTRIES INTERFACE</small>
 </div>
 
-<div class="brand">STARK INDUSTRIES <span>// ENERGY CORE</span></div>
-<div class="status-island hud-glass"><i></i><span>CORE</span><b id="statePill">IDLE</b></div>
-<div class="status-chips">
-  <span id="modeChip">JARVIS</span>
-  <span>CPU <b id="tmCpu">--</b></span>
-  <span>MEM <b id="tmMem">--</b></span>
-  <span id="tmDisk">--</span>
-</div>
+<header>
+  <div class="brand">STARK INDUSTRIES <span>// ENERGY CORE</span></div>
+  <div class="status-island hud-glass" role="status" aria-live="polite" aria-atomic="true">
+    <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
+  </div>
+  <div class="status-chips">
+    <span id="modeChip">JARVIS</span>
+    <span>CPU <b id="tmCpu">--</b></span>
+    <span>MEM <b id="tmMem">--</b></span>
+    <span id="tmDisk">--</span>
+  </div>
+</header>
 
 <aside class="mode-rail" aria-label="Persona selection">
   <button class="mode-btn active" data-mode="jarvis" aria-pressed="true">JARVIS</button>
@@ -63,12 +67,15 @@ _PAGE = """<!doctype html>
   <span class="wave-bar" style="animation-delay:-.75s"></span><span class="wave-bar" style="animation-delay:-.05s"></span>
 </div>
 
-<div id="log" class="transcript" aria-live="polite" role="log"></div>
-<div class="in">
-  <label class="sr-only" for="msg">Command input</label><span>&gt;</span>
-  <input id="msg" placeholder="issue a command" autocomplete="off">
-  <button id="send">EXECUTE</button>
-</div>
+<footer role="region" aria-label="Conversation and command input">
+  <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
+       role="log" tabindex="0"></div>
+  <div class="in">
+    <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
+    <input id="msg" placeholder="issue a command" autocomplete="off">
+    <button id="send">EXECUTE</button>
+  </div>
+</footer>
 
 <script src="/static/gsap.min.js"></script>
 <script type="module" src="/static/hud.js"></script>
