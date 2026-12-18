@@ -196,7 +196,7 @@ document.querySelectorAll('.mode-btn').forEach(b=>b.onclick=async()=>{
 async function sendChat(){
   const input=document.getElementById('msg'),text=input.value.trim();if(!text)return;
   line(text,'YOU','you');input.value='';
-  const pending=line('working...','','sys');
+  const pending=line('working...','SYS','sys');
   try{
     const r=await(await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({text})})).json();

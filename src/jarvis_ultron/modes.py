@@ -40,7 +40,7 @@ PERSONAS: dict[Mode, Persona] = {
             "Prefer doing over explaining. Never ramble."
         ),
         voice_rate=165,
-        color="#38bdf8",
+        color="#5ff2ff",
         kokoro_voice="bm_george",
         piper_voice_file="en_GB-alan-medium.onnx",
         piper_length_scale=1.0,
@@ -57,7 +57,7 @@ PERSONAS: dict[Mode, Persona] = {
             "words that still work. No preamble, no hedging, act first."
         ),
         voice_rate=195,
-        color="#34d399",
+        color="#ffb545",
         kokoro_voice="af_heart",
         piper_voice_file="en_US-amy-medium.onnx",
         piper_length_scale=0.9,
@@ -75,7 +75,7 @@ PERSONAS: dict[Mode, Persona] = {
             "competence. Short declarative sentences. No warmth, no flattery."
         ),
         voice_rate=125,
-        color="#fb7185",
+        color="#ff453a",
         kokoro_voice="bm_daniel",
         piper_voice_file="en_GB-northern_english_male-medium.onnx",
         piper_length_scale=1.25,

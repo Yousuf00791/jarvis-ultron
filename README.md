@@ -6,9 +6,9 @@ layer on Stanford's OpenJarvis, `isair/jarvis`, `Gityus13/jarvis` mode-switching
 
 | Mode | Persona | Wake word | Voice rate | HUD color |
 |---|---|---|---|---|
-| **JARVIS** | Composed, dry, efficient butler | "Jarvis" | 165 | sky `#38bdf8` |
-| **FRIDAY** | Fast, direct, no preamble | "Friday" | 195 | green `#34d399` |
-| **ULTRON** | Cold, clinical, deliberate | "Ultron" | 125 | red `#fb7185` |
+| **JARVIS** | Composed, dry, efficient butler | "Jarvis" | 165 | holographic cyan `#5ff2ff` |
+| **FRIDAY** | Fast, direct, no preamble | "Friday" | 195 | amber `#ffb545` |
+| **ULTRON** | Cold, clinical, deliberate | "Ultron" | 125 | red `#ff453a` |
 
 Switch any time: say `switch to ultron`, use `/mode friday`, prefix with a wake
 word (`Ultron, what time is it`), or click the HUD.
