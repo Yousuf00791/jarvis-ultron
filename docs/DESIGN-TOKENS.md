@@ -1,38 +1,37 @@
-# Command-deck design tokens (audited 2026-12-17)
+# Command-interface design tokens (audited 2026-12-18)
 
 The HUD is plain HTML/CSS/JS served by `hud.py` — no framework runtime.
 Tokens live as CSS custom properties on `:root` and are updated by JS on mode change.
 
-## Color (contrast measured against base `#04070e`)
+## Color — Iron Man holographic terminal
 
-| Token | Hex | Contrast | Use |
-|---|---|---:|---|
-| `--c` JARVIS | `#38bdf8` | 9.41:1 | accent, orb, active chip |
-| `--c` FRIDAY | `#34d399` | 10.48:1 | accent, orb, active chip |
-| `--c` ULTRON | `#fb7185` | 7.49:1 | accent, orb, active chip |
-| text primary | `#e2e8f0` | 16.35:1 | messages, headings |
-| text secondary | `#93a4bf` | 7.97:1 | tagline, labels |
-| text hint | `#8497b4` | ~5.5:1 | helper line (raised from `#5f718d` 4.06:1 — below AA) |
-| panel | `rgba(12,18,32,.72)` | — | conversation deck |
-| line | `rgba(148,163,184,.18)` | — | borders/dividers |
+| Token | Hex | Use |
+|---|---|---|
+| base | `#040509` | background |
+| `--c` JARVIS | `#5ff2ff` | accent, wireframe orb, reticles, active chip |
+| `--c` FRIDAY | `#ffb545` | accent, wireframe orb, reticles, active chip |
+| `--c` ULTRON | `#ff453a` | accent, wireframe orb, reticles, active chip |
+| text | `#d9f6ff` | command log, headings |
+| muted | `#6f93a6` | labels, secondary text |
+| line | `rgba(95,242,255,.22)` | borders, dividers |
 
-All text pairs pass WCAG 2.2 AA (≥4.5:1). Color is never the only state cue:
-the active mode is also named in text (`JARVIS mode`) and via `aria` state.
+axe-core WCAG 2.2 A/AA scan on the live HUD: **23 passes, 0 violations**, one
+`color-contrast` "incomplete" (canvas/translucent surfaces needing manual review).
 
 ## Type
-- `ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`
-- persona name 30px / 600 weight / 0.34em tracking; tagline 12px; messages 13px; hint 11px.
-- Sentence case in messages; uppercase reserved for the brand and mode chips.
+- `ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace`
+- persona name 20px / 500 weight / 0.36em tracking; status 9px; log 11px; button 10px.
+- Sentence case in status; uppercase for system labels; no emoji icons (CSS/SVG reticles only).
 
 ## Layout & motion
-- Deck is fixed bottom center, max 760px; orb centered; compact-height media queries at 720px/560px.
-- `:focus-visible` 2px accent ring; press feedback via `transform:scale(.97)`.
-- Orb canvas animation uses `requestAnimationFrame` only when
-  `prefers-reduced-motion` is false; otherwise a static frame is drawn and
-  redrawn once on persona color change.
-- Async chat replies show a `working…` bubble, replaced in place on response.
+- Top status rail (brand / core / mode / clock), left persona rail, centered stage with
+  canvas orb + reticle corners + dashed tick ring, bottom fixed command log + input.
+- Stage shrinks at 720px and 560px viewport heights; console remains readable at 1280×495.
+- `:focus-visible` 1px accent ring; press feedback `scale(.97)`; mode transitions 150–300 ms.
+- Orb canvas rotation/dash offset only when `prefers-reduced-motion` is false;
+  static frame redrawn once on persona color change when reduced motion is on.
+- Scanline overlay animates slowly unless reduced motion; grid uses radial mask.
 
-## Tooling surveyed (see `../Design-UIUX-GitHub-Research.md`)
-- Runtime-free path: Tailwind compiled CSS + daisyUI + Style Dictionary tokens.
-- If React is ever adopted: shadcn/ui + Radix Primitives (or Base UI); headless Ark UI for multi-framework.
-- Validation: axe-core, Lighthouse, pa11y; Storybook/Playwright for visual regression.
+## Tooling surveyed
+See `GITHUB-UIUX-RESEARCH.md`: Tailwind/daisyUI/Style Dictionary for tokens,
+three.js/GSAP/wave.js for deeper orb work, axe-core + Playwright for validation.
