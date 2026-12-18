@@ -6,9 +6,13 @@
   --color-jarvis: #5ff2ff;
   --color-friday: #ffb545;
   --color-ultron: #ff453a;
-  --color-base: #040509;
+  --color-thinking: #a78bfa;
+  --color-base: #03060b;
   --color-text: #d9f6ff;
   --color-muted: #6f93a6;
-  --color-line: rgba(95,242,255,.22);
+  --color-line: rgba(95,242,255,.2);
   --font-mono: ui-monospace, Cascadia Code, SFMono-Regular, Consolas, Liberation Mono, monospace;
+  --motion-fast: 180ms;
+  --motion-normal: 280ms;
+  --motion-boot: 1200ms;
 }

@@ -1,37 +1,38 @@
-# Command-interface design tokens (audited 2026-12-18)
+# Cinematic bridge design tokens (audited 2026-12-18)
 
-The HUD is plain HTML/CSS/JS served by `hud.py` — no framework runtime.
-Tokens live as CSS custom properties on `:root` and are updated by JS on mode change.
+The HUD is plain HTML/CSS/JS served by `hud.py`; visual assets are compiled by
+`scripts/build_hud.ps1` into `src/jarvis_ultron/static/`.
 
-## Color — Iron Man holographic terminal
+## Color (`web/tokens.json` → `static/tokens.css`)
 
 | Token | Hex | Use |
 |---|---|---|
-| base | `#040509` | background |
-| `--c` JARVIS | `#5ff2ff` | accent, wireframe orb, reticles, active chip |
-| `--c` FRIDAY | `#ffb545` | accent, wireframe orb, reticles, active chip |
-| `--c` ULTRON | `#ff453a` | accent, wireframe orb, reticles, active chip |
-| text | `#d9f6ff` | command log, headings |
+| base | `#03060b` | deep space background |
+| `--color-jarvis` | `#5ff2ff` | JARVIS accent |
+| `--color-friday` | `#ffb545` | FRIDAY accent |
+| `--color-ultron` | `#ff453a` | ULTRON accent |
+| `--color-thinking` | `#a78bfa` | thinking-state core/scan |
+| text | `#d9f6ff` | command log |
 | muted | `#6f93a6` | labels, secondary text |
-| line | `rgba(95,242,255,.22)` | borders, dividers |
 
-axe-core WCAG 2.2 A/AA scan on the live HUD: **23 passes, 0 violations**, one
-`color-contrast` "incomplete" (canvas/translucent surfaces needing manual review).
+axe-core WCAG 2.2 A/AA scan on the live bridge: **23 passes, 0 violations**,
+one `color-contrast` incomplete for canvas/translucent surfaces (manual review).
 
-## Type
-- `ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace`
-- persona name 20px / 500 weight / 0.36em tracking; status 9px; log 11px; button 10px.
-- Sentence case in status; uppercase for system labels; no emoji icons (CSS/SVG reticles only).
+## Motion
+- Boot: GSAP timeline, ≤1.5 s, progress bar + glass panel stagger + core scale-in.
+- Idle: slow starfield/core/ring rotation, radar sweep, drifting particles.
+- Listening: core expands, rings brighten, waveform quickens, motes grow.
+- Thinking: core contracts, shifts violet, radar intensifies, waveform slows.
+- Speaking: radial scale pulses, ring bursts, waveform fast/opaque, returns to idle.
+- Micro-interactions 150–300 ms; parallax camera follows pointer with GSAP easing.
+- `prefers-reduced-motion`: no RAF loop, no CSS animations, boot hidden immediately.
 
-## Layout & motion
-- Top status rail (brand / core / mode / clock), left persona rail, centered stage with
-  canvas orb + reticle corners + dashed tick ring, bottom fixed command log + input.
-- Stage shrinks at 720px and 560px viewport heights; console remains readable at 1280×495.
-- `:focus-visible` 1px accent ring; press feedback `scale(.97)`; mode transitions 150–300 ms.
-- Orb canvas rotation/dash offset only when `prefers-reduced-motion` is false;
-  static frame redrawn once on persona color change when reduced motion is on.
-- Scanline overlay animates slowly unless reduced motion; grid uses radial mask.
+## Layout
+Full-viewport three.js canvas (z0), scanline/grid overlays (z1), centered stage with
+wireframe core + radar + reticles (z3), glass panels: top rail, left persona rail,
+right live telemetry rail, bottom command console + waveform (z6). Responsive rules
+at 900px width and 720/560px height hide/collapse side panels.
 
 ## Tooling surveyed
 See `GITHUB-UIUX-RESEARCH.md`: Tailwind/daisyUI/Style Dictionary for tokens,
-three.js/GSAP/wave.js for deeper orb work, axe-core + Playwright for validation.
+three.js/GSAP for scene and transitions, axe-core + Playwright for validation.

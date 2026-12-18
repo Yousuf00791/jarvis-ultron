@@ -5,6 +5,7 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .actions import telemetry
 from .app import Assistant
 from .modes import PERSONAS
 
@@ -14,19 +15,25 @@ _PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STARK INDUSTRIES // J.A.R.V.I.S</title>
+<title>STARK INDUSTRIES // BRIDGE</title>
 <link rel="stylesheet" href="/static/app.css">
 <style>
-  /* font + motion fallback; full design lives in compiled Tailwind/daisyUI CSS */
   :root { font-family:ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
   @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation:none !important; } }
 </style>
 </head>
-<body class="bg-base-100 text-base-content">
+<body class="bg-base-100 text-base-content state-idle">
+<canvas id="scene" class="scene" aria-hidden="true"></canvas>
 <div class="scanline"></div><div class="bg-grid"></div>
 
-<header class="top-rail">
-  <div class="text-[11px] tracking-[.26em] text-[color:var(--c)]">STARK INDUSTRIES <span class="text-base-content/50 tracking-[.18em]">// J.A.R.V.I.S INTERFACE</span></div>
+<div id="boot" class="boot">
+  <h2>BOOT SEQUENCE</h2>
+  <div class="boot-track"><div class="boot-bar"></div></div>
+  <small>INITIALIZING ARC REACTOR // STARK INDUSTRIES</small>
+</div>
+
+<header class="top-rail hud-glass">
+  <div class="text-[11px] tracking-[.26em] text-[color:var(--c)]">STARK INDUSTRIES <span class="text-base-content/50 tracking-[.18em]">// BRIDGE INTERFACE</span></div>
   <div class="flex items-center gap-2">
     <span class="badge badge-outline badge-xs"><i class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-[color:var(--c)]"></i>CORE ONLINE</span>
     <span class="badge badge-outline badge-xs" id="modeChip">MODE: <b>JARVIS</b></span>
@@ -34,7 +41,7 @@ _PAGE = """<!doctype html>
   </div>
 </header>
 
-<aside class="persona-rail" aria-label="Persona selection">
+<aside class="persona-rail hud-glass" aria-label="Persona selection">
   <p class="mb-2 ml-2 text-[8px] tracking-[.28em] text-base-content/50">PERSONA SELECT</p>
   <button class="mode-btn" data-mode="jarvis" aria-pressed="true"><i>01</i>JARVIS</button>
   <button class="mode-btn" data-mode="friday" aria-pressed="false"><i>02</i>FRIDAY</button>
@@ -45,21 +52,43 @@ _PAGE = """<!doctype html>
   </div>
 </aside>
 
-<div id="reminders" class="fixed right-5 top-16 z-20 text-[9px] tracking-[.12em] text-warning"></div>
+<aside class="telemetry-rail hud-glass" aria-label="System telemetry">
+  <p class="mb-2 text-[8px] tracking-[.26em] text-base-content/50">TELEMETRY</p>
+  <div class="telemetry-row"><span>SYS</span><span class="telemetry-val" id="tmSystem">--</span></div>
+  <div class="telemetry-row"><span>CPU</span><span class="telemetry-val" id="tmCpu">--</span></div>
+  <div class="telemetry-row"><span>MEM</span><span class="telemetry-val" id="tmMem">--</span></div>
+  <div class="telemetry-bar"><div class="telemetry-fill" id="memFill"></div></div>
+  <div class="telemetry-row"><span>DISK</span><span class="telemetry-val" id="tmDisk">--</span></div>
+  <div class="telemetry-bar"><div class="telemetry-fill" id="diskFill"></div></div>
+  <div class="telemetry-row"><span>TIME</span><span class="telemetry-val" id="tmTime">--</span></div>
+</aside>
 
-<main class="grid place-items-center" style="margin-left:124px;height:100vh;padding:52px 0 190px">
+<main class="hud-stage">
   <div class="stage">
-    <canvas id="orb" width="640" height="640" aria-hidden="true"></canvas>
-    <div class="reticle">
-      <span class="corner tl"></span><span class="corner tr"></span>
-      <span class="corner bl"></span><span class="corner br"></span>
-    </div>
+    <div class="radar"></div>
+    <div class="reticle"><span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span></div>
     <div class="ticks"></div>
     <div class="orb-label"><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
   </div>
 </main>
 
-<section class="console">
+<div class="waveform" aria-hidden="true">
+  <span class="wave-bar" style="animation-delay:-.1s"></span><span class="wave-bar" style="animation-delay:-.4s"></span>
+  <span class="wave-bar" style="animation-delay:-.2s"></span><span class="wave-bar" style="animation-delay:-.7s"></span>
+  <span class="wave-bar" style="animation-delay:-.3s"></span><span class="wave-bar" style="animation-delay:-.9s"></span>
+  <span class="wave-bar" style="animation-delay:-.5s"></span><span class="wave-bar" style="animation-delay:-.15s"></span>
+  <span class="wave-bar" style="animation-delay:-.8s"></span><span class="wave-bar" style="animation-delay:-.35s"></span>
+  <span class="wave-bar" style="animation-delay:-.6s"></span><span class="wave-bar" style="animation-delay:-.25s"></span>
+  <span class="wave-bar" style="animation-delay:-.95s"></span><span class="wave-bar" style="animation-delay:-.45s"></span>
+  <span class="wave-bar" style="animation-delay:-.75s"></span><span class="wave-bar" style="animation-delay:-.05s"></span>
+  <span class="wave-bar" style="animation-delay:-.55s"></span><span class="wave-bar" style="animation-delay:-.85s"></span>
+  <span class="wave-bar" style="animation-delay:-.3s"></span><span class="wave-bar" style="animation-delay:-.65s"></span>
+</div>
+
+<div id="reminders" class="fixed right-5 top-16 z-20 text-[9px] tracking-[.12em] text-warning"></div>
+
+<section class="console hud-glass">
   <div class="console-head"><span>COMMAND LOG</span><span id="deckMode">JARVIS MODE</span></div>
   <div id="log" aria-live="polite" role="log"></div>
   <div class="input-row">
@@ -126,6 +155,8 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
         def do_GET(self):
             if self.path == "/api/state":
                 self._json(_state(assistant))
+            elif self.path == "/api/telemetry":
+                self._json(telemetry())
             elif self.path == "/api/reminders":
                 try:
                     pending = assistant.memory.pending_reminders()

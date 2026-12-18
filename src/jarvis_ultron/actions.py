@@ -171,16 +171,19 @@ def _default_screenshot(path: str) -> str:
     return path
 
 
-def system_info() -> str:
+def telemetry() -> dict:
+    """Small, always-available system snapshot for the HUD telemetry panel."""
     disk = shutil.disk_usage(Path.home().anchor or ".")
-    total_gb = disk.total / 1e9
-    used_gb = disk.used / 1e9
-    lines = [
-        f"System: {platform.system()} {platform.release()} ({platform.machine()})",
-        f"Python: {platform.python_version()} | CPU cores: {os.cpu_count()}",
-        f"Disk: {used_gb:.0f} GB used of {total_gb:.0f} GB",
-        f"Time: {datetime.now().strftime('%A %B %d, %I:%M %p')}",
-    ]
+    data = {
+        "system": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "python": platform.python_version(),
+        "cpu_cores": os.cpu_count() or 0,
+        "disk_used_gb": round(disk.used / 1e9, 1),
+        "disk_total_gb": round(disk.total / 1e9, 1),
+        "memory_percent": 0,
+        "memory_available_gb": 0.0,
+        "time": datetime.now().strftime("%A %B %d, %I:%M %p"),
+    }
     try:
         import ctypes
 
@@ -194,9 +197,23 @@ def system_info() -> str:
         ms = _MS()
         ms.dwLength = ctypes.sizeof(ms)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):  # type: ignore[attr-defined]
-            lines.append(f"Memory: {ms.dwMemoryLoad}% used ({ms.ullAvailPhys / 1e9:.1f} GB available)")
+            data["memory_percent"] = int(ms.dwMemoryLoad)
+            data["memory_available_gb"] = round(ms.ullAvailPhys / 1e9, 1)
     except Exception:
         pass
+    return data
+
+
+def system_info() -> str:
+    d = telemetry()
+    lines = [
+        f"System: {d['system']}",
+        f"Python: {d['python']} | CPU cores: {d['cpu_cores']}",
+        f"Disk: {d['disk_used_gb']:.0f} GB used of {d['disk_total_gb']:.0f} GB",
+        f"Time: {d['time']}",
+    ]
+    if d["memory_percent"]:
+        lines.append(f"Memory: {d['memory_percent']}% used ({d['memory_available_gb']:.1f} GB available)")
     return "\n".join(lines)
 
 
