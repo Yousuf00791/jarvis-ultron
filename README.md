@@ -93,10 +93,14 @@ Mic (sounddevice, 16kHz) → energy-VAD silence detection → faster-whisper STT
 Say "exit" to stop. Note: TTS is blocking, so true barge-in interruption is
 not yet implemented (see Roadmap). First run downloads the Whisper model.
 
-## HUD — Energy Core
-Minimal chrome around one large Fresnel hologram: Paper Shaders god-ray backdrop,
-three.js Fresnel/scanline orb with UnrealBloom + chromatic aberration, status island,
-live telemetry chips, waveform and a single-line transcript. See `docs/DESIGN-TOKENS.md`.
+## HUD — conversation-first command interface
+The conversation is the hero: a large scrollable, focusable transcript with 14px
+wrapping text; the Fresnel orb is demoted to a 140px status eye at bottom-right.
+The **MIC** button uses the backend mic + faster-whisper for real push-to-talk
+(`/api/listen-once`, `/api/partial` for interim text); in HUD mode the continuous
+mic loop is disabled so push-to-talk owns the device. Personas have distinct
+greetings and motion signatures (JARVIS precise, FRIDAY fast, ULTRON slow).
+See `docs/DESIGN-TOKENS.md` and `docs/DESIGN-REVIEW-2026-12-19.md`.
 Five visual concepts are archived in `web/concepts/*.html`.
 
 ## HUD stack (installed from the GitHub research)

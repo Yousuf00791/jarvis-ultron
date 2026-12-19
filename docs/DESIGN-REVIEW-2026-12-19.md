@@ -114,4 +114,11 @@ Implemented in commit after this review:
 - Pointer parallax coalesced into animate(); ring opacity bounded.
 Verified: 96/96 tests, `node --check` clean, axe 22 passes/0 violations, no page
 errors, ULTRON screenshot shows red orb + synchronized rail, reduced-motion boot hidden.
-P1 (hierarchy inversion, mic-first loop, behavioral personas) is not yet done.
+## P1 implementation status (2026-12-19)
+- Conversation is now the hero: large scrollable transcript panel (left 180 / right 184 / top 104 / bottom 24), 14px wrapping text, scrim, focusable.
+- Orb demoted to a 140px status eye at bottom-right with the same Fresnel/glow but capped DPR and cheaper post stack.
+- Real push-to-talk: MIC button → `/api/listen-once` using the backend mic + faster-whisper; `/api/partial` streams interim text; HUD mode no longer runs a competing continuous mic loop.
+- Personas differ behaviorally: distinct greeting logged on switch, distinct motion signature (JARVIS precise .18s, FRIDAY fast .12s, ULTRON slow .42s), persona color visible in all states.
+- Fixed streaming capture hang on pure silence; state/activity exposed by `/api/state`.
+
+Verified: 99/99 tests, axe 23 passes/0 violations, no page errors, ULTRON red screenshot, MIC endpoint returns quickly with no speech.

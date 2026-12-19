@@ -15,7 +15,7 @@ class TestEnergyCore(unittest.TestCase):
     def test_page_links_energy_assets(self):
         for marker in (
             "STARK INDUSTRIES",
-            "ENERGY CORE",
+            "COMMAND INTERFACE",
             "status-island",
             "transcript",
             "/static/app.css",

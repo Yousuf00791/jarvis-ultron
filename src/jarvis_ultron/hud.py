@@ -15,7 +15,7 @@ _PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STARK INDUSTRIES // ENERGY CORE</title>
+<title>STARK INDUSTRIES // COMMAND INTERFACE</title>
 <link rel="stylesheet" href="/static/app.css">
 <style>
   :root { font-family:ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
@@ -30,13 +30,13 @@ _PAGE = """<!doctype html>
 <canvas id="orb" aria-hidden="true"></canvas>
 
 <div id="boot" class="boot">
-  <h2>ENERGY CORE BOOT</h2>
+  <h2>STARK INDUSTRIES</h2>
   <div class="boot-bar"></div>
-  <small>INITIALIZING STARK INDUSTRIES INTERFACE</small>
+  <small>INITIALIZING COMMAND INTERFACE</small>
 </div>
 
 <header>
-  <div class="brand">STARK INDUSTRIES <span>// ENERGY CORE</span></div>
+  <div class="brand">STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
   <div class="status-island hud-glass" role="status" aria-live="polite" aria-atomic="true">
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
@@ -49,12 +49,27 @@ _PAGE = """<!doctype html>
 </header>
 
 <aside class="mode-rail" aria-label="Persona selection">
+  <p class="rail-label">PERSONA</p>
   <button class="mode-btn active" data-mode="jarvis" aria-pressed="true">JARVIS</button>
   <button class="mode-btn" data-mode="friday" aria-pressed="false">FRIDAY</button>
   <button class="mode-btn" data-mode="ultron" aria-pressed="false">ULTRON</button>
 </aside>
 
-<main class="title"><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></main>
+<section class="conversation hud-glass" aria-label="Assistant conversation">
+  <div class="conversation-head">
+    <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
+    <span id="deckMode">JARVIS MODE</span>
+  </div>
+  <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
+       role="log" tabindex="0"></div>
+  <div id="partial" class="partial" role="status" aria-live="polite" aria-label="Live transcript"></div>
+  <div class="in">
+    <button id="mic" class="mic-btn" aria-label="Push to talk">MIC</button>
+    <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
+    <input id="msg" placeholder="type a command or use MIC" autocomplete="off">
+    <button id="send">EXECUTE</button>
+  </div>
+</section>
 
 <div class="waveform" aria-hidden="true">
   <span class="wave-bar" style="animation-delay:-.1s"></span><span class="wave-bar" style="animation-delay:-.4s"></span>
@@ -63,19 +78,8 @@ _PAGE = """<!doctype html>
   <span class="wave-bar" style="animation-delay:-.5s"></span><span class="wave-bar" style="animation-delay:-.15s"></span>
   <span class="wave-bar" style="animation-delay:-.8s"></span><span class="wave-bar" style="animation-delay:-.35s"></span>
   <span class="wave-bar" style="animation-delay:-.6s"></span><span class="wave-bar" style="animation-delay:-.25s"></span>
-  <span class="wave-bar" style="animation-delay:-.95s"></span><span class="wave-bar" style="animation-delay:-.45s"></span>
-  <span class="wave-bar" style="animation-delay:-.75s"></span><span class="wave-bar" style="animation-delay:-.05s"></span>
 </div>
-
-<footer role="region" aria-label="Conversation and command input">
-  <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
-       role="log" tabindex="0"></div>
-  <div class="in">
-    <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
-    <input id="msg" placeholder="issue a command" autocomplete="off">
-    <button id="send">EXECUTE</button>
-  </div>
-</footer>
+<div id="reminders" class="reminders" role="status" aria-live="polite"></div>
 
 <script src="/static/gsap.min.js"></script>
 <script type="module" src="/static/hud.js"></script>
@@ -92,6 +96,7 @@ def _state(assistant: Assistant) -> dict:
         "tagline": p.tagline,
         "greeting": p.greeting,
         "autonomy": p.autonomy,
+        "activity": getattr(assistant, "activity", "idle"),
     }
 
 
@@ -134,6 +139,11 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
         def do_GET(self):
             if self.path == "/api/state":
                 self._json(_state(assistant))
+            elif self.path == "/api/partial":
+                self._json({
+                    "text": getattr(assistant, "_last_partial", ""),
+                    "activity": getattr(assistant, "activity", "idle"),
+                })
             elif self.path == "/api/telemetry":
                 self._json(telemetry())
             elif self.path == "/api/reminders":
@@ -167,6 +177,11 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({**_state(assistant), "reply": reply})
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/listen-once":
+                try:
+                    self._json(assistant.listen_once())
+                except Exception as e:
+                    self._json({"error": str(e)}, 503)
             elif self.path == "/api/mode":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:

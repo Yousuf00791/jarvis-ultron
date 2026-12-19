@@ -41,6 +41,9 @@ class Assistant:
         self.mode = mode
         self._pending: tuple[str, dict] | None = None
         self._lock = threading.RLock()  # HUD threads + listen loop share one assistant
+        self.activity = "idle"  # idle | listening | thinking | speaking (for HUD)
+        self._last_partial = ""
+        self.voice_loop = None  # set by CLI when --listen is active
         self.embedder = embedder or get_embedder(self.settings.embed, self.settings.ollama_base, self.settings.embed_model)
         try:
             self.memory.set_embedder(self.embedder)
@@ -61,9 +64,26 @@ class Assistant:
     def persona(self):
         return PERSONAS[self.mode]
 
+    def on_partial(self, text: str) -> None:
+        self._last_partial = text
+
+    def listen_once(self) -> dict:
+        """One backend mic turn (used by the HUD push-to-talk button)."""
+        with self._lock:
+            if self.voice_loop is None:
+                raise RuntimeError("Voice loop is not active. Start the assistant with --listen.")
+            self.activity = "listening"
+            self._last_partial = ""
+            try:
+                transcript = self.voice_loop.run_once()
+            finally:
+                self.activity = "idle"
+        return {"transcript": transcript or "", "reply": self.memory.history(limit=1)[0]["content"] if transcript else ""}
+
     def switch_mode(self, mode: Mode) -> str:
         self.mode = mode
         p = PERSONAS[mode]
+        self.activity = "thinking"
         return f"{p.display} online. {p.greeting}"
 
     def execute_tool(self, name: str, args: dict, approved: bool = False) -> str:
@@ -130,7 +150,11 @@ class Assistant:
 
     def handle(self, text: str, speak: bool = True) -> str:
         with self._lock:
-            return self._handle(text, speak=speak)
+            self.activity = "thinking"
+            try:
+                return self._handle(text, speak=speak)
+            finally:
+                self.activity = "idle"
 
     def _handle(self, text: str, speak: bool = True) -> str:
         original = text.strip()

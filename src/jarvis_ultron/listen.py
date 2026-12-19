@@ -229,7 +229,13 @@ class ListenLoop:
 
     def _capture_streaming(self) -> bytes:
         threshold = float(getattr(self.listener, "threshold_rms", 500.0))
-        transcriber = StreamingTranscriber(self.stt, on_partial=self.on_partial, threshold_rms=threshold)
+        def forward(text):
+            if self.on_partial is not None:
+                self.on_partial(text)
+            if hasattr(self.assistant, "on_partial"):
+                self.assistant.on_partial(text)
+
+        transcriber = StreamingTranscriber(self.stt, on_partial=forward, threshold_rms=threshold)
         frames = self.listener.stream_frames() if hasattr(self.listener, "stream_frames") else [self.listener.capture()]
         silence = 0
         for frame in frames:
@@ -238,18 +244,23 @@ class ListenLoop:
                 silence = 0
             else:
                 silence += 1
-                if transcriber.heard and silence >= 20:
+                if silence >= 20:
                     break
         return transcriber.finish()
 
     def run_once(self) -> str | None:
-        audio = self._capture_streaming() if self.stream else self.listener.capture()
-        if not audio:
-            return None
-        if self.wake_gate is not None and not self.wake_gate.detect(audio):
-            return None
-        text = self.stt.transcribe(audio)
-        return self._process_text(text)
+        self.assistant.activity = "listening"
+        self.assistant._last_partial = ""
+        try:
+            audio = self._capture_streaming() if self.stream else self.listener.capture()
+            if not audio:
+                return None
+            if self.wake_gate is not None and not self.wake_gate.detect(audio):
+                return None
+            text = self.stt.transcribe(audio)
+            return self._process_text(text)
+        finally:
+            self.assistant.activity = "idle"
 
     def run_forever(self, max_turns: int = 0) -> int:
         turns = 0

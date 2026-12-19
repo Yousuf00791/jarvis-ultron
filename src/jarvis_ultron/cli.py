@@ -182,26 +182,34 @@ def main(argv=None) -> int:
         return 0
 
     if args.listen:
-        import threading
-
         from .listen import ListenLoop, MicListener
         from .voice import FasterWhisperSTT
 
+        hud_server = None
         if args.hud:
             hud_server = make_server("127.0.0.1", args.hud, assistant)
-            threading.Thread(target=hud_server.serve_forever, daemon=True).start()
-            print(f"HUD: http://127.0.0.1:{args.hud}/")
+            print(f"HUD: http://127.0.0.1:{args.hud}/ (push-to-talk via MIC)")
 
         try:
             from .wake import make_detector
 
             gate = make_detector(args.wake, wake_word=args.mode)
+            def _partial(t):
+                assistant.on_partial(t)
+                if args.stream:
+                    print(f"[hearing] {t}")
+
             loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model),
                               barge_in=args.barge_in, wake_gate=gate,
                               scheduler=assistant.check_jobs if args.job else None,
-                              stream=args.stream,
-                              on_partial=(lambda t: print(f"[hearing] {t}")) if args.stream else None)
-            loop.run_forever(max_turns=args.listen_max_turns)
+                              stream=args.stream, on_partial=_partial)
+            assistant.voice_loop = loop
+            # In HUD mode the mic is owned by the MIC button only — a continuous
+            # background loop would hold sounddevice and block push-to-talk.
+            if hud_server is not None:
+                hud_server.serve_forever()
+            else:
+                loop.run_forever(max_turns=args.listen_max_turns)
         except RuntimeError as e:
             print(f"Voice loop unavailable: {e}", file=sys.stderr)
             return 2

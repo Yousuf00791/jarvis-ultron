@@ -14,8 +14,8 @@ class TestP0Fixes(unittest.TestCase):
     def test_markup_fixes(self):
         for marker in (
             "<header",
-            "<footer",
-            'role="region"',
+            'class="conversation',
+            'aria-label=',
             'role="status"',
             'aria-live="polite"',
             'tabindex="0"',
