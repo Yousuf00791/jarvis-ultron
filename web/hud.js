@@ -125,12 +125,22 @@ let t = 0;
 let refreshSeq = 0;
 let stateTimer = null;
 let micBusy = false;
+let partialSeq = 0;
 
 function fetchJson(url, options = {}, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...options, signal: controller.signal })
-    .then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(async r => {
+      if (!r.ok) {
+        let detail = '';
+        try { detail = (await r.json()).error || ''; } catch (e) { /* no body */ }
+        const err = new Error('HTTP ' + r.status);
+        err.detail = detail;
+        throw err;
+      }
+      return r.json();
+    })
     .finally(() => clearTimeout(timer));
 }
 
@@ -200,6 +210,9 @@ function setState(next) {
 
 function line(text, who, cls) {
   const log = document.getElementById('log');
+  const standby = document.getElementById('standby');
+  if (standby && (cls === 'you' || cls === 'ai')) standby.classList.add('hidden');
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
   if (who) { const w = document.createElement('span'); w.className = 'who'; w.textContent = who + '>'; el.appendChild(w); }
@@ -208,12 +221,13 @@ function line(text, who, cls) {
   el.appendChild(txt);
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
-  log.scrollTop = log.scrollHeight;
+  if (atBottom) log.scrollTop = log.scrollHeight;
   if (hasGsap && !reduceMotion) gsap.from(el, { y: 6, opacity: 0, duration: 0.22 });
 }
 
 function applyState(s) {
   state = s;
+  document.body.dataset.mode = state.mode;
   if (state.color !== color) applyColor(state.color);
   document.getElementById('name').textContent = state.display;
   document.getElementById('tagline').textContent = state.tagline;
@@ -254,28 +268,29 @@ async function sendChat() {
   if (!text) return;
   line(text, 'YOU', 'you');
   input.value = '';
-  setState('listening');
-  const thinkingTimer = setTimeout(() => { if (activity === 'listening') setState('thinking'); }, 350);
+  const seq = ++refreshSeq;
+  setState('thinking');
   try {
     const r = await fetchJson('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-    }, 12000);
+    }, 20000);
+    if (seq !== refreshSeq) return;
     applyState(r);
     line(r.reply, r.display, 'ai');
     setState('speaking');
   } catch (e) {
     line('NO RESPONSE - command failed. Retry.', 'SYS', 'sys');
     setState('idle');
-  } finally {
-    clearTimeout(thinkingTimer);
   }
 }
 
 async function pollPartial() {
+  const seq = partialSeq;
   const node = document.getElementById('partial');
-  if (!micBusy) { node.textContent = ''; return; }
+  if (!micBusy || seq !== partialSeq) { node.textContent = ''; return; }
   try {
     const d = await fetchJson('/api/partial', {}, 2000);
+    if (!micBusy || seq !== partialSeq) return;
     node.textContent = d.activity === 'listening' && d.text ? 'hearing: ' + d.text : '';
   } catch (e) { /* non-critical */ }
 }
@@ -283,28 +298,35 @@ async function pollPartial() {
 async function listenOnce() {
   if (micBusy) return;
   micBusy = true;
+  partialSeq++;
   const mic = document.getElementById('mic');
   mic.classList.add('active');
+  mic.setAttribute('aria-busy', 'true');
+  mic.setAttribute('aria-label', 'MIC — listening, activate to stop');
   document.getElementById('partial').textContent = 'listening...';
   setState('listening');
-  const timer = setInterval(pollPartial, 250);
+  const timer = setInterval(pollPartial, 600);
   try {
-    const r = await fetchJson('/api/listen-once', { method: 'POST' }, 30000);
-    if (r.error) line('MIC ERROR - ' + r.error, 'SYS', 'sys');
+    const r = await fetchJson('/api/listen-once', { method: 'POST' }, 120000);
+    if (!micBusy) return;
+    if (r.error) { line('MIC ERROR - ' + r.error, 'SYS', 'sys'); setState('idle'); }
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
       if (r.reply) { line(r.reply, state.display, 'ai'); setState('speaking'); }
       else line('No speech detected.', 'SYS', 'sys');
     }
   } catch (e) {
-    line('MIC FAILED - retry.', 'SYS', 'sys');
+    line('MIC FAILED - ' + (e.detail || 'retry command.'), 'SYS', 'sys');
     setState('idle');
   } finally {
     clearInterval(timer);
+    partialSeq++;
     micBusy = false;
     mic.classList.remove('active');
+    mic.removeAttribute('aria-busy');
+    mic.setAttribute('aria-label', 'MIC — push to talk');
     document.getElementById('partial').textContent = '';
-    scheduleIdle(900);
+    if (activity !== 'idle') scheduleIdle(900);
   }
 }
 

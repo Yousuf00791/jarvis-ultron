@@ -26,7 +26,8 @@ _PAGE = """<!doctype html>
 </script>
 </head>
 <body class="bg-base-100 text-base-content state-idle">
-<div id="bg"></div><div class="vignette"></div><div class="scanline"></div>
+<a class="skip-link" href="#log">Skip to conversation</a>
+<div id="bg" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 
 <div id="boot" class="boot">
@@ -55,21 +56,22 @@ _PAGE = """<!doctype html>
   <button class="mode-btn" data-mode="ultron" aria-pressed="false">ULTRON</button>
 </aside>
 
-<section class="conversation hud-glass" aria-label="Assistant conversation">
+<main class="conversation hud-glass" aria-label="Assistant conversation">
   <div class="conversation-head">
     <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
     <span id="deckMode">JARVIS MODE</span>
   </div>
+  <div id="standby" class="standby" aria-hidden="true">AWAITING DIRECTIVE —</div>
   <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>
-  <div id="partial" class="partial" role="status" aria-live="polite" aria-label="Live transcript"></div>
+  <div id="partial" class="partial" aria-hidden="true"></div>
   <div class="in">
-    <button id="mic" class="mic-btn" aria-label="Push to talk">MIC</button>
+    <button id="mic" class="mic-btn" aria-label="MIC — push to talk">MIC</button>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
     <input id="msg" placeholder="type a command or use MIC" autocomplete="off">
     <button id="send">EXECUTE</button>
   </div>
-</section>
+</main>
 
 <div class="waveform" aria-hidden="true">
   <span class="wave-bar" style="animation-delay:-.1s"></span><span class="wave-bar" style="animation-delay:-.4s"></span>
@@ -148,7 +150,8 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self._json(telemetry())
             elif self.path == "/api/reminders":
                 try:
-                    pending = assistant.memory.pending_reminders()
+                    with assistant._lock:
+                        pending = assistant.memory.pending_reminders()
                 except Exception:
                     pending = []
                 self._json({"pending": pending})

@@ -44,6 +44,7 @@ class Assistant:
         self.activity = "idle"  # idle | listening | thinking | speaking (for HUD)
         self._last_partial = ""
         self.voice_loop = None  # set by CLI when --listen is active
+        self._mic_lock = threading.Lock()  # serializes mic turns, not the whole assistant
         self.embedder = embedder or get_embedder(self.settings.embed, self.settings.ollama_base, self.settings.embed_model)
         try:
             self.memory.set_embedder(self.embedder)
@@ -65,25 +66,38 @@ class Assistant:
         return PERSONAS[self.mode]
 
     def on_partial(self, text: str) -> None:
-        self._last_partial = text
+        with self._lock:
+            self._last_partial = text
+
+    def set_activity(self, value: str) -> None:
+        with self._lock:
+            self.activity = value
 
     def listen_once(self) -> dict:
-        """One backend mic turn (used by the HUD push-to-talk button)."""
-        with self._lock:
-            if self.voice_loop is None:
-                raise RuntimeError("Voice loop is not active. Start the assistant with --listen.")
-            self.activity = "listening"
-            self._last_partial = ""
+        """One backend mic turn. Never holds the state lock across blocking I/O."""
+        if self.voice_loop is None:
+            raise RuntimeError("Voice loop is not active. Start the assistant with --listen.")
+        if not self._mic_lock.acquire(blocking=False):
+            raise RuntimeError("A voice turn is already in progress. Wait for it to finish.")
+        try:
+            with self._lock:
+                self.activity = "listening"
+                self._last_partial = ""
             try:
-                transcript = self.voice_loop.run_once()
+                transcript = self.voice_loop.run_once(bypass_wake=True)
+                reply = getattr(self.voice_loop, "last_reply", "")
             finally:
-                self.activity = "idle"
-        return {"transcript": transcript or "", "reply": self.memory.history(limit=1)[0]["content"] if transcript else ""}
+                with self._lock:
+                    self.activity = "idle"
+            return {"transcript": transcript or "", "reply": reply or ""}
+        finally:
+            self._mic_lock.release()
 
     def switch_mode(self, mode: Mode) -> str:
-        self.mode = mode
-        p = PERSONAS[mode]
-        self.activity = "thinking"
+        with self._lock:
+            self.mode = mode
+            self.activity = "idle"
+            p = PERSONAS[mode]
         return f"{p.display} online. {p.greeting}"
 
     def execute_tool(self, name: str, args: dict, approved: bool = False) -> str:

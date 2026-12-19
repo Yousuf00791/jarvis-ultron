@@ -54,10 +54,12 @@ def collect_until_silence(
     threshold_rms: float = 500.0,
     silence_needed: int = 20,
     max_frames: int = 1000,
+    prespeech_frames: int = 90,
 ) -> bytes:
-    """Collect int16 frames until `silence_needed` quiet frames follow speech."""
+    """Collect int16 frames, tolerating pre-speech silence but bounding the turn."""
     out = bytearray()
     silence = 0
+    pre_silence = 0
     heard = False
     count = 0
     for frame in frames:
@@ -68,11 +70,13 @@ def collect_until_silence(
             silence = 0
         else:
             silence += 1
-            if silence >= silence_needed:
-                break
-        if count >= max_frames:
+            if not heard:
+                pre_silence += 1
+        if heard and silence >= silence_needed:
             break
-        if not heard and silence >= silence_needed:
+        if not heard and pre_silence >= prespeech_frames:
+            break
+        if count >= max_frames:
             break
     return bytes(out) if heard else b""
 
@@ -213,18 +217,22 @@ class ListenLoop:
         self.scheduler = scheduler  # callable() run before each capture (e.g. Assistant.check_jobs)
         self.stream = stream
         self.on_partial = on_partial
+        self.last_reply = ""
 
     def _process_text(self, text: str) -> str | None:
+        self.last_reply = ""
         if not text or not text.strip():
             return None
         if text.strip().lower().strip(".!") in _EXIT_WORDS:
+            self.last_reply = "Goodbye."
             self.assistant.tts.speak("Goodbye.", self.assistant.persona)
             return "exit"
         if self.barge_in:
             reply = self.assistant.handle(text, speak=False)
             BargeInSpeaker(self.assistant.tts).speak(reply, self.assistant.persona, self.listener)
         else:
-            self.assistant.handle(text)
+            reply = self.assistant.handle(text)
+        self.last_reply = reply
         return text
 
     def _capture_streaming(self) -> bytes:
@@ -238,24 +246,33 @@ class ListenLoop:
         transcriber = StreamingTranscriber(self.stt, on_partial=forward, threshold_rms=threshold)
         frames = self.listener.stream_frames() if hasattr(self.listener, "stream_frames") else [self.listener.capture()]
         silence = 0
+        pre_silence = 0
+        count = 0
         for frame in frames:
             transcriber.feed(frame)
+            count += 1
             if _rms(frame) >= threshold:
                 silence = 0
             else:
                 silence += 1
-                if silence >= 20:
-                    break
+                if not transcriber.heard:
+                    pre_silence += 1
+            if transcriber.heard and silence >= 20:
+                break
+            if not transcriber.heard and pre_silence >= 90:
+                break
+            if count >= 1000:
+                break
         return transcriber.finish()
 
-    def run_once(self) -> str | None:
+    def run_once(self, bypass_wake: bool = False) -> str | None:
         self.assistant.activity = "listening"
         self.assistant._last_partial = ""
         try:
             audio = self._capture_streaming() if self.stream else self.listener.capture()
             if not audio:
                 return None
-            if self.wake_gate is not None and not self.wake_gate.detect(audio):
+            if self.wake_gate is not None and not bypass_wake and not self.wake_gate.detect(audio):
                 return None
             text = self.stt.transcribe(audio)
             return self._process_text(text)

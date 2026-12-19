@@ -182,6 +182,9 @@ def main(argv=None) -> int:
         return 0
 
     if args.listen:
+        import threading
+        import time
+
         from .listen import ListenLoop, MicListener
         from .voice import FasterWhisperSTT
 
@@ -202,11 +205,20 @@ def main(argv=None) -> int:
             loop = ListenLoop(assistant, MicListener(), FasterWhisperSTT(model_size=args.whisper_model),
                               barge_in=args.barge_in, wake_gate=gate,
                               scheduler=assistant.check_jobs if args.job else None,
-                              stream=args.stream, on_partial=_partial)
+                              stream=args.stream or args.hud is not None, on_partial=_partial)
             assistant.voice_loop = loop
             # In HUD mode the mic is owned by the MIC button only — a continuous
             # background loop would hold sounddevice and block push-to-talk.
             if hud_server is not None:
+                def _tick():
+                    while True:
+                        time.sleep(60)
+                        try:
+                            assistant.check_jobs(speak=False)
+                            assistant.maybe_compact()
+                        except Exception:
+                            pass
+                threading.Thread(target=_tick, daemon=True).start()
                 hud_server.serve_forever()
             else:
                 loop.run_forever(max_turns=args.listen_max_turns)
