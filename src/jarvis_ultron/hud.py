@@ -30,6 +30,9 @@ _PAGE = """<!doctype html>
 <div id="bg" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 
+<div id="holo" class="holo-stage">
+<div class="projector" aria-hidden="true"></div>
+
 <div id="boot" class="boot">
   <h2>STARK INDUSTRIES</h2>
   <div class="boot-bar"></div>
@@ -38,7 +41,7 @@ _PAGE = """<!doctype html>
 
 <header>
   <div class="brand">STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
-  <div class="status-island hud-glass" role="status" aria-live="polite" aria-atomic="true">
+  <div class="status-island hud-glass holo-glass" role="status" aria-live="polite" aria-atomic="true">
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
   <div class="status-chips">
@@ -56,7 +59,7 @@ _PAGE = """<!doctype html>
   <button class="mode-btn" data-mode="ultron" aria-pressed="false">ULTRON</button>
 </aside>
 
-<main class="conversation hud-glass" aria-label="Assistant conversation">
+<main class="conversation hud-glass holo-glass" aria-label="Assistant conversation">
   <div class="conversation-head">
     <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
     <span id="deckMode">JARVIS MODE</span>
@@ -82,6 +85,7 @@ _PAGE = """<!doctype html>
   <span class="wave-bar" style="animation-delay:-.6s"></span><span class="wave-bar" style="animation-delay:-.25s"></span>
 </div>
 <div id="reminders" class="reminders" role="status" aria-live="polite"></div>
+</div>
 
 <script src="/static/gsap.min.js"></script>
 <script type="module" src="/static/hud.js"></script>

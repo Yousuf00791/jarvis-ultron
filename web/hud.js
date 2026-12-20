@@ -122,6 +122,9 @@ let color = '#5ff2ff';
 let state = { mode: 'jarvis', display: 'JARVIS', greeting: 'At your service.' };
 let activity = 'idle';
 let t = 0;
+let holoX = 0;
+let holoY = 0;
+const holo = document.getElementById('holo');
 let refreshSeq = 0;
 let stateTimer = null;
 let micBusy = false;
@@ -364,9 +367,20 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+if (!reduceMotion) {
+  window.addEventListener('pointermove', (e) => {
+    holoX = (0.5 - e.clientX / window.innerWidth) * 5;
+    holoY = (e.clientY / window.innerHeight - 0.5) * 4;
+  });
+}
+
 function animate() {
   if (reduceMotion) return;
   requestAnimationFrame(animate);
+  if (holo) {
+    holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
+    holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
+  }
   t += 0.01;
   fresnelUniforms.uTime.value = t;
   wire.rotation.y += MOTION[state.mode]?.ring || 0.0025;
