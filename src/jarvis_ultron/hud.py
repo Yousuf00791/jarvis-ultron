@@ -74,6 +74,7 @@ _PAGE = """<!doctype html>
   <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>
   <div id="partial" class="partial" aria-hidden="true"></div>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
   <div class="in">
     <button id="mic" class="mic-btn" aria-label="MIC — push to talk">MIC</button>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>

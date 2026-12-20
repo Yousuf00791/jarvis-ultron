@@ -219,6 +219,17 @@ function setState(next) {
   }
 }
 
+let noticeTimer = null;
+
+function notice(text) {
+  const n = document.getElementById('notice');
+  if (!n) return;
+  n.textContent = text;
+  n.classList.add('show');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => n.classList.remove('show'), 4200);
+}
+
 function line(text, who, cls) {
   const log = document.getElementById('log');
   const standby = document.getElementById('standby');
@@ -226,7 +237,8 @@ function line(text, who, cls) {
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
-  if (who) { const w = document.createElement('span'); w.className = 'who'; w.textContent = who + '>'; el.appendChild(w); }
+  /* Speaker is announced to assistive tech, never printed in the visual transcript. */
+  if (who) { const w = document.createElement('span'); w.className = 'sr-only'; w.textContent = who + ' said: '; el.appendChild(w); }
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
@@ -294,7 +306,7 @@ async function sendChat() {
     line(r.reply, r.display, 'ai');
     setState('speaking');
   } catch (e) {
-    line('NO RESPONSE - command failed. Retry.', 'SYS', 'sys');
+    notice('NO RESPONSE - command failed. Retry.');
     setState('idle');
   }
 }
@@ -324,14 +336,14 @@ async function listenOnce() {
   try {
     const r = await fetchJson('/api/listen-once', { method: 'POST' }, 120000);
     if (!micBusy) return;
-    if (r.error) { line('MIC ERROR - ' + r.error, 'SYS', 'sys'); setState('idle'); }
+    if (r.error) { notice('MIC ERROR - ' + r.error); setState('idle'); }
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
       if (r.reply) { line(r.reply, state.display, 'ai'); setState('speaking'); }
-      else line('No speech detected.', 'SYS', 'sys');
+      else notice('No speech detected.');
     }
   } catch (e) {
-    line('MIC FAILED - ' + (e.detail || 'retry command.'), 'SYS', 'sys');
+    notice('MIC FAILED - ' + (e.detail || 'retry command.'));
     setState('idle');
   } finally {
     clearInterval(timer);
@@ -360,7 +372,7 @@ document.querySelectorAll('.mode-btn').forEach(b => {
       applyState(result);
       line(result.greeting, result.display, 'ai');
     } catch (e) {
-      line('MODE CHANGE FAILED - retry.', 'SYS', 'sys');
+      notice('MODE CHANGE FAILED - retry.');
     }
   };
 });
@@ -426,7 +438,7 @@ resize();
 applyColor('#5ff2ff', true);
 animate();
 boot();
-line('STARK INDUSTRIES COMMAND INTERFACE ONLINE. AWAITING INPUT.', 'SYS', 'sys');
+notice('COMMAND INTERFACE ONLINE - AWAITING INPUT');
 refresh();
 updateTelemetry();
 setInterval(refresh, 2200);

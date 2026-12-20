@@ -51,6 +51,16 @@ class TestHolographicProjection(unittest.TestCase):
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
         self.assertIn("orbName.textContent = state.display", js)
 
+    def test_ambient_voice(self):
+        self.assertIn('id="notice" class="notice" role="status"', _PAGE)
+        js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
+        self.assertIn("function notice(text)", js)
+        self.assertIn("w.className = 'sr-only'", js)
+        self.assertNotIn("'SYS', 'sys'", js)
+        css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
+        self.assertIn('.notice.show { opacity:.75', css)
+        self.assertIn('.line.ai { color:#eaf7ff; font-size:1.18em', css)
+
 
 if __name__ == "__main__":
     unittest.main()
