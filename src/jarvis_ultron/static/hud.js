@@ -242,6 +242,10 @@ function applyState(s) {
   if (state.color !== color) applyColor(state.color);
   document.getElementById('name').textContent = state.display;
   document.getElementById('tagline').textContent = state.tagline;
+  const orbName = document.getElementById('orbName');
+  const orbTag = document.getElementById('orbTag');
+  if (orbName) orbName.textContent = state.display;
+  if (orbTag) orbTag.textContent = state.tagline;
   document.getElementById('modeChip').textContent = state.display;
   document.getElementById('deckMode').textContent = state.display + ' MODE';
   document.querySelectorAll('.mode-btn').forEach(b => {

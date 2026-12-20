@@ -12,8 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestHolographicProjection(unittest.TestCase):
     def test_markup(self):
         for marker in ('id="holo"', 'class="holo-stage', 'projector', 'aria-hidden="true"',
-                       'class="beam beam-a"', 'class="beam beam-b"', 'scan-plane', 'glitch-band'):
+                       'class="beam beam-a"', 'class="beam beam-b"', 'scan-plane', 'glitch-band',
+                       'class="orb-base"', 'class="orbit-caption"', 'id="orbName"', 'id="orbTag"'):
             self.assertIn(marker, _PAGE)
+        self.assertIn('<main class="conversation"', _PAGE)
+        self.assertNotIn('class="conversation hud-glass holo-glass"', _PAGE)
 
     def test_css(self):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
@@ -37,6 +40,16 @@ class TestHolographicProjection(unittest.TestCase):
             self.assertIn(marker, block)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
         self.assertIn('if (!reduceMotion && holo) {', js)
+
+    def test_deboxed_conversation(self):
+        css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
+        for marker in ('border-radius:50%; width:46px; height:46px',
+                       'border-bottom:1px solid var(--line)',
+                       'left:56px; bottom:140px; width:220px; height:220px',
+                       '.conversation::before'):
+            self.assertIn(marker, css)
+        js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
+        self.assertIn("orbName.textContent = state.display", js)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,8 @@ _PAGE = """<!doctype html>
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
 <canvas id="orb" aria-hidden="true"></canvas>
+<div class="orb-base" aria-hidden="true"></div>
+<div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
@@ -63,7 +65,7 @@ _PAGE = """<!doctype html>
   <button class="mode-btn" data-mode="ultron" aria-pressed="false">ULTRON</button>
 </aside>
 
-<main class="conversation hud-glass holo-glass" aria-label="Assistant conversation">
+<main class="conversation" aria-label="Assistant conversation">
   <div class="conversation-head">
     <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
     <span id="deckMode">JARVIS MODE</span>
