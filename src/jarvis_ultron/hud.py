@@ -52,11 +52,11 @@ _PAGE = """<!doctype html>
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
   <div class="status-chips">
-    <span id="modeChip">JARVIS</span>
     <span>CPU <b id="tmCpu">--</b></span>
     <span>MEM <b id="tmMem">--</b></span>
-    <span id="tmDisk">--</span>
+    <span>DISK <b id="tmDisk">--</b></span>
   </div>
+  <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
 
 <aside class="mode-rail" aria-label="Persona selection">
@@ -69,9 +69,16 @@ _PAGE = """<!doctype html>
 <main class="conversation" aria-label="Assistant conversation">
   <div class="conversation-head">
     <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
-    <span id="deckMode">JARVIS MODE</span>
   </div>
-  <div id="standby" class="standby" aria-hidden="true">AWAITING DIRECTIVE —</div>
+  <div id="standby" class="standby">
+    <div class="standby-lead">AWAITING DIRECTIVE</div>
+    <div class="standby-options">
+      <button type="button" class="hint" data-hint="what can you do">what can you do</button>
+      <button type="button" class="hint" data-hint="system status">system status</button>
+      <button type="button" class="hint" data-hint="switch to ultron">switch to ultron</button>
+    </div>
+    <div class="standby-foot">PRESS MIC OR TYPE TO ENGAGE</div>
+  </div>
   <div id="log" class="transcript" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>
   <div id="partial" class="partial" aria-hidden="true"></div>
@@ -81,6 +88,7 @@ _PAGE = """<!doctype html>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
     <input id="msg" placeholder="command or use MIC" autocomplete="off">
     <button id="send">EXECUTE</button>
+    <button id="sound" class="sound-btn" aria-pressed="true" aria-label="VOL — voice output on">VOL</button>
   </div>
 </main>
 
@@ -202,6 +210,26 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({"error": str(e)}, 503)
             elif self.path == "/api/listen-cancel":
                 self._json({"cancelled": assistant.cancel_listen()})
+            elif self.path == "/api/tts":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    text = str(data.get("text") or "").strip()[:2000]
+                    synth = getattr(assistant.tts, "synthesize_wav", None)
+                    if not text or synth is None:
+                        self._json({"error": "no audio engine"}, 503)
+                        return
+                    wav = synth(text, assistant.persona)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "audio/wav")
+                    self.send_header("Content-Length", str(len(wav)))
+                    self.end_headers()
+                    try:
+                        self.wfile.write(wav)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                except Exception as e:
+                    self._json({"error": str(e)}, 503)
             elif self.path == "/api/mode":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:

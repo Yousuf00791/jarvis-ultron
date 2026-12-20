@@ -61,19 +61,34 @@ const fresnelMat = new THREE.ShaderMaterial({
     varying vec3 vN; varying vec3 vV; varying vec2 vUv;
     void main(){ float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),uFresnel);
       float scan=sin(vUv.y*220.0+uTime*5.0)*0.5+0.5;
-      vec3 col=uColor*(0.35+1.5*f)+vec3(0.2)*f*uBrightness;
-      float a=(f*0.85+0.06)*uOpacity*(0.75+0.25*scan*uScan);
+      /* Keep the persona hue saturated: no white additive term, no clipping. */
+      vec3 col=uColor*(0.32+1.2*f);
+      float a=(f*0.85+0.06)*uOpacity*min(uBrightness,1.0)*(0.75+0.25*scan*uScan);
       gl_FragColor=vec4(col,a); }`,
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
 const orb = new THREE.Group();
 scene.add(orb);
 orb.add(new THREE.Mesh(new THREE.SphereGeometry(1.0, 48, 48), fresnelMat));
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.94, 24, 24),
-  new THREE.MeshBasicMaterial({ color: 0x031019, transparent: true, opacity: 0.75 })));
+const coreMat = new THREE.MeshBasicMaterial({ color: 0x04121a, transparent: true, opacity: 0.85 });
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.94, 24, 24), coreMat));
+const irisMat = new THREE.MeshBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.7,
+  blending: THREE.AdditiveBlending, depthWrite: false });
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), irisMat));
+let wireMode = 'jarvis';
 const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(0.78, 1),
   new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: 0.4 }));
 orb.add(wire);
+
+function setWireGeometry(mode) {
+  let geo;
+  if (mode === 'ultron') geo = new THREE.OctahedronGeometry(0.84, 1);
+  else if (mode === 'friday') geo = new THREE.DodecahedronGeometry(0.8, 0);
+  else geo = new THREE.IcosahedronGeometry(0.78, 1);
+  wire.geometry.dispose();
+  wire.geometry = geo;
+  wireMode = mode;
+}
 
 const ringMats = [];
 for (let i = 0; i < 3; i++) {
@@ -105,7 +120,7 @@ orb.add(new THREE.Points(moteGeo, moteMat));
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(140, 140), 0.42, 0.5, 0.2);
+const bloom = new UnrealBloomPass(new THREE.Vector2(140, 140), 0.28, 0.5, 0.2);
 composer.addPass(bloom);
 const ChromaticShader = {
   uniforms: { tDiffuse: { value: null }, amount: { value: 0.0008 } },
@@ -135,6 +150,56 @@ let micController = null;
 let chatBusy = false;
 let partialSeq = 0;
 
+/* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
+const audio = new Audio();
+const waveBars = [...document.querySelectorAll('.wave-bar')];
+let audioCtx = null;
+let analyser = null;
+let freqData = null;
+let audioActive = false;
+let speakEnabled = true;
+
+function ensureAudioGraph() {
+  if (audioCtx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = new AC();
+  try {
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    audioCtx.createMediaElementSource(audio).connect(analyser);
+    analyser.connect(audioCtx.destination);
+  } catch (e) { analyser = null; }
+}
+
+async function speak(text) {
+  if (!speakEnabled || !text) return;
+  ensureAudioGraph();
+  if (audioCtx && audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) { /* no gesture */ } }
+  audio.onended = null;
+  audio.pause();
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    if (!r.ok) throw new Error('tts unavailable');
+    audio.src = URL.createObjectURL(await r.blob());
+    audio.onended = () => { audioActive = false; setState('idle'); };
+    audioActive = true;
+    setState('speaking');
+    await audio.play();
+  } catch (e) {
+    audioActive = false;
+    if (!('speechSynthesis' in window)) { setState('idle'); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.onend = () => { audioActive = false; setState('idle'); };
+    audioActive = true;
+    setState('speaking');
+    speechSynthesis.speak(u);
+  }
+}
+
 function fetchJson(url, options = {}, timeoutMs = 10000, externalSignal = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -163,10 +228,13 @@ function applyColor(hex, immediate = false) {
   const animate = hasGsap && !immediate && !reduceMotion;
   if (animate) gsap.to(fresnelUniforms.uColor.value, { r: c.r, g: c.g, b: c.b, duration: 0.3, overwrite: true });
   else fresnelUniforms.uColor.value.set(hex);
-  for (const mat of [...ringMats, moteMat, wire.material]) {
+  for (const mat of [...ringMats, moteMat, wire.material, irisMat]) {
     if (animate) gsap.to(mat.color, { r: c.r, g: c.g, b: c.b, duration: 0.3, overwrite: true });
     else mat.color.set(hex);
   }
+  const deep = new THREE.Color(hex).multiplyScalar(0.1);
+  if (animate) gsap.to(coreMat.color, { r: deep.r, g: deep.g, b: deep.b, duration: 0.3, overwrite: true });
+  else coreMat.color.copy(deep);
   if (bgMount) {
     bgUniforms.u_colors = [getShaderColorFromString(hex), getShaderColorFromString('#3b2f6b'), getShaderColorFromString('#6b4218')];
     bgMount.setUniforms({ u_colors: bgUniforms.u_colors });
@@ -194,7 +262,7 @@ function setState(next) {
     clearTimeout(glitchTimer);
     glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
   }
-  if (next === 'speaking') scheduleIdle(1600);
+  if (next === 'speaking' && !audioActive) scheduleIdle(1600);
   else if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; }
   if (reduceMotion || !hasGsap) { if (reduceMotion) composer.render(); return; }
   const m = MOTION[state.mode] || MOTION.jarvis;
@@ -204,18 +272,18 @@ function setState(next) {
     gsap.to(fresnelUniforms.uColor.value, { r: p.r, g: p.g, b: p.b, duration: 0.3, overwrite: true });
     gsap.to(fresnelUniforms.uFresnel, { value: 2.6, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.42, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.28, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
     gsap.to(fresnelUniforms.uFresnel, { value: 1.9, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 1.3, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.7, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.5, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'thinking') {
     gsap.to(fresnelUniforms.uFresnel, { value: 3.3, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 0.75, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.35, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.22, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'speaking') {
@@ -223,7 +291,7 @@ function setState(next) {
       .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: 0.16 })
       .to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.16 });
     gsap.to(fresnelUniforms.uBrightness, { value: 1.2, duration: 0.2, overwrite: true });
-    gsap.to(bloom, { strength: 0.65, duration: 0.2, overwrite: true });
+    gsap.to(bloom, { strength: 0.45, duration: 0.2, overwrite: true });
   }
 }
 
@@ -266,8 +334,9 @@ function applyState(s) {
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
-  document.getElementById('modeChip').textContent = state.display;
-  document.getElementById('deckMode').textContent = state.display + ' MODE';
+  const mobileInitial = document.getElementById('mobileInitial');
+  if (mobileInitial) mobileInitial.textContent = state.display[0];
+  if (wireMode !== state.mode) setWireGeometry(state.mode);
   document.querySelectorAll('.mode-btn').forEach(b => {
     const active = b.dataset.mode === state.mode;
     b.classList.toggle('active', active);
@@ -319,7 +388,7 @@ async function sendChat() {
     applyState(r);
     line(r.reply, r.display, 'ai');
     delivered = true;
-    setState('speaking');
+    speak(r.reply);
   } catch (e) {
     notice('NO RESPONSE - command failed. Retry.');
     setState('idle');
@@ -379,7 +448,7 @@ async function listenOnce() {
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
       else notice('No speech detected.');
-      if (r.reply) { line(r.reply, state.display, 'ai'); setState('speaking'); }
+      if (r.reply) { line(r.reply, state.display, 'ai'); speak(r.reply); }
     }
   } catch (e) {
     if (seq !== micSeq || e.name === 'AbortError') return;
@@ -414,6 +483,7 @@ document.querySelectorAll('.mode-btn').forEach(b => {
       }, 8000);
       applyState(result);
       line(result.greeting, result.display, 'ai');
+      speak(result.greeting);
     } catch (e) {
       notice('MODE CHANGE FAILED - retry.');
     }
@@ -423,6 +493,21 @@ document.querySelectorAll('.mode-btn').forEach(b => {
 document.getElementById('send').onclick = sendChat;
 document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); });
 document.getElementById('mic').onclick = listenOnce;
+const soundBtn = document.getElementById('sound');
+if (soundBtn) soundBtn.onclick = () => {
+  speakEnabled = !speakEnabled;
+  soundBtn.setAttribute('aria-pressed', String(speakEnabled));
+  soundBtn.setAttribute('aria-label', speakEnabled ? 'VOL — voice output on' : 'MUTE — voice output off');
+  soundBtn.textContent = speakEnabled ? 'VOL' : 'MUTE';
+  if (!speakEnabled) { audio.pause(); audioActive = false; }
+};
+document.querySelectorAll('.hint').forEach(h => {
+  h.onclick = () => {
+    const input = document.getElementById('msg');
+    input.value = h.dataset.hint;
+    input.focus();
+  };
+});
 
 function resize() {
   const size = canvas.clientWidth || 140;
@@ -467,6 +552,15 @@ function animate() {
     wire.rotation.x += 0.001;
     orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.5;
     ringMats.forEach((m, i) => { m.opacity = Math.max(0.1, (0.5 - i * 0.12) + Math.sin(t + i) * 0.08); });
+    if (audioActive && analyser) {
+      analyser.getByteFrequencyData(freqData);
+      waveBars.forEach((bar, i) => {
+        const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
+        bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
+      });
+    } else {
+      waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
+    }
     composer.render();
   });
 }

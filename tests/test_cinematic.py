@@ -34,7 +34,7 @@ class TestCinematicBridge(unittest.TestCase):
 
     def test_css_has_energy_core_motion(self):
         css = (WEB / "input.css").read_text(encoding="utf-8")
-        for marker in ("backdrop-filter", "waveBar", "@keyframes boot", "status-island", "vignette"):
+        for marker in ("backdrop-filter", "wave-bar", "@keyframes boot", "status-island", "vignette"):
             self.assertIn(marker, css)
 
 

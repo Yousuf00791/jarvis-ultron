@@ -45,7 +45,7 @@ class TestHolographicProjection(unittest.TestCase):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
         for marker in ('border-radius:50%; width:46px; height:46px',
                        'border-bottom:1px solid var(--line)',
-                       'left:56px; bottom:140px; width:220px; height:220px',
+                       'left:36px; bottom:110px; width:320px; height:320px',
                        '.conversation::before'):
             self.assertIn(marker, css)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
