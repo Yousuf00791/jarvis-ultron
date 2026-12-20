@@ -11,18 +11,32 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TestHolographicProjection(unittest.TestCase):
     def test_markup(self):
-        for marker in ('id="holo"', 'class="holo-stage', 'projector', 'aria-hidden="true"'):
+        for marker in ('id="holo"', 'class="holo-stage', 'projector', 'aria-hidden="true"',
+                       'class="beam beam-a"', 'class="beam beam-b"', 'scan-plane', 'glitch-band'):
             self.assertIn(marker, _PAGE)
 
     def test_css(self):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
-        for marker in ('perspective:', 'translateZ(', 'backdrop-filter:', 'holo-glass', '--tiltX'):
+        for marker in ('perspective:', 'translateZ(', 'backdrop-filter:', 'holo-glass', '--tiltX',
+                       'conic-gradient(', 'beamSway', 'scanSweep', 'glitchSweep', 'chromaJump',
+                       'materialize', 'projecting', 'refractSheen',
+                       '#holo.glitch .glitch-band'):
             self.assertIn(marker, css)
 
     def test_js(self):
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
-        for marker in ('--tiltX', '--tiltY', 'holoX', 'holoY'):
+        for marker in ('--tiltX', '--tiltY', 'holoX', 'holoY',
+                       "classList.add('projecting')", "classList.add('glitch')", 'glitchTimer'):
             self.assertIn(marker, js)
+
+    def test_reduced_motion_guards(self):
+        css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
+        block = css.split('@media (prefers-reduced-motion: reduce)', 1)[1]
+        for marker in ('.beam,.scan-plane,.glitch-band { display:none !important; }',
+                       '#holo.glitch .conversation-head h1'):
+            self.assertIn(marker, block)
+        js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
+        self.assertIn('if (!reduceMotion && holo) {', js)
 
 
 if __name__ == "__main__":

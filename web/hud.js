@@ -127,6 +127,7 @@ let holoY = 0;
 const holo = document.getElementById('holo');
 let refreshSeq = 0;
 let stateTimer = null;
+let glitchTimer = null;
 let micBusy = false;
 let partialSeq = 0;
 
@@ -178,6 +179,13 @@ function setState(next) {
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(reduceMotion ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
+  if (!reduceMotion && holo) {
+    holo.classList.remove('glitch');
+    void holo.offsetWidth; /* restart the sweep on every transition */
+    holo.classList.add('glitch');
+    clearTimeout(glitchTimer);
+    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
+  }
   if (next === 'speaking') scheduleIdle(1600);
   else if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; }
   if (reduceMotion || !hasGsap) { if (reduceMotion) composer.render(); return; }
@@ -392,6 +400,12 @@ function animate() {
 
 function boot() {
   const overlay = document.getElementById('boot');
+  if (!reduceMotion && holo) {
+    setTimeout(() => {
+      holo.classList.add('projecting');
+      setTimeout(() => holo.classList.remove('projecting'), 1100);
+    }, 1050);
+  }
   if (reduceMotion || !hasGsap) { overlay.style.display = 'none'; return; }
   setTimeout(() => {
     overlay.style.display = 'none';

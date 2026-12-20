@@ -32,6 +32,10 @@ _PAGE = """<!doctype html>
 
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
+<div class="beam beam-a" aria-hidden="true"></div>
+<div class="beam beam-b" aria-hidden="true"></div>
+<div class="scan-plane" aria-hidden="true"></div>
+<div class="glitch-band" aria-hidden="true"></div>
 
 <div id="boot" class="boot">
   <h2>STARK INDUSTRIES</h2>
