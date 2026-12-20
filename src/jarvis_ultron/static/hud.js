@@ -47,8 +47,8 @@ camera.position.set(0, 0, 4.6);
 
 const fresnelUniforms = {
   uTime: { value: 0 }, uColor: { value: new THREE.Color('#5ff2ff') },
-  uFresnel: { value: 2.6 }, uBrightness: { value: 0.95 },
-  uScan: { value: 1.0 }, uOpacity: { value: 0.9 },
+  uFresnel: { value: 3.6 }, uBrightness: { value: 0.95 },
+  uScan: { value: 1.0 }, uOpacity: { value: 0.45 },
 };
 const fresnelMat = new THREE.ShaderMaterial({
   uniforms: fresnelUniforms,
@@ -69,22 +69,22 @@ const fresnelMat = new THREE.ShaderMaterial({
 });
 const orb = new THREE.Group();
 scene.add(orb);
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(1.0, 48, 48), fresnelMat));
-const coreMat = new THREE.MeshBasicMaterial({ color: 0x04121a, transparent: true, opacity: 0.85 });
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.94, 24, 24), coreMat));
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.62, 48, 48), fresnelMat));
+const coreMat = new THREE.MeshBasicMaterial({ color: 0x04121a, transparent: true, opacity: 0.5 });
+orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.58, 24, 24), coreMat));
 const irisMat = new THREE.MeshBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.7,
   blending: THREE.AdditiveBlending, depthWrite: false });
 orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), irisMat));
 let wireMode = 'jarvis';
-const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(0.78, 1),
-  new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: 0.4 }));
+const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1),
+  new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: 0.78 }));
 orb.add(wire);
 
 function setWireGeometry(mode) {
   let geo;
-  if (mode === 'ultron') geo = new THREE.OctahedronGeometry(0.84, 1);
-  else if (mode === 'friday') geo = new THREE.DodecahedronGeometry(0.8, 0);
-  else geo = new THREE.IcosahedronGeometry(0.78, 1);
+  if (mode === 'ultron') geo = new THREE.OctahedronGeometry(1.12, 1);
+  else if (mode === 'friday') geo = new THREE.DodecahedronGeometry(1.08, 0);
+  else geo = new THREE.IcosahedronGeometry(1.1, 1);
   wire.geometry.dispose();
   wire.geometry = geo;
   wireMode = mode;
@@ -235,10 +235,7 @@ function applyColor(hex, immediate = false) {
   const deep = new THREE.Color(hex).multiplyScalar(0.1);
   if (animate) gsap.to(coreMat.color, { r: deep.r, g: deep.g, b: deep.b, duration: 0.3, overwrite: true });
   else coreMat.color.copy(deep);
-  if (bgMount) {
-    bgUniforms.u_colors = [getShaderColorFromString(hex), getShaderColorFromString('#3b2f6b'), getShaderColorFromString('#6b4218')];
-    bgMount.setUniforms({ u_colors: bgUniforms.u_colors });
-  }
+  /* The backdrop keeps its own palette — only the orb carries persona color. */
   if (reduceMotion) composer.render();
 }
 
@@ -270,18 +267,18 @@ function setState(next) {
   if (next === 'idle') {
     const p = new THREE.Color(color);
     gsap.to(fresnelUniforms.uColor.value, { r: p.r, g: p.g, b: p.b, duration: 0.3, overwrite: true });
-    gsap.to(fresnelUniforms.uFresnel, { value: 2.6, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(fresnelUniforms.uFresnel, { value: 3.6, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
     gsap.to(bloom, { strength: 0.28, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
-    gsap.to(fresnelUniforms.uFresnel, { value: 1.9, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(fresnelUniforms.uFresnel, { value: 2.8, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 1.3, duration: m.duration, overwrite: true });
     gsap.to(bloom, { strength: 0.5, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'thinking') {
-    gsap.to(fresnelUniforms.uFresnel, { value: 3.3, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(fresnelUniforms.uFresnel, { value: 4.2, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(fresnelUniforms.uBrightness, { value: 0.75, duration: m.duration, overwrite: true });
     gsap.to(bloom, { strength: 0.22, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });

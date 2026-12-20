@@ -28,7 +28,7 @@ class TestP0Fixes(unittest.TestCase):
         for marker in (
             "AbortController",
             "gl_FragColor = vec4(r, g, b, a)",
-            "getShaderColorFromString(hex)",
+            "coreMat.color.copy(deep)",
             "classList.remove('state-idle'",
             "hasGsap",
             "setTimeout",
