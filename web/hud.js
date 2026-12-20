@@ -7,7 +7,8 @@ import { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShader
 
 const gsap = window.gsap;
 const hasGsap = !!window.gsap;
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduceMotion = motionQuery.matches;
 
 const MOTION = {
   jarvis: { duration: 0.18, ease: 'power3.out', ring: 0.0025, scale: 0.06 },
@@ -125,15 +126,22 @@ let t = 0;
 let holoX = 0;
 let holoY = 0;
 const holo = document.getElementById('holo');
-let refreshSeq = 0;
+let refreshSeq = 0;   // refresh() only — never invalidates other operations
 let stateTimer = null;
 let glitchTimer = null;
 let micBusy = false;
+let micSeq = 0;
+let micController = null;
+let chatBusy = false;
 let partialSeq = 0;
 
-function fetchJson(url, options = {}, timeoutMs = 10000) {
+function fetchJson(url, options = {}, timeoutMs = 10000, externalSignal = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   return fetch(url, { ...options, signal: controller.signal })
     .then(async r => {
       if (!r.ok) {
@@ -227,7 +235,7 @@ function notice(text) {
   n.textContent = text;
   n.classList.add('show');
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => n.classList.remove('show'), 4200);
+  noticeTimer = setTimeout(() => { n.classList.remove('show'); n.textContent = ''; }, 4200);
 }
 
 function line(text, who, cls) {
@@ -265,6 +273,9 @@ function applyState(s) {
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
+  /* The backend knows what it is actually doing; only promote non-idle states so
+     a locally-animated speaking state isn't cut off by an idle poll. */
+  if (s.activity && s.activity !== 'idle' && s.activity !== activity) setState(s.activity);
 }
 
 async function refresh() {
@@ -291,23 +302,33 @@ async function updateTelemetry() {
 
 async function sendChat() {
   const input = document.getElementById('msg');
+  const send = document.getElementById('send');
   const text = input.value.trim();
-  if (!text) return;
-  line(text, 'YOU', 'you');
+  if (!text || chatBusy) return;
+  chatBusy = true;
   input.value = '';
-  const seq = ++refreshSeq;
+  input.disabled = true;
+  send.disabled = true;
+  line(text, 'YOU', 'you');
   setState('thinking');
+  let delivered = false;
   try {
     const r = await fetchJson('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     }, 20000);
-    if (seq !== refreshSeq) return;
     applyState(r);
     line(r.reply, r.display, 'ai');
+    delivered = true;
     setState('speaking');
   } catch (e) {
     notice('NO RESPONSE - command failed. Retry.');
     setState('idle');
+  } finally {
+    chatBusy = false;
+    input.disabled = false;
+    send.disabled = false;
+    input.focus();
+    if (!delivered && activity === 'thinking') setState('idle');
   }
 }
 
@@ -323,42 +344,65 @@ async function pollPartial() {
 }
 
 async function listenOnce() {
-  if (micBusy) return;
-  micBusy = true;
-  partialSeq++;
   const mic = document.getElementById('mic');
+  if (micBusy) {
+    /* Second activation really stops the turn — the label promises it. */
+    micController?.abort();
+    try { await fetchJson('/api/listen-cancel', { method: 'POST' }, 3000); } catch (e) { /* best effort */ }
+    micSeq++;
+    partialSeq++;
+    micBusy = false;
+    micController = null;
+    mic.classList.remove('active');
+    mic.setAttribute('aria-pressed', 'false');
+    mic.setAttribute('aria-label', 'MIC — activate to listen');
+    document.getElementById('partial').textContent = '';
+    notice('LISTENING STOPPED');
+    setState('idle');
+    return;
+  }
+  micBusy = true;
+  const seq = ++micSeq;
+  partialSeq++;
+  micController = new AbortController();
   mic.classList.add('active');
-  mic.setAttribute('aria-busy', 'true');
+  mic.setAttribute('aria-pressed', 'true');
   mic.setAttribute('aria-label', 'MIC — listening, activate to stop');
   document.getElementById('partial').textContent = 'listening...';
   setState('listening');
   const timer = setInterval(pollPartial, 600);
   try {
-    const r = await fetchJson('/api/listen-once', { method: 'POST' }, 120000);
-    if (!micBusy) return;
-    if (r.error) { notice('MIC ERROR - ' + r.error); setState('idle'); }
+    const r = await fetchJson('/api/listen-once', { method: 'POST' }, 120000, micController.signal);
+    if (seq !== micSeq) return;
+    if (r.cancelled) { notice('LISTENING STOPPED'); setState('idle'); }
+    else if (r.error) { notice('MIC ERROR - ' + r.error); setState('idle'); }
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
-      if (r.reply) { line(r.reply, state.display, 'ai'); setState('speaking'); }
       else notice('No speech detected.');
+      if (r.reply) { line(r.reply, state.display, 'ai'); setState('speaking'); }
     }
   } catch (e) {
+    if (seq !== micSeq || e.name === 'AbortError') return;
     notice('MIC FAILED - ' + (e.detail || 'retry command.'));
     setState('idle');
   } finally {
     clearInterval(timer);
-    partialSeq++;
-    micBusy = false;
-    mic.classList.remove('active');
-    mic.removeAttribute('aria-busy');
-    mic.setAttribute('aria-label', 'MIC — push to talk');
-    document.getElementById('partial').textContent = '';
-    if (activity !== 'idle') scheduleIdle(900);
+    if (seq === micSeq) {
+      partialSeq++;
+      micBusy = false;
+      micController = null;
+      mic.classList.remove('active');
+      mic.setAttribute('aria-pressed', 'false');
+      mic.setAttribute('aria-label', 'MIC — activate to listen');
+      document.getElementById('partial').textContent = '';
+      if (activity !== 'idle') scheduleIdle(900);
+    }
   }
 }
 
 document.querySelectorAll('.mode-btn').forEach(b => {
   b.onclick = async () => {
+    if (b.classList.contains('active')) return;
     if (hasGsap && !reduceMotion) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });
     }
@@ -368,7 +412,6 @@ document.querySelectorAll('.mode-btn').forEach(b => {
       const result = await fetchJson('/api/mode', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: b.dataset.mode }),
       }, 8000);
-      refreshSeq++;
       applyState(result);
       line(result.greeting, result.display, 'ai');
     } catch (e) {
@@ -378,7 +421,7 @@ document.querySelectorAll('.mode-btn').forEach(b => {
 });
 
 document.getElementById('send').onclick = sendChat;
-document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); });
 document.getElementById('mic').onclick = listenOnce;
 
 function resize() {
@@ -391,27 +434,41 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-if (!reduceMotion) {
-  window.addEventListener('pointermove', (e) => {
-    holoX = (0.5 - e.clientX / window.innerWidth) * 5;
-    holoY = (e.clientY / window.innerHeight - 0.5) * 4;
-  });
-}
-
-function animate() {
-  if (reduceMotion) return;
-  requestAnimationFrame(animate);
-  if (holo) {
-    holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
-    holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
+window.addEventListener('pointermove', (e) => {
+  /* Never move the hit targets under the user's cursor. */
+  if (e.target.closest && e.target.closest('main, aside, header, button, input')) {
+    holoX = 0; holoY = 0;
+    return;
   }
-  t += 0.01;
-  fresnelUniforms.uTime.value = t;
-  wire.rotation.y += MOTION[state.mode]?.ring || 0.0025;
-  wire.rotation.x += 0.001;
-  orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.5;
-  ringMats.forEach((m, i) => { m.opacity = Math.max(0.1, (0.5 - i * 0.12) + Math.sin(t + i) * 0.08); });
-  composer.render();
+  holoX = (0.5 - e.clientX / window.innerWidth) * 5;
+  holoY = (e.clientY / window.innerHeight - 0.5) * 4;
+});
+
+motionQuery.addEventListener('change', (e) => {
+  reduceMotion = e.matches;
+  if (reduceMotion && bgMount) bgMount.setSpeed(0);
+  if (!reduceMotion) animate();
+});
+
+let animating = false;
+function animate() {
+  if (reduceMotion || animating) return;
+  animating = true;
+  requestAnimationFrame(function frame() {
+    if (reduceMotion) { animating = false; return; }
+    requestAnimationFrame(frame);
+    if (holo) {
+      holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
+      holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
+    }
+    t += 0.01;
+    fresnelUniforms.uTime.value = t;
+    wire.rotation.y += MOTION[state.mode]?.ring || 0.0025;
+    wire.rotation.x += 0.001;
+    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.5;
+    ringMats.forEach((m, i) => { m.opacity = Math.max(0.1, (0.5 - i * 0.12) + Math.sin(t + i) * 0.08); });
+    composer.render();
+  });
 }
 
 function boot() {

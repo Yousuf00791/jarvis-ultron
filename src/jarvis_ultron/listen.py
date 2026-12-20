@@ -244,32 +244,44 @@ class ListenLoop:
                 self.assistant.on_partial(text)
 
         transcriber = StreamingTranscriber(self.stt, on_partial=forward, threshold_rms=threshold)
+        cancel = getattr(self.assistant, "_cancel_mic", None)
         frames = self.listener.stream_frames() if hasattr(self.listener, "stream_frames") else [self.listener.capture()]
         silence = 0
         pre_silence = 0
         count = 0
-        for frame in frames:
-            transcriber.feed(frame)
-            count += 1
-            if _rms(frame) >= threshold:
-                silence = 0
-            else:
-                silence += 1
-                if not transcriber.heard:
-                    pre_silence += 1
-            if transcriber.heard and silence >= 20:
-                break
-            if not transcriber.heard and pre_silence >= 90:
-                break
-            if count >= 1000:
-                break
+        try:
+            for frame in frames:
+                if cancel is not None and cancel.is_set():
+                    break
+                transcriber.feed(frame)
+                count += 1
+                if _rms(frame) >= threshold:
+                    silence = 0
+                else:
+                    silence += 1
+                    if not transcriber.heard:
+                        pre_silence += 1
+                if transcriber.heard and silence >= 20:
+                    break
+                if not transcriber.heard and pre_silence >= 90:
+                    break
+                if count >= 1000:
+                    break
+        finally:
+            if hasattr(frames, "close"):
+                frames.close()
         return transcriber.finish()
 
     def run_once(self, bypass_wake: bool = False) -> str | None:
+        cancel = getattr(self.assistant, "_cancel_mic", None)
+        if cancel is not None:
+            cancel.clear()
         self.assistant.activity = "listening"
         self.assistant._last_partial = ""
         try:
             audio = self._capture_streaming() if self.stream else self.listener.capture()
+            if cancel is not None and cancel.is_set():
+                return None
             if not audio:
                 return None
             if self.wake_gate is not None and not bypass_wake and not self.wake_gate.detect(audio):

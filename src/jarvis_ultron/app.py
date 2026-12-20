@@ -45,6 +45,7 @@ class Assistant:
         self._last_partial = ""
         self.voice_loop = None  # set by CLI when --listen is active
         self._mic_lock = threading.Lock()  # serializes mic turns, not the whole assistant
+        self._cancel_mic = threading.Event()  # set by HUD to stop an in-progress mic turn
         self.embedder = embedder or get_embedder(self.settings.embed, self.settings.ollama_base, self.settings.embed_model)
         try:
             self.memory.set_embedder(self.embedder)
@@ -73,6 +74,12 @@ class Assistant:
         with self._lock:
             self.activity = value
 
+    def cancel_listen(self) -> bool:
+        """Ask the active mic turn to stop at the next frame boundary."""
+        active = self._mic_lock.locked()
+        self._cancel_mic.set()
+        return active
+
     def listen_once(self) -> dict:
         """One backend mic turn. Never holds the state lock across blocking I/O."""
         if self.voice_loop is None:
@@ -80,6 +87,7 @@ class Assistant:
         if not self._mic_lock.acquire(blocking=False):
             raise RuntimeError("A voice turn is already in progress. Wait for it to finish.")
         try:
+            self._cancel_mic.clear()
             with self._lock:
                 self.activity = "listening"
                 self._last_partial = ""
@@ -89,7 +97,8 @@ class Assistant:
             finally:
                 with self._lock:
                     self.activity = "idle"
-            return {"transcript": transcript or "", "reply": reply or ""}
+            cancelled = self._cancel_mic.is_set()
+            return {"transcript": transcript or "", "reply": reply or "", "cancelled": cancelled}
         finally:
             self._mic_lock.release()
 

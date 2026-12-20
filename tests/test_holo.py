@@ -58,7 +58,7 @@ class TestHolographicProjection(unittest.TestCase):
         self.assertIn("w.className = 'sr-only'", js)
         self.assertNotIn("'SYS', 'sys'", js)
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
-        self.assertIn('.notice.show { opacity:.75', css)
+        self.assertIn('.notice.show { opacity:1', css)
         self.assertIn('.line.ai { color:#eaf7ff; font-size:1.18em', css)
 
 

@@ -15,6 +15,7 @@ _PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#03060b">
 <title>STARK INDUSTRIES // COMMAND INTERFACE</title>
 <link rel="stylesheet" href="/static/app.css">
 <style>
@@ -47,7 +48,7 @@ _PAGE = """<!doctype html>
 
 <header>
   <div class="brand">STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
-  <div class="status-island hud-glass holo-glass" role="status" aria-live="polite" aria-atomic="true">
+  <div class="status-island hud-glass holo-glass">
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
   <div class="status-chips">
@@ -71,14 +72,14 @@ _PAGE = """<!doctype html>
     <span id="deckMode">JARVIS MODE</span>
   </div>
   <div id="standby" class="standby" aria-hidden="true">AWAITING DIRECTIVE —</div>
-  <div id="log" class="transcript" aria-live="polite" aria-label="Conversation transcript"
+  <div id="log" class="transcript" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>
   <div id="partial" class="partial" aria-hidden="true"></div>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
   <div class="in">
-    <button id="mic" class="mic-btn" aria-label="MIC — push to talk">MIC</button>
+    <button id="mic" class="mic-btn" aria-pressed="false" aria-label="MIC — activate to listen">MIC</button>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
-    <input id="msg" placeholder="type a command or use MIC" autocomplete="off">
+    <input id="msg" placeholder="command or use MIC" autocomplete="off">
     <button id="send">EXECUTE</button>
   </div>
 </main>
@@ -91,7 +92,7 @@ _PAGE = """<!doctype html>
   <span class="wave-bar" style="animation-delay:-.8s"></span><span class="wave-bar" style="animation-delay:-.35s"></span>
   <span class="wave-bar" style="animation-delay:-.6s"></span><span class="wave-bar" style="animation-delay:-.25s"></span>
 </div>
-<div id="reminders" class="reminders" role="status" aria-live="polite"></div>
+<div id="reminders" class="reminders"></div>
 </div>
 
 <script src="/static/gsap.min.js"></script>
@@ -120,11 +121,14 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
 
         def _json(self, payload: dict, status: int = 200):
             body = json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # client aborted a pending request (e.g. MIC cancellation)
 
         def _static(self, rel: str):
             try:
@@ -196,6 +200,8 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json(assistant.listen_once())
                 except Exception as e:
                     self._json({"error": str(e)}, 503)
+            elif self.path == "/api/listen-cancel":
+                self._json({"cancelled": assistant.cancel_listen()})
             elif self.path == "/api/mode":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:

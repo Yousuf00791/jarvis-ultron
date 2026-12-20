@@ -62,13 +62,13 @@ class TestPreSpeechSilence(unittest.TestCase):
 
 class TestReliabilityCode(unittest.TestCase):
     def test_markup_hooks(self):
-        for marker in ('<main class="conversation', 'aria-label="MIC — push to talk"',
+        for marker in ('<main class="conversation', 'aria-label="MIC — activate to listen"',
                        'id="bg" aria-hidden="true"', 'class="skip-link'):
             self.assertIn(marker, _PAGE)
 
     def test_js_hooks(self):
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
-        for marker in ('e.detail', 'partialSeq', 'aria-busy', '120000'):
+        for marker in ('e.detail', 'partialSeq', 'aria-pressed', '120000'):
             self.assertIn(marker, js)
         app = (ROOT / "src" / "jarvis_ultron" / "app.py").read_text(encoding="utf-8")
         self.assertIn("bypass_wake=True", app)
