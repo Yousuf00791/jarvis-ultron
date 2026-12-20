@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>4D Concept 4 — Multi-sensory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;background:#03060b;color:#d9f6ff;font:12px ui-monospace,Consolas,monospace}
+.orb{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:300px;height:300px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff,#5ff2ff 24%,#0a6b7d 58%,#02131a 78%);box-shadow:0 0 120px rgba(95,242,255,.5),inset -24px -30px 60px rgba(0,0,0,.5),inset 12px 14px 30px rgba(255,255,255,.25);animation:breathe 2.2s ease-in-out infinite}
+.wave{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:420px;height:420px;border:1px solid rgba(95,242,255,.25);border-radius:50%;animation:ring 2s ease-out infinite}
+.wave:nth-of-type(2){animation-delay:.7s}.wave:nth-of-type(3){animation-delay:1.4s}
+.eq{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:5px;height:70px}
+.eq i{width:5px;background:#5ff2ff;animation:bar .6s ease-in-out infinite alternate}
+.toggles{position:fixed;left:28px;bottom:28px;display:flex;gap:10px}
+button{font:inherit;font-size:10px;letter-spacing:.18em;color:#5ff2ff;background:rgba(4,12,22,.7);border:1px solid rgba(95,242,255,.3);padding:10px 14px;cursor:pointer}
+button.on{background:#5ff2ff;color:#04121a}
+.haptics{position:fixed;right:28px;bottom:28px;text-align:right;color:#6f93a6;font-size:10px;line-height:2}
+.haptics b{color:#a78bfa;font-weight:400}
+.head{position:fixed;left:28px;top:22px;letter-spacing:.3em;color:#5ff2ff}
+.caption{position:fixed;left:50%;top:calc(44% + 176px);transform:translateX(-50%);text-align:center;font-size:20px;letter-spacing:.36em;color:#fff}
+.caption small{display:block;margin-top:6px;font-size:10px;letter-spacing:.24em;color:#6f93a6}
+@keyframes breathe{50%{transform:translate(-50%,-50%) scale(1.05)}}@keyframes ring{from{transform:translate(-50%,-50%) scale(.7);opacity:.6}to{transform:translate(-50%,-50%) scale(1.25);opacity:0}}@keyframes bar{to{height:70px}}
+</style></head><body>
+<div class="head">MULTI-SENSORY INTERFACE // V4</div>
+<div class="wave"></div><div class="wave"></div><div class="wave"></div><div class="orb"></div>
+<div class="caption">JARVIS<small>VOICE · SOUND · HAPTICS · LIGHT</small></div>
+<div class="eq"></div>
+<div class="toggles"><button class="on" id="s">SOUND ON</button><button class="on" id="h">HAPTICS ON</button><button id="v">VOICE REACTIVE</button></div>
+<div class="haptics">SUB-BASS <b>42Hz</b><br>PULSE <b>1.2s</b><br>LATENCY <b>8ms</b></div>
+<script>
+const eq=document.querySelector('.eq');for(let i=0;i<28;i++){const b=document.createElement('i');b.style.animationDelay=(-Math.random()*.6)+'s';b.style.height=(8+Math.random()*20)+'px';eq.appendChild(b)}
+for(const id of ['s','h','v'])document.getElementById(id).onclick=e=>e.target.classList.toggle('on');
+</script></body></html>

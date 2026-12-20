@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>4D Concept 1 — Time as a Dimension</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;background:#03060b;color:#d9f6ff;font:12px ui-monospace,Consolas,monospace}
+.bg{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(95,242,255,.1),transparent 65%)}
+.eyebrow{position:fixed;top:22px;left:28px;letter-spacing:.34em;color:#5ff2ff}.tag{position:fixed;top:22px;right:28px;color:#6f93a6;letter-spacing:.2em}
+.core{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);width:280px;height:280px}
+.ring{position:absolute;inset:0;border:1px solid rgba(95,242,255,.3);border-radius:50%;animation:spin 18s linear infinite}
+.r2{inset:14%;border-style:dashed;animation-duration:12s;animation-direction:reverse;opacity:.6}
+.r3{inset:28%;border-color:rgba(167,139,250,.5);animation-duration:8s}
+.core::after{content:"";position:absolute;left:50%;top:50%;width:80px;height:80px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fff,#5ff2ff 30%,#0b3a4a 70%,transparent);box-shadow:0 0 60px #5ff2ff;animation:pulse 2.4s ease-in-out infinite}
+.now{position:fixed;left:50%;top:calc(42% + 168px);transform:translateX(-50%);text-align:center;font-size:22px;letter-spacing:.4em;color:#fff}
+.now small{display:block;margin-top:6px;font-size:10px;letter-spacing:.3em;color:#6f93a6}
+.timeline{position:fixed;left:28px;right:28px;bottom:74px;height:86px;border-top:1px solid rgba(95,242,255,.2);display:flex;align-items:center;gap:34px;padding:0 22px}
+.node{position:relative;min-width:130px;padding:10px 12px;border:1px solid rgba(95,242,255,.18);background:rgba(4,12,22,.6);color:#6f93a6;font-size:10px;line-height:1.6;animation:float 5s ease-in-out infinite}
+.node b{display:block;color:#d9f6ff;font-size:11px;font-weight:400}.node.active{border-color:#5ff2ff;color:#5ff2ff;box-shadow:0 0 24px rgba(95,242,255,.2)}
+.node.future{border-color:rgba(167,139,250,.4);color:#a78bfa}
+.node::before{content:"";position:absolute;top:-14px;left:50%;width:1px;height:12px;background:rgba(95,242,255,.3)}
+.prompt{position:fixed;left:28px;right:28px;bottom:22px;border-bottom:1px solid rgba(95,242,255,.25);padding:10px;color:#5ff2ff}
+.prompt input{width:calc(100% - 100px);background:none;border:0;outline:0;color:#fff;font:inherit}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.12)}}@keyframes float{50%{transform:translateY(-6px)}}
+</style></head><body><div class="bg"></div>
+<div class="eyebrow">TEMPORAL INTERFACE // T + 00:00:12</div><div class="tag">PAST · NOW · FORECAST</div>
+<div class="core"><div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div></div>
+<div class="now">JARVIS<small>LISTENING ACROSS TIME</small></div>
+<div class="timeline">
+<div class="node"><b>08:41</b>user asked about project</div>
+<div class="node active"><b>NOW</b>listening · "what's next"</div>
+<div class="node future"><b>T+3s</b>forecast: summarize roadmap</div>
+<div class="node future"><b>T+9s</b>forecast: open repo</div>
+</div>
+<div class="prompt">&gt; <input placeholder="speak or type into the timeline"></div>
+</body></html>

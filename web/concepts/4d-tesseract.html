@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>4D Concept 2 — Tesseract</title>
+<style>body{margin:0;background:#03060b;color:#d9f6ff;font:11px ui-monospace,Consolas,monospace;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%}.label{position:fixed;left:28px;top:22px;letter-spacing:.34em;color:#5ff2ff}.meta{position:fixed;right:28px;top:22px;color:#6f93a6;letter-spacing:.18em}.foot{position:fixed;left:28px;bottom:24px;color:#6f93a6;letter-spacing:.16em}.w{position:fixed;right:28px;bottom:24px;color:#a78bfa;letter-spacing:.16em}</style></head><body>
+<div class="label">STARK // HYPERCUBE</div><div class="meta">X · Y · Z · W</div><div class="foot">ROTATING THROUGH THE FOURTH AXIS</div><div class="w">W-AXIS PROJECTION</div>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js';
+const c=document.getElementById('c'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true});
+r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(innerWidth,innerHeight,false);
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,100);cam.position.set(0,0,5.5);
+const V=[];for(let i=0;i<16;i++)V.push([(i&1)?1:-1,(i&2)?1:-1,(i&4)?1:-1,(i&8)?1:-1]);
+const E=[];for(let i=0;i<16;i++)for(let b=0;b<4;b++){const j=i^(1<<b);if(j>i)E.push([i,j])}
+const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(E.length*6),3));
+const mat=new THREE.LineBasicMaterial({color:0x5ff2ff,transparent:true,opacity:.8});
+const lines=new THREE.LineSegments(geo,mat);s.add(lines);
+const dotsGeo=new THREE.BufferGeometry();dotsGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(16*3),3));
+const dots=new THREE.Points(dotsGeo,new THREE.PointsMaterial({color:0xa78bfa,size:.08}));s.add(dots);
+let t=0;
+function rotate(v,a,b){let [x,y,z,w]=v;const c1=Math.cos(a),s1=Math.sin(a),c2=Math.cos(b),s2=Math.sin(b);
+const x2=x*c1-w*s1,w2=x*s1+w*c1,y2=y*c2-z*s2,z2=y*s2+z*c2;return[x2,y2,z2,w2]}
+function frame(){
+ t+=.006;const pos=geo.attributes.position.array,dp=dotsGeo.attributes.position.array;
+ V.forEach((v,i)=>{const q=rotate(v,t,t*.63);const k=3/(3.6-q[3]*.45);const p=[q[0]*k,q[1]*k,q[2]*k];dp[i*3]=p[0];dp[i*3+1]=p[1];dp[i*3+2]=p[2]});
+ E.forEach(([a,b],i)=>{for(let d=0;d<3;d++){pos[i*6+d]=dp[a*3+d];pos[i*6+3+d]=dp[b*3+d]}});
+ geo.attributes.position.needsUpdate=true;dotsGeo.attributes.position.needsUpdate=true;
+ lines.rotation.y=Math.sin(t)*.3;r.render(s,cam);requestAnimationFrame(frame)}
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight,false)});
+frame();
+</script></body></html>
