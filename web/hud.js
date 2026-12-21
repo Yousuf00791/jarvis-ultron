@@ -36,7 +36,7 @@ async function startBackdrop() {
 }
 startBackdrop().catch(err => console.warn('Paper Shaders backdrop unavailable:', err));
 
-/* Small Fresnel status eye */
+/* Volumetric particle core: a morphing nebula inside a thin projection ring. */
 const canvas = document.getElementById('orb');
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
 renderer.setClearColor(0x000000, 0);
@@ -45,82 +45,93 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 camera.position.set(0, 0, 4.6);
 
-const fresnelUniforms = {
-  uTime: { value: 0 }, uColor: { value: new THREE.Color('#5ff2ff') },
-  uFresnel: { value: 3.6 }, uBrightness: { value: 0.95 },
-  uScan: { value: 1.0 }, uOpacity: { value: 0.45 },
-};
-const fresnelMat = new THREE.ShaderMaterial({
-  uniforms: fresnelUniforms,
-  vertexShader: `varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-    void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0);
-      vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz);
-      gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uFresnel;
-    uniform float uBrightness; uniform float uScan; uniform float uOpacity;
-    varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-    void main(){ float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),uFresnel);
-      float scan=sin(vUv.y*220.0+uTime*5.0)*0.5+0.5;
-      /* Keep the persona hue saturated: no white additive term, no clipping. */
-      vec3 col=uColor*(0.32+1.2*f);
-      float a=(f*0.85+0.06)*uOpacity*min(uBrightness,1.0)*(0.75+0.25*scan*uScan);
-      gl_FragColor=vec4(col,a); }`,
-  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-});
 const orb = new THREE.Group();
 scene.add(orb);
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.62, 48, 48), fresnelMat));
-const coreMat = new THREE.MeshBasicMaterial({ color: 0x04121a, transparent: true, opacity: 0.5 });
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.58, 24, 24), coreMat));
-const irisMat = new THREE.MeshBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.7,
-  blending: THREE.AdditiveBlending, depthWrite: false });
-orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), irisMat));
-let wireMode = 'jarvis';
-const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1),
-  new THREE.MeshBasicMaterial({ color: 0x5ff2ff, wireframe: true, transparent: true, opacity: 0.78 }));
-orb.add(wire);
 
-function setWireGeometry(mode) {
-  let geo;
-  if (mode === 'ultron') geo = new THREE.OctahedronGeometry(1.12, 1);
-  else if (mode === 'friday') geo = new THREE.DodecahedronGeometry(1.08, 0);
-  else geo = new THREE.IcosahedronGeometry(1.1, 1);
-  wire.geometry.dispose();
-  wire.geometry = geo;
-  wireMode = mode;
+const CLOUD_COUNT = 5200;
+const cloudGeo = new THREE.BufferGeometry();
+const cloudPos = new Float32Array(CLOUD_COUNT * 3);
+const cloudSeed = new Float32Array(CLOUD_COUNT);
+const cloudSize = new Float32Array(CLOUD_COUNT);
+for (let i = 0; i < CLOUD_COUNT; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(2 * Math.random() - 1);
+  const r = 0.5 + Math.pow(Math.random(), 0.35) * 0.55;
+  cloudPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+  cloudPos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
+  cloudPos[i * 3 + 2] = r * Math.cos(ph) * 0.85;
+  cloudSeed[i] = Math.random();
+  cloudSize[i] = 1.1 + Math.random() * 2.4;
 }
+cloudGeo.setAttribute('position', new THREE.BufferAttribute(cloudPos, 3));
+cloudGeo.setAttribute('aSeed', new THREE.BufferAttribute(cloudSeed, 1));
+cloudGeo.setAttribute('aSize', new THREE.BufferAttribute(cloudSize, 1));
 
-const ringMats = [];
-for (let i = 0; i < 3; i++) {
-  const pts = [];
-  for (let a = 0; a <= 128; a++) {
-    const th = a / 128 * Math.PI * 2, r = 1.25 + i * 0.22;
-    pts.push(new THREE.Vector3(Math.cos(th) * r, Math.sin(th) * r, 0));
-  }
-  const mat = new THREE.LineDashedMaterial({ color: 0x5ff2ff, transparent: true,
-    opacity: 0.5 - i * 0.12, dashSize: 0.05, gapSize: 0.1 });
-  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat);
-  line.computeLineDistances();
-  line.rotation.x = (i - 1) * 0.6;
-  orb.add(line);
-  ringMats.push(mat);
-}
+const cloudUniforms = {
+  uTime: { value: 0 }, uMorph: { value: 0.35 }, uBrightness: { value: 0.95 },
+  uCore: { value: new THREE.Color('#ffb347').lerp(new THREE.Color('#5ff2ff'), 0.35) },
+  uEdge: { value: new THREE.Color('#5ff2ff') },
+};
+const cloudMat = new THREE.ShaderMaterial({
+  uniforms: cloudUniforms,
+  vertexShader: `uniform float uTime; uniform float uMorph; uniform float uBrightness;
+    attribute float aSeed; attribute float aSize;
+    varying float vRad; varying float vSeed;
+    void main(){
+      float s = aSeed;
+      float ang = s * 6.2831853;
+      float radius = length(position.xy);
+      float swirl = uTime * (0.35 + fract(s * 13.7) * 0.25) + radius * 2.8;
+      vec3 disc = vec3(cos(ang + swirl) * radius * 1.15,
+                       sin(ang + swirl) * radius * 1.15,
+                       position.z * 0.18 + sin(ang * 3.0 + uTime * 0.7) * 0.12);
+      float n = sin(position.x * 3.1 + uTime * 0.9 + s * 10.0)
+              * cos(position.y * 2.7 - uTime * 0.7 + s * 6.0);
+      vec3 blob = position * (1.0 + 0.18 * n);
+      float morph = clamp(uMorph + 0.22 * sin(uTime * 0.18), 0.0, 1.0);
+      vec3 p = mix(blob, disc, morph);
+      p *= 1.0 + 0.05 * sin(uTime * 0.8 + s * 20.0);
+      vRad = clamp(length(p.xy) / 1.15, 0.0, 1.0);
+      vSeed = s;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_PointSize = aSize * (14.0 / -mv.z) * (0.7 + 0.5 * uBrightness);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `uniform vec3 uCore; uniform vec3 uEdge; uniform float uBrightness;
+    varying float vRad; varying float vSeed;
+    void main(){
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      float soft = pow(smoothstep(0.5, 0.0, d), 1.6);
+      vec3 col = mix(uCore, uEdge, vRad * 0.85);
+      col += uCore * 0.3 * (0.5 + 0.5 * sin(vSeed * 41.0));
+      gl_FragColor = vec4(col, soft * 0.055 * uBrightness);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+orb.add(new THREE.Points(cloudGeo, cloudMat));
 
-const moteGeo = new THREE.BufferGeometry();
-const motePos = [];
-for (let i = 0; i < 220; i++) {
-  const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-  const r = 1.25 + Math.random() * 0.7;
-  motePos.push(r * Math.sin(ph) * Math.cos(th), r * Math.sin(ph) * Math.sin(th), r * Math.cos(ph));
+const ringPts = [];
+for (let a = 0; a <= 160; a++) {
+  const th = a / 160 * Math.PI * 2;
+  ringPts.push(new THREE.Vector3(Math.cos(th) * 1.28, Math.sin(th) * 1.28, 0));
 }
-moteGeo.setAttribute('position', new THREE.Float32BufferAttribute(motePos, 3));
-const moteMat = new THREE.PointsMaterial({ color: 0x5ff2ff, size: 0.02, transparent: true,
-  opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
-orb.add(new THREE.Points(moteGeo, moteMat));
+const ringMat = new THREE.LineBasicMaterial({ color: 0xe0b878, transparent: true, opacity: 0.42 });
+orb.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts), ringMat));
+
+const starGeo = new THREE.BufferGeometry();
+const starPos = [];
+for (let i = 0; i < 260; i++) {
+  starPos.push((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, -3 - Math.random() * 2);
+}
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
+  color: 0xbfe9f5, size: 0.018, transparent: true, opacity: 0.5, depthWrite: false,
+})));
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(140, 140), 0.28, 0.5, 0.2);
+const bloom = new UnrealBloomPass(new THREE.Vector2(140, 140), 0.18, 0.5, 0.2);
 composer.addPass(bloom);
 const ChromaticShader = {
   uniforms: { tDiffuse: { value: null }, amount: { value: 0.0008 } },
@@ -224,17 +235,16 @@ function fetchJson(url, options = {}, timeoutMs = 10000, externalSignal = null) 
 function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
-  const c = new THREE.Color(hex);
+  const edge = new THREE.Color(hex);
+  const core = edge.clone().lerp(new THREE.Color('#ffb347'), 0.5);
+  const ring = edge.clone().lerp(new THREE.Color('#ffcf8a'), 0.7);
   const animate = hasGsap && !immediate && !reduceMotion;
-  if (animate) gsap.to(fresnelUniforms.uColor.value, { r: c.r, g: c.g, b: c.b, duration: 0.3, overwrite: true });
-  else fresnelUniforms.uColor.value.set(hex);
-  for (const mat of [...ringMats, moteMat, wire.material, irisMat]) {
-    if (animate) gsap.to(mat.color, { r: c.r, g: c.g, b: c.b, duration: 0.3, overwrite: true });
-    else mat.color.set(hex);
+  for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
+    if (animate) gsap.to(uniform.value, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
+    else uniform.value.copy(target);
   }
-  const deep = new THREE.Color(hex).multiplyScalar(0.1);
-  if (animate) gsap.to(coreMat.color, { r: deep.r, g: deep.g, b: deep.b, duration: 0.3, overwrite: true });
-  else coreMat.color.copy(deep);
+  if (animate) gsap.to(ringMat.color, { r: ring.r, g: ring.g, b: ring.b, duration: 0.35, overwrite: true });
+  else ringMat.color.copy(ring);
   /* The backdrop keeps its own palette — only the orb carries persona color. */
   if (reduceMotion) composer.render();
 }
@@ -263,32 +273,30 @@ function setState(next) {
   else if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; }
   if (reduceMotion || !hasGsap) { if (reduceMotion) composer.render(); return; }
   const m = MOTION[state.mode] || MOTION.jarvis;
-  gsap.killTweensOf([fresnelUniforms.uFresnel, fresnelUniforms.uBrightness, fresnelUniforms.uColor.value, bloom, chroma.uniforms.amount, orb.scale]);
+  gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
-    const p = new THREE.Color(color);
-    gsap.to(fresnelUniforms.uColor.value, { r: p.r, g: p.g, b: p.b, duration: 0.3, overwrite: true });
-    gsap.to(fresnelUniforms.uFresnel, { value: 3.6, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(fresnelUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.28, duration: m.duration, overwrite: true });
+    gsap.to(cloudUniforms.uMorph, { value: 0.35, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.18, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
-    gsap.to(fresnelUniforms.uFresnel, { value: 2.8, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(fresnelUniforms.uBrightness, { value: 1.3, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.5, duration: m.duration, overwrite: true });
+    gsap.to(cloudUniforms.uMorph, { value: 0.72, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.25, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.35, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'thinking') {
-    gsap.to(fresnelUniforms.uFresnel, { value: 4.2, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(fresnelUniforms.uBrightness, { value: 0.75, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.22, duration: m.duration, overwrite: true });
+    gsap.to(cloudUniforms.uMorph, { value: 0.12, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 0.8, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.15, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'speaking') {
     gsap.timeline({ repeat: 2, yoyo: true })
       .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: 0.16 })
       .to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.16 });
-    gsap.to(fresnelUniforms.uBrightness, { value: 1.2, duration: 0.2, overwrite: true });
-    gsap.to(bloom, { strength: 0.45, duration: 0.2, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.2, duration: 0.2, overwrite: true });
+    gsap.to(bloom, { strength: 0.3, duration: 0.2, overwrite: true });
   }
 }
 
@@ -333,7 +341,6 @@ function applyState(s) {
   if (orbTag) orbTag.textContent = state.tagline;
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
-  if (wireMode !== state.mode) setWireGeometry(state.mode);
   document.querySelectorAll('.mode-btn').forEach(b => {
     const active = b.dataset.mode === state.mode;
     b.classList.toggle('active', active);
@@ -544,11 +551,8 @@ function animate() {
       holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
     }
     t += 0.01;
-    fresnelUniforms.uTime.value = t;
-    wire.rotation.y += MOTION[state.mode]?.ring || 0.0025;
-    wire.rotation.x += 0.001;
-    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.5;
-    ringMats.forEach((m, i) => { m.opacity = Math.max(0.1, (0.5 - i * 0.12) + Math.sin(t + i) * 0.08); });
+    cloudUniforms.uTime.value = t;
+    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.4;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
       waveBars.forEach((bar, i) => {

@@ -33,8 +33,8 @@ class TestEnergyCore(unittest.TestCase):
         for marker in (
             "ShaderMount",
             "godRaysFragmentShader",
-            "Fresnel",
-            "uFresnel",
+            "cloudUniforms",
+            "uMorph",
             "UnrealBloomPass",
             "ShaderPass",
             "EffectComposer",
