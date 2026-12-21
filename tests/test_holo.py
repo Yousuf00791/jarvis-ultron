@@ -45,21 +45,22 @@ class TestHolographicProjection(unittest.TestCase):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
         for marker in ('border-radius:50%; width:46px; height:46px',
                        'border-bottom:1px solid var(--line)',
-                       'left:50%; top:36%; transform:translate(-50%,-50%) translateZ(120px)',
+                       'left:50%; top:var(--orb-top); transform:translate(-50%,-50%) translateZ(120px)',
                        '.conversation::before'):
             self.assertIn(marker, css)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
         self.assertIn("orbName.textContent = state.display", js)
 
     def test_ambient_voice(self):
-        self.assertIn('id="notice" class="notice" role="status"', _PAGE)
+        self.assertIn('id="notice" class="notice" aria-hidden="true"', _PAGE)
+        self.assertIn('id="announce" class="sr-only" role="status" aria-live="polite"', _PAGE)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
-        self.assertIn("function notice(text)", js)
+        self.assertIn("function notice(text, spoken = text)", js)
         self.assertIn("w.className = 'sr-only'", js)
         self.assertNotIn("'SYS', 'sys'", js)
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
         self.assertIn('.notice.show { opacity:1', css)
-        self.assertIn('.line.ai { color:#eaf7ff; font-size:1.25em', css)
+        self.assertIn('.line.ai { color:#eef9ff; font-size:1.32em', css)
 
 
 if __name__ == "__main__":

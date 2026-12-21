@@ -15,10 +15,16 @@ const MOTION = {
   friday: { duration: 0.12, ease: 'back.out(2)', ring: 0.0045, scale: 0.09 },
   ultron: { duration: 0.42, ease: 'power2.inOut', ring: 0.0012, scale: 0.12 },
 };
+/* Persona profiles drive both the WebGL core and the ring system:
+   JARVIS is a precise single ringed instrument, FRIDAY a warm double halo,
+   ULTRON a cold dense core inside two counter-rotating rings. */
 const PERSONA = {
-  jarvis: { spin: 0.4, morph: 0.35, bloom: 0.18 },
-  friday: { spin: 0.75, morph: 0.5, bloom: 0.2 },
-  ultron: { spin: 0.22, morph: 0.18, bloom: 0.24 },
+  jarvis: { spin: 0.4, morph: 0.3, bloom: 0.2, core: '#f4ffff', ring: '#9df9ff',
+    ring2: 0, ticks: 0.55, dust: 0.42, halo: 0.4, ringOpacity: 0.55, ring2Speed: 0 },
+  friday: { spin: 0.85, morph: 0.56, bloom: 0.24, core: '#ffe9c2', ring: '#ffd27a',
+    ring2: 0.3, ticks: 0.22, dust: 0.55, halo: 0.46, ringOpacity: 0.5, ring2Speed: 0.45 },
+  ultron: { spin: 0.26, morph: 0.14, bloom: 0.3, core: '#ffd9d2', ring: '#ff6a5c',
+    ring2: 0.5, ticks: 0.34, dust: 0.22, halo: 0.34, ringOpacity: 0.58, ring2Speed: 1.7 },
 };
 
 /* Ambient Paper Shader backdrop (capped resolution) */
@@ -45,6 +51,7 @@ startBackdrop().catch(err => console.warn('Paper Shaders backdrop unavailable:',
 const canvas = document.getElementById('orb');
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
 renderer.setClearColor(0x000000, 0);
+renderer.setClearAlpha(0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -61,72 +68,152 @@ const cloudSize = new Float32Array(CLOUD_COUNT);
 for (let i = 0; i < CLOUD_COUNT; i++) {
   const th = Math.random() * Math.PI * 2;
   const ph = Math.acos(2 * Math.random() - 1);
-  const r = 0.5 + Math.pow(Math.random(), 0.35) * 0.55;
+  /* 42% of particles form a tight, hot nucleus; the rest are the outer nebula. */
+  const core = i < CLOUD_COUNT * 0.42;
+  const u = Math.random();
+  const r = core ? Math.pow(u, 0.75) * 0.46 : 0.42 + Math.pow(u, 0.55) * 0.68;
   cloudPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
   cloudPos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
-  cloudPos[i * 3 + 2] = r * Math.cos(ph) * 0.85;
+  cloudPos[i * 3 + 2] = r * Math.cos(ph) * 0.82;
   cloudSeed[i] = Math.random();
-  cloudSize[i] = 1.1 + Math.random() * 2.4;
+  cloudSize[i] = core ? 1.3 + Math.random() * 1.8 : 0.8 + Math.random() * 2.5;
 }
 cloudGeo.setAttribute('position', new THREE.BufferAttribute(cloudPos, 3));
 cloudGeo.setAttribute('aSeed', new THREE.BufferAttribute(cloudSeed, 1));
 cloudGeo.setAttribute('aSize', new THREE.BufferAttribute(cloudSize, 1));
 
 const cloudUniforms = {
-  uTime: { value: 0 }, uMorph: { value: 0.35 }, uBrightness: { value: 0.95 },
-  uCore: { value: new THREE.Color('#ffb347').lerp(new THREE.Color('#5ff2ff'), 0.25) },
+  uTime: { value: 0 }, uMorph: { value: 0.35 }, uBrightness: { value: 0.95 }, uVoice: { value: 0 },
+  uCore: { value: new THREE.Color('#f4ffff') },
   uEdge: { value: new THREE.Color('#5ff2ff') },
 };
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: cloudUniforms,
-  vertexShader: `uniform float uTime; uniform float uMorph; uniform float uBrightness;
+  vertexShader: `uniform float uTime; uniform float uMorph; uniform float uBrightness; uniform float uVoice;
     attribute float aSeed; attribute float aSize;
     varying float vRad; varying float vSeed;
     void main(){
       float s = aSeed;
       float ang = s * 6.2831853;
       float radius = length(position.xy);
-      float swirl = uTime * (0.35 + fract(s * 13.7) * 0.25) + radius * 2.8;
-      vec3 disc = vec3(cos(ang + swirl) * radius * 1.15,
-                       sin(ang + swirl) * radius * 1.15,
-                       position.z * 0.18 + sin(ang * 3.0 + uTime * 0.7) * 0.12);
+      float swirl = uTime * (0.26 + fract(s * 13.7) * 0.34) + radius * 2.6;
+      vec3 disc = vec3(cos(ang + swirl) * radius * 1.22,
+                       sin(ang + swirl) * radius * 1.22,
+                       position.z * 0.2 + sin(ang * 3.0 + uTime * 0.7) * 0.1);
       float n = sin(position.x * 3.1 + uTime * 0.9 + s * 10.0)
               * cos(position.y * 2.7 - uTime * 0.7 + s * 6.0);
       vec3 blob = position * (1.0 + 0.18 * n);
-      float morph = clamp(uMorph + 0.22 * sin(uTime * 0.18), 0.0, 1.0);
+      float morph = clamp(uMorph + 0.2 * sin(uTime * 0.18), 0.0, 1.0);
       vec3 p = mix(blob, disc, morph);
-      p *= 1.0 + 0.05 * sin(uTime * 0.8 + s * 20.0);
-      vRad = clamp(length(p.xy) / 1.15, 0.0, 1.0);
+      p *= 1.0 + 0.05 * sin(uTime * 0.8 + s * 20.0) + uVoice * 0.04 * sin(s * 31.0);
+      vRad = clamp(length(p.xy) / 1.12, 0.0, 1.0);
       vSeed = s;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      gl_PointSize = aSize * (14.0 / -mv.z) * (0.7 + 0.5 * uBrightness);
+      gl_PointSize = aSize * (15.0 / -mv.z) * (0.72 + 0.5 * uBrightness) * (1.0 + uVoice * 0.35);
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: `uniform vec3 uCore; uniform vec3 uEdge; uniform float uBrightness;
+    uniform float uVoice; uniform float uTime;
     varying float vRad; varying float vSeed;
     void main(){
       float d = length(gl_PointCoord - 0.5);
       if (d > 0.5) discard;
-      float soft = pow(smoothstep(0.5, 0.0, d), 1.6);
-      vec3 col = mix(uCore, uEdge, vRad * 0.85);
-      col += uCore * 0.3 * (0.5 + 0.5 * sin(vSeed * 41.0));
-      gl_FragColor = vec4(col, soft * 0.055 * uBrightness);
+      float soft = pow(smoothstep(0.5, 0.0, d), 1.8);
+      float k = smoothstep(0.0, 1.0, vRad);
+      vec3 col = mix(uCore, uEdge, k * 0.9);
+      float spark = 0.78 + 0.22 * sin(vSeed * 47.0 + uTime * 2.2);
+      float heat = 1.0 + (1.0 - k) * 0.45;
+      float alpha = soft * uBrightness * (0.056 + 0.012 * uVoice) * (0.5 + 0.55 * k);
+      gl_FragColor = vec4(col * spark * heat, alpha);
     }`,
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
 });
-orb.add(new THREE.Points(cloudGeo, cloudMat));
+const cloud = new THREE.Points(cloudGeo, cloudMat);
+orb.add(cloud);
 
-const ringPts = [];
-for (let a = 0; a <= 160; a++) {
-  const th = a / 160 * Math.PI * 2;
-  ringPts.push(new THREE.Vector3(Math.cos(th) * 1.28, Math.sin(th) * 1.28, 0));
+/* Soft volumetric halo so the nucleus reads as a light source, not a spray of dots. */
+function makeHaloTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,255,255,.95)');
+  grd.addColorStop(0.18, 'rgba(255,255,255,.5)');
+  grd.addColorStop(0.42, 'rgba(255,255,255,.16)');
+  grd.addColorStop(0.72, 'rgba(255,255,255,.04)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
-const ringMat = new THREE.LineBasicMaterial({ color: 0xe0b878, transparent: true, opacity: 0.5 });
+const haloMat = new THREE.SpriteMaterial({
+  map: makeHaloTexture(), color: 0x5ff2ff, blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.4, depthWrite: false,
+});
+const halo = new THREE.Sprite(haloMat);
+halo.scale.set(2.75, 2.75, 1);
+halo.position.z = -0.4;
+orb.add(halo);
+
+/* Orbital dust: sparse motes circling just outside the nebula for depth. */
+const DUST_COUNT = 900;
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(DUST_COUNT * 3);
+for (let i = 0; i < DUST_COUNT; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const r = 1.1 + Math.pow(Math.random(), 0.7) * 0.62;
+  dustPos[i * 3] = Math.cos(th) * r;
+  dustPos[i * 3 + 1] = Math.sin(th) * r;
+  dustPos[i * 3 + 2] = (Math.random() - 0.5) * 0.22;
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dustMat = new THREE.PointsMaterial({
+  color: 0x9df9ff, size: 0.022, transparent: true, opacity: 0.4,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const dust = new THREE.Points(dustGeo, dustMat);
+orb.add(dust);
+
+function ringArc(radius, startDeg, sweepDeg, steps = 22) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const th = (startDeg + sweepDeg * i / steps) * Math.PI / 180;
+    pts.push(new THREE.Vector3(Math.cos(th) * radius, Math.sin(th) * radius, 0));
+  }
+  return pts;
+}
+const ringPts = [];
+for (let a = 0; a <= 180; a++) {
+  const th = a / 180 * Math.PI * 2;
+  ringPts.push(new THREE.Vector3(Math.cos(th) * 1.42, Math.sin(th) * 1.42, 0));
+}
+const ringMat = new THREE.LineBasicMaterial({ color: 0x9df9ff, transparent: true, opacity: 0.55 });
 orb.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts), ringMat));
-const ring2Pts = ringPts.map(p => p.clone().multiplyScalar(1.14));
-const ring2Mat = new THREE.LineBasicMaterial({ color: 0xff453a, transparent: true, opacity: 0 });
-const ring2 = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring2Pts), ring2Mat);
+/* The second ring is a segmented orbit: its counter-rotation is readable,
+   unlike a featureless circle turning on its own axis. */
+const ring2Pts = [];
+for (const start of [4, 94, 184, 274]) {
+  const arc = ringArc(1.66, start, 62);
+  for (let i = 0; i < arc.length - 1; i++) ring2Pts.push(arc[i], arc[i + 1]);
+}
+const ring2Mat = new THREE.LineBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0 });
+const ring2 = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ring2Pts), ring2Mat);
 orb.add(ring2);
+
+/* Instrument ticks between the rings — JARVIS's precision scale. */
+const tickPts = [];
+for (let i = 0; i < 60; i++) {
+  const th = i / 60 * Math.PI * 2;
+  const r1 = 1.49;
+  const r2 = i % 5 === 0 ? 1.57 : 1.53;
+  tickPts.push(new THREE.Vector3(Math.cos(th) * r1, Math.sin(th) * r1, 0));
+  tickPts.push(new THREE.Vector3(Math.cos(th) * r2, Math.sin(th) * r2, 0));
+}
+const tickMat = new THREE.LineBasicMaterial({ color: 0x9df9ff, transparent: true, opacity: 0.55 });
+const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPts), tickMat);
+orb.add(ticks);
 
 const starGeo = new THREE.BufferGeometry();
 const starPos = [];
@@ -172,9 +259,12 @@ let partialSeq = 0;
 let motionPaused = motionQuery.matches;
 let glitchArmed = false;
 let speakSeq = 0;
-let activitySeq = 0;
+let modeSeq = 0;
 let pendingAiLine = null;
 let objectUrl = null;
+let voiceEnergy = 0;
+let haloBase = 0.4;
+let ringBase = 0.55;
 const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
@@ -200,21 +290,46 @@ function ensureAudioGraph() {
   } catch (e) { analyser = null; }
 }
 
+function revealAiLine() {
+  if (pendingAiLine) { pendingAiLine.removeAttribute('aria-hidden'); pendingAiLine = null; }
+}
+
+/* Barge-in: stop whatever is currently being spoken and hand the spoken line
+   back to assistive tech immediately. */
+function stopSpeech() {
+  speakSeq++;
+  audio.onended = null;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  audioActive = false;
+  voiceEnergy = 0;
+  cloudUniforms.uVoice.value = 0;
+  clearTimeout(stateTimer);
+  stateTimer = null;
+  revealAiLine();
+}
+
 async function speak(text) {
   if (!speakEnabled || !text) return;
   const seq = ++speakSeq;
-  const actSeq = activitySeq;
+  /* Cancel any pending idle fallback before any await: TTS synthesis can outlast
+     the grace timer and would otherwise flash IDLE over a hidden line. */
+  clearTimeout(stateTimer);
+  stateTimer = null;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   ensureAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) { /* no gesture */ } }
   audio.onended = null;
   audio.pause();
-  clearTimeout(stateTimer);
-  stateTimer = null;
+  /* seq already invalidates superseded utterances (new speak / stopSpeech). */
   const finish = () => {
     if (seq !== speakSeq) return;
     audioActive = false;
-    if (activitySeq === actSeq && activity === 'speaking') setState('idle');
+    revealAiLine();
+    if (activity === 'speaking') setState('idle');
   };
   try {
     const r = await fetch('/api/tts', {
@@ -233,7 +348,7 @@ async function speak(text) {
   } catch (e) {
     if (seq !== speakSeq) return;
     audioActive = false;
-    if (pendingAiLine) { pendingAiLine.removeAttribute('aria-hidden'); pendingAiLine = null; }
+    revealAiLine();
     if (!('speechSynthesis' in window)) { setState('idle'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -265,21 +380,40 @@ function fetchJson(url, options = {}, timeoutMs = 10000, externalSignal = null) 
     .finally(() => clearTimeout(timer));
 }
 
+function personaFx() {
+  const fx = PERSONA[state.mode] || PERSONA.jarvis;
+  ring2Mat.opacity = fx.ring2;
+  tickMat.opacity = fx.ticks;
+  dustMat.opacity = fx.dust;
+  haloBase = fx.halo;
+  ringBase = fx.ringOpacity;
+  haloMat.opacity = haloBase;
+  ringMat.opacity = ringBase;
+}
+
 function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
+  const fx = PERSONA[state.mode] || PERSONA.jarvis;
   const edge = new THREE.Color(hex);
-  const core = new THREE.Color('#ffb347').lerp(edge, 0.25);
-  const ring = edge.clone().lerp(new THREE.Color('#ffffff'), 0.12);
-  ring2Mat.color.copy(edge);
-  ring2Mat.opacity = state.mode === 'ultron' ? 0.55 : 0;
+  const core = new THREE.Color(fx.core);
+  const ring = new THREE.Color(fx.ring);
   const animate = hasGsap && !immediate && !motionOff();
   for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
     if (animate) gsap.to(uniform.value, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else uniform.value.copy(target);
   }
-  if (animate) gsap.to(ringMat.color, { r: ring.r, g: ring.g, b: ring.b, duration: 0.35, overwrite: true });
-  else ringMat.color.copy(ring);
+  if (animate) {
+    gsap.to(ringMat.color, { r: ring.r, g: ring.g, b: ring.b, duration: 0.35, overwrite: true });
+    gsap.to(haloMat.color, { r: edge.r, g: edge.g, b: edge.b, duration: 0.35, overwrite: true });
+  } else {
+    ringMat.color.copy(ring);
+    haloMat.color.copy(edge);
+  }
+  ring2Mat.color.copy(edge);
+  tickMat.color.copy(ring);
+  dustMat.color.copy(ring);
+  personaFx();
   /* The backdrop keeps its own palette — only the orb carries persona color. */
   if (motionOff()) composer.render();
 }
@@ -292,14 +426,11 @@ function scheduleIdle(delay) {
 function setState(next) {
   if (next === activity) return;
   activity = next;
-  activitySeq++;
   const pill = document.getElementById('statePill');
   if (pill) pill.textContent = next.toUpperCase();
-  const announcer = document.getElementById('stateAnnounce');
-  const noticeNode = document.getElementById('notice');
-  if (announcer && noticeNode && !noticeNode.textContent) {
-    announcer.textContent = state.display + ' is ' + next;
-  }
+  /* One polite channel: announce intent states only. Going back to idle is
+     either self-evident or covered by the notice that caused it. */
+  if (next === 'listening' || next === 'thinking') announce(state.display + ' is ' + next);
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
@@ -326,12 +457,12 @@ function setState(next) {
     gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
     gsap.to(cloudUniforms.uMorph, { value: 0.72, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(cloudUniforms.uBrightness, { value: 1.25, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.35, duration: m.duration, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.15, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.33, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'thinking') {
     gsap.to(cloudUniforms.uMorph, { value: 0.12, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(cloudUniforms.uBrightness, { value: 0.8, duration: m.duration, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 0.82, duration: m.duration, overwrite: true });
     gsap.to(bloom, { strength: 0.15, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: m.duration, ease: m.ease, overwrite: true });
@@ -339,26 +470,41 @@ function setState(next) {
     gsap.timeline({ repeat: 2, yoyo: true })
       .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: 0.16 })
       .to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.16 });
-    gsap.to(cloudUniforms.uBrightness, { value: 1.2, duration: 0.2, overwrite: true });
-    gsap.to(bloom, { strength: 0.3, duration: 0.2, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.06, duration: 0.2, overwrite: true });
+    gsap.to(bloom, { strength: 0.26, duration: 0.2, overwrite: true });
   }
 }
 
 let noticeTimer = null;
 
-function notice(text) {
+/* Single screen-reader status channel (#announce). #notice is the visual echo. */
+function announce(text) {
+  const a = document.getElementById('announce');
+  if (a) a.textContent = text;
+}
+
+function notice(text, spoken = text) {
   const n = document.getElementById('notice');
-  if (!n) return;
-  n.textContent = text;
-  n.classList.add('show');
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { n.classList.remove('show'); n.textContent = ''; }, 4200);
+  if (n) {
+    n.textContent = text;
+    n.classList.add('show');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { n.classList.remove('show'); n.textContent = ''; }, 4200);
+  }
+  if (text) announce(spoken);
 }
 
 function line(text, who, cls) {
   const log = document.getElementById('log');
   const standby = document.getElementById('standby');
-  if (standby && (cls === 'you' || cls === 'ai')) standby.classList.add('hidden');
+  if (cls === 'you' || cls === 'ai') {
+    if (standby) standby.classList.add('hidden');
+    /* First directive: let the core step back and give the dialogue the stage. */
+    if (!document.body.classList.contains('has-lines')) {
+      document.body.classList.add('has-lines');
+      requestAnimationFrame(resize);
+    }
+  }
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
@@ -368,8 +514,13 @@ function line(text, who, cls) {
   txt.textContent = text;
   el.appendChild(txt);
   /* Piper reads AI replies aloud; keep the log live but hide that one node
-     from assistive tech so the same sentence isn't announced twice. */
-  if (cls === 'ai' && speakEnabled) { el.setAttribute('aria-hidden', 'true'); pendingAiLine = el; }
+     from assistive tech so the same sentence isn't announced twice. It is
+     revealed again as soon as speech ends, fails, is muted or is interrupted. */
+  if (cls === 'ai' && speakEnabled && text) {
+    revealAiLine();
+    el.setAttribute('aria-hidden', 'true');
+    pendingAiLine = el;
+  }
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -379,14 +530,21 @@ function line(text, who, cls) {
 function applyState(s) {
   state = s;
   document.body.dataset.mode = state.mode;
-  ring2Mat.opacity = state.mode === 'ultron' ? 0.55 : 0;
   if (state.color !== color) applyColor(state.color);
+  else personaFx();
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
+  /* The idle suggestion cycles away from the persona the user is already in. */
+  const modeHint = document.querySelector('.hint[data-hint-mode]');
+  if (modeHint) {
+    const label = 'switch to ' + (state.mode === 'ultron' ? 'jarvis' : 'ultron');
+    modeHint.dataset.hint = label;
+    modeHint.textContent = label;
+  }
   document.querySelectorAll('.mode-btn').forEach(b => {
     const active = b.dataset.mode === state.mode;
     b.classList.toggle('active', active);
@@ -425,10 +583,12 @@ async function sendChat() {
   const send = document.getElementById('send');
   const text = input.value.trim();
   if (!text || chatBusy) return;
+  const hadFocus = document.activeElement === input;
   chatBusy = true;
   input.value = '';
   input.disabled = true;
   send.disabled = true;
+  if (activity === 'speaking' || audioActive) stopSpeech();
   line(text, 'YOU', 'you');
   setState('thinking');
   let delivered = false;
@@ -441,13 +601,14 @@ async function sendChat() {
     delivered = true;
     speak(r.reply);
   } catch (e) {
-    notice('NO RESPONSE - command failed. Retry.');
+    notice('NO RESPONSE - command failed. Retry.', 'No response. Command failed. Retry.');
     setState('idle');
   } finally {
     chatBusy = false;
     input.disabled = false;
     send.disabled = false;
-    input.focus();
+    /* Only return focus if the user was in the input, never steal it from MIC or VOL. */
+    if (hadFocus) input.focus();
     if (!delivered && activity === 'thinking') setState('idle');
   }
 }
@@ -477,10 +638,12 @@ async function listenOnce() {
     mic.setAttribute('aria-pressed', 'false');
     mic.setAttribute('aria-label', 'MIC — activate to listen');
     document.getElementById('partial').textContent = '';
-    notice('LISTENING STOPPED');
+    notice('LISTENING STOPPED', 'Listening stopped.');
     setState('idle');
     return;
   }
+  /* Pressing MIC while a reply is being read interrupts it (barge-in). */
+  if (activity === 'speaking' || audioActive) stopSpeech();
   micBusy = true;
   const seq = ++micSeq;
   partialSeq++;
@@ -494,8 +657,8 @@ async function listenOnce() {
   try {
     const r = await fetchJson('/api/listen-once', { method: 'POST' }, 120000, micController.signal);
     if (seq !== micSeq) return;
-    if (r.cancelled) { notice('LISTENING STOPPED'); setState('idle'); }
-    else if (r.error) { notice('MIC ERROR - ' + r.error); setState('idle'); }
+    if (r.cancelled) { notice('LISTENING STOPPED', 'Listening stopped.'); setState('idle'); }
+    else if (r.error) { notice('MIC ERROR - ' + r.error, 'Microphone error. ' + r.error); setState('idle'); }
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
       else notice('No speech detected.');
@@ -503,7 +666,7 @@ async function listenOnce() {
     }
   } catch (e) {
     if (seq !== micSeq || e.name === 'AbortError') return;
-    notice('MIC FAILED - ' + (e.detail || 'retry command.'));
+    notice('MIC FAILED - ' + (e.detail || 'retry command.'), 'Microphone failed. ' + (e.detail || 'Retry command.'));
     setState('idle');
   } finally {
     clearInterval(timer);
@@ -523,7 +686,9 @@ async function listenOnce() {
 document.querySelectorAll('.mode-btn').forEach(b => {
   b.onclick = async () => {
     if (b.classList.contains('active')) return;
+    const seq = ++modeSeq;
     glitchArmed = true;
+    if (activity === 'speaking' || audioActive) stopSpeech();
     if (hasGsap && !motionOff()) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });
     }
@@ -533,11 +698,12 @@ document.querySelectorAll('.mode-btn').forEach(b => {
       const result = await fetchJson('/api/mode', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: b.dataset.mode }),
       }, 8000);
+      if (seq !== modeSeq) return;
       applyState(result);
       line(result.greeting, result.display, 'ai');
       speak(result.greeting);
     } catch (e) {
-      notice('MODE CHANGE FAILED - retry.');
+      if (seq === modeSeq) notice('MODE CHANGE FAILED - retry.', 'Mode change failed. Retry.');
     }
   };
 });
@@ -552,17 +718,7 @@ if (soundBtn) soundBtn.onclick = () => {
   soundBtn.setAttribute('aria-label', speakEnabled ? 'VOL — voice output on' : 'MUTE — voice output off');
   soundBtn.textContent = speakEnabled ? 'VOL' : 'MUTE';
   if (!speakEnabled) {
-    speakSeq++; /* invalidate any in-flight utterance */
-    audio.onended = null;
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
-    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    audioActive = false;
-    clearTimeout(stateTimer);
-    stateTimer = null;
-    if (pendingAiLine) { pendingAiLine.removeAttribute('aria-hidden'); pendingAiLine = null; }
+    stopSpeech(); /* invalidates any in-flight utterance and reveals the AI line */
     if (activity === 'speaking') setState('idle');
   }
 };
@@ -599,6 +755,7 @@ function resize() {
   composer.render();
 }
 window.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 
 window.addEventListener('pointermove', (e) => {
   /* Never move the hit targets under the user's cursor. */
@@ -630,19 +787,35 @@ function animate() {
       holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
       holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
     }
+    const fx = PERSONA[state.mode] || PERSONA.jarvis;
+    const ringSpin = MOTION[state.mode]?.ring || 0.0025;
     t += 0.01;
     cloudUniforms.uTime.value = t;
-    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * (PERSONA[state.mode]?.spin || 0.4);
-    ring2.rotation.z -= (MOTION[state.mode]?.ring || 0.0025) * 1.6;
+    /* The nucleus turns in 3D; the instrument rings stay square to the viewer. */
+    cloud.rotation.y += ringSpin * fx.spin;
+    cloud.rotation.x = Math.sin(t * 0.22) * 0.12;
+    ring2.rotation.z -= ringSpin * fx.ring2Speed;
+    ticks.rotation.z += ringSpin * 0.5;
+    dust.rotation.z -= 0.0012 * fx.spin;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
+      /* Bass energy drives a restrained core pulse and halo flare. */
+      let low = 0;
+      const bins = Math.min(10, freqData.length);
+      for (let i = 0; i < bins; i++) low += freqData[i];
+      voiceEnergy += (Math.min(1, low / (bins * 255) * 1.15) - voiceEnergy) * 0.18;
       waveBars.forEach((bar, i) => {
         const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
         bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
       });
     } else {
+      voiceEnergy += (0 - voiceEnergy) * 0.1;
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
     }
+    cloudUniforms.uVoice.value = voiceEnergy;
+    haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
+    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
+    ringMat.opacity = ringBase + voiceEnergy * 0.08;
     composer.render();
   });
 }
@@ -672,7 +845,7 @@ syncMotionButton();
 applyColor('#5ff2ff', true);
 animate();
 boot();
-notice('COMMAND INTERFACE ONLINE - AWAITING INPUT');
+notice('COMMAND INTERFACE ONLINE - AWAITING INPUT', 'Command interface online. Awaiting input.');
 refresh();
 updateTelemetry();
 setInterval(refresh, 2200);

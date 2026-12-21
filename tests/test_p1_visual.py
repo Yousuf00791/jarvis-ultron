@@ -13,21 +13,29 @@ CSS = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
 
 class TestP1VisualRedesign(unittest.TestCase):
     def test_particle_core_and_saturated_persona_colors(self):
-        for marker in ('CLOUD_COUNT = 5200', 'cloudGeo.setAttribute(\'aSeed\'',
-                       'cloudUniforms', 'uCore', 'uEdge', 'uMorph',
-                       'ringMat.color.copy(ring)', 'starGeo'):
+        for marker in ('CLOUD_COUNT = 5200', 'DUST_COUNT = 900', 'cloudGeo.setAttribute(\'aSeed\'',
+                       'cloudUniforms', 'uCore', 'uEdge', 'uMorph', 'uVoice',
+                       'ringMat.color.copy(ring)', 'starGeo', 'makeHaloTexture', 'haloMat',
+                       'personaFx()', 'tickPts', 'ring2Speed'):
             self.assertIn(marker, JS)
-        self.assertIn('mix(uCore, uEdge, vRad * 0.85)', JS)
+        self.assertIn('mix(uCore, uEdge, k * 0.9)', JS)
+        self.assertIn('voiceEnergy', JS)
         self.assertNotIn('uFresnel', JS)
         self.assertNotIn('fresnelUniforms', JS)
 
     def test_hero_orb_and_mobile_presence(self):
-        self.assertIn('left:50%; top:36%; transform:translate(-50%,-50%) translateZ(120px)', CSS)
-        self.assertIn('left:6vw; right:6vw; top:auto; bottom:24px; height:26vh', CSS)
+        self.assertIn('left:50%; top:var(--orb-top); transform:translate(-50%,-50%) translateZ(120px)', CSS)
+        self.assertIn('left:max(6vw, calc(50% - 440px)); right:max(6vw, calc(50% - 440px))', CSS)
+        self.assertIn('body.has-lines { --orb-top:23%; --orb-size:min(32vh,320px); }', CSS)
         self.assertIn('class="mobile-core"', _PAGE)
         self.assertIn('id="mobileInitial"', _PAGE)
         self.assertIn('.mobile-core{display:grid', CSS)
         self.assertIn('mobileInitial.textContent = state.display[0]', JS)
+        self.assertIn('#orb{display:block;clip-path:circle(50%);transition:none}', CSS)
+        self.assertIn('--orb-size:min(48vw,190px)', CSS)
+        self.assertIn('.in{display:grid;grid-template-columns:46px 12px minmax(0,1fr) auto auto', CSS)
+        self.assertIn('.in .mic-btn{grid-column:1;grid-row:1/3;align-self:center}', CSS)
+        self.assertIn('document.body.classList.add(\'has-lines\')', JS)
 
     def test_designed_idle_state(self):
         for marker in ('class="standby-lead"', 'class="standby-options"', 'class="hint"',
@@ -49,8 +57,9 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertNotIn('id="name"', _PAGE)
         self.assertNotIn('id="tagline"', _PAGE)
         self.assertIn('DIRECTIVE LOG // SESSION 01', _PAGE)
-        self.assertIn('width:min(52vh,520px); height:min(52vh,520px)', CSS)
-        self.assertIn('#orb{display:block;left:50%;top:24%', CSS)
+        self.assertIn('--orb-size:min(56vh,580px)', CSS)
+        self.assertIn('top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 8px)', CSS)
+        self.assertIn('#orb{display:block;clip-path:circle(50%)', CSS)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)

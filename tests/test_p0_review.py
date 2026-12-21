@@ -56,7 +56,10 @@ class TestP0ReviewFixes(unittest.TestCase):
         self.assertNotIn('class="status-island hud-glass holo-glass" role="status"', _PAGE)
         self.assertNotIn('id="reminders" class="reminders" role="status"', _PAGE)
         self.assertNotIn('class="transcript" aria-live="polite"', _PAGE)
-        self.assertIn('id="notice" class="notice" role="status" aria-live="polite"', _PAGE)
+        self.assertNotIn('id="stateAnnounce"', _PAGE)
+        self.assertIn('id="notice" class="notice" aria-hidden="true"', _PAGE)
+        self.assertIn('id="announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"', _PAGE)
+        self.assertEqual(_PAGE.count('aria-live='), 1)
         self.assertIn("n.classList.remove('show'); n.textContent = ''", JS)
 
     def test_contrast_and_motion_preference(self):

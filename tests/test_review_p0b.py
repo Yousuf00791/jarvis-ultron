@@ -22,21 +22,36 @@ class TestReviewCorrectnessFixes(unittest.TestCase):
         self.assertIn('body.motion-paused .glitch-band', CSS)
 
     def test_audio_state_machine(self):
-        for marker in ('let speakSeq = 0;', 'let activitySeq = 0;', 'const seq = ++speakSeq;',
-                       'const actSeq = activitySeq;', 'URL.revokeObjectURL(objectUrl)',
+        for marker in ('let speakSeq = 0;', 'const seq = ++speakSeq;', 'URL.revokeObjectURL(objectUrl)',
                        'speechSynthesis.cancel();', 'if (seq !== speakSeq) return;',
                        'if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }',
                        "el.setAttribute('aria-hidden', 'true')",
-                       'if (activitySeq === actSeq && activity === \'speaking\') setState(\'idle\');',
+                       "if (activity === 'speaking') setState('idle');",
                        "(!audioActive || s.activity === 'speaking')"):
             self.assertIn(marker, JS)
+        # The finish guard must not depend on a sequence captured before
+        # speak()'s own setState('speaking') bumps it — that left SPEAKING stuck.
+        self.assertNotIn('activitySeq', JS)
 
     def test_state_announcer_and_glitch_discipline(self):
-        self.assertIn('id="stateAnnounce" class="sr-only" role="status"', _PAGE)
-        self.assertIn("announcer.textContent = state.display + ' is ' + next", JS)
+        self.assertIn('id="announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"', _PAGE)
+        self.assertNotIn('stateAnnounce', _PAGE + JS)
+        self.assertIn("announce(state.display + ' is ' + next)", JS)
+        self.assertIn("if (next === 'listening' || next === 'thinking')", JS)
         self.assertIn('let glitchArmed = false;', JS)
         self.assertIn('glitchArmed = true;', JS)
         self.assertNotIn("if (!reduceMotion && holo)", JS)
+
+    def test_barge_in_and_focus_restraint(self):
+        for marker in ('function stopSpeech()', 'function revealAiLine()',
+                       'if (activity === \'speaking\' || audioActive) stopSpeech();',
+                       'const hadFocus = document.activeElement === input;',
+                       'if (hadFocus) input.focus();',
+                       'let modeSeq = 0;', 'if (seq !== modeSeq) return;'):
+            self.assertIn(marker, JS)
+        self.assertGreaterEqual(JS.count('if (activity === \'speaking\' || audioActive) stopSpeech();'), 3)
+        self.assertNotIn('send.disabled = false;\n    input.focus();', JS)
+        self.assertIn('input.value = h.dataset.hint;', JS)
 
     def test_persona_glitch_palette(self):
         self.assertIn('--glitchAlt:', CSS)

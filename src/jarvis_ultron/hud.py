@@ -17,6 +17,7 @@ _PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#03060b">
 <title>STARK INDUSTRIES // COMMAND INTERFACE</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%2303060b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%235ff2ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 <style>
   :root { font-family:ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
@@ -54,8 +55,6 @@ _PAGE = """<!doctype html>
   </div>
   <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
-<div id="stateAnnounce" class="sr-only" role="status" aria-live="polite"></div>
-
 <aside class="mode-rail" aria-label="Persona selection">
   <p class="rail-label">PERSONA</p>
   <button class="mode-btn active" data-mode="jarvis" aria-pressed="true">JARVIS</button>
@@ -70,13 +69,15 @@ _PAGE = """<!doctype html>
     <span class="standby-options">
       <button type="button" class="hint" data-hint="what can you do">what can you do</button>
       <button type="button" class="hint" data-hint="system status">system status</button>
-      <button type="button" class="hint" data-hint="switch to ultron">switch to ultron</button>
+      <button type="button" class="hint" data-hint="switch to ultron" data-hint-mode>switch to ultron</button>
     </span>
   </div>
   <div id="log" class="transcript" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>
   <div id="partial" class="partial" aria-hidden="true"></div>
-  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div id="notice" class="notice" aria-hidden="true"></div>
+  <!-- One polite status channel for state changes and notices; #log is the second. -->
+  <div id="announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="in">
     <button id="mic" class="mic-btn" aria-pressed="false" aria-label="MIC — activate to listen">MIC</button>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
@@ -88,12 +89,12 @@ _PAGE = """<!doctype html>
 </main>
 
 <div class="waveform" aria-hidden="true">
-  <span class="wave-bar" style="animation-delay:-.1s"></span><span class="wave-bar" style="animation-delay:-.4s"></span>
-  <span class="wave-bar" style="animation-delay:-.2s"></span><span class="wave-bar" style="animation-delay:-.7s"></span>
-  <span class="wave-bar" style="animation-delay:-.3s"></span><span class="wave-bar" style="animation-delay:-.9s"></span>
-  <span class="wave-bar" style="animation-delay:-.5s"></span><span class="wave-bar" style="animation-delay:-.15s"></span>
-  <span class="wave-bar" style="animation-delay:-.8s"></span><span class="wave-bar" style="animation-delay:-.35s"></span>
-  <span class="wave-bar" style="animation-delay:-.6s"></span><span class="wave-bar" style="animation-delay:-.25s"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
 </div>
 <div id="reminders" class="reminders"></div>
 </div>
