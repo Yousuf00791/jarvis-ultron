@@ -493,6 +493,68 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .state-thinking .wave-bar { background:var(--color-thinking); }
 .reminders { position:fixed; z-index:8; top:84px; right:38px; font-size:10px; letter-spacing:.18em; color:var(--c); }
 
+/* ---- Command deck: head tools, memory store, key legend, focus mode ---- */
+.head-tools { order:3; flex:0 0 auto; display:flex; gap:6px; }
+.head-btn { font:inherit; font-size:9px; font-weight:600; letter-spacing:.18em; color:var(--c);
+  background:color-mix(in srgb, var(--c) 6%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  border-radius:3px; padding:4px 8px; min-height:24px; cursor:pointer;
+  transition:color .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease; }
+.head-btn:hover,.head-btn:focus-visible { color:#fff;
+  border-color:color-mix(in srgb, var(--c) 60%, transparent);
+  background:color-mix(in srgb, var(--c) 16%, transparent); }
+.head-btn[aria-pressed="true"],.head-btn[aria-expanded="true"] { color:#04121a; background:var(--c);
+  border-color:var(--c); box-shadow:0 0 16px color-mix(in srgb, var(--c) 45%, transparent); }
+
+.mem-drawer,.keys-overlay { position:fixed; z-index:12; display:none; flex-direction:column; gap:10px;
+  padding:14px 16px 16px; border-radius:8px;
+  background:color-mix(in srgb, var(--bg) 93%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  box-shadow:0 26px 64px rgba(0,0,0,.6), inset 0 1px 0 color-mix(in srgb, var(--c) 14%, transparent);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+.mem-drawer { top:78px; right:38px; width:min(368px, calc(100vw - 48px));
+  max-height:calc(100vh - 176px); }
+.keys-overlay { top:78px; left:50%; width:min(452px, calc(100vw - 40px)); transform:translateX(-50%); }
+.mem-drawer.open,.keys-overlay.open { display:flex; animation:drawerIn .26s cubic-bezier(.2,.8,.2,1) both; }
+.keys-overlay.open { animation:keysIn .18s ease-out both; }
+@keyframes drawerIn { from { opacity:0; transform:translateX(18px); } to { opacity:1; transform:none; } }
+@keyframes keysIn { from { opacity:0; transform:translate(-50%,-9px); } to { opacity:1; transform:translateX(-50%); } }
+.mem-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.mem-head .rail-label { margin:0; }
+.mem-count { margin:0; font-size:9px; letter-spacing:.2em; color:var(--muted); }
+.mem-list { list-style:none; margin:0; padding:0; overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.mem-list li { display:flex; align-items:baseline; gap:9px; padding:8px 0;
+  border-top:1px solid color-mix(in srgb, var(--c) 12%, transparent);
+  animation:logIn .3s ease-out both; }
+.mem-list li:first-child { border-top:0; }
+.mem-key { flex:0 0 auto; max-width:44%; font-size:10px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--c); overflow-wrap:anywhere; }
+.mem-val { flex:1 1 auto; font-size:12px; line-height:1.5; color:#eef9ff; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; }
+.mem-forget { flex:0 0 auto; font:inherit; font-size:8px; font-weight:600; letter-spacing:.14em;
+  color:var(--muted); background:none; border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  border-radius:3px; padding:3px 6px; min-height:22px; cursor:pointer; }
+.mem-forget:hover,.mem-forget:focus-visible { color:#fff; border-color:var(--c); }
+.mem-list li.pending .mem-key { color:var(--color-thinking); }
+.mem-empty { border:0; animation:none; font-size:11px; letter-spacing:.12em; color:var(--muted); }
+.keys-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px 20px; margin:0; }
+.keys-grid div { display:flex; align-items:center; gap:9px; min-width:0; }
+.keys-grid dt { display:flex; gap:4px; flex:0 0 auto; }
+.keys-grid dd { margin:0; font-size:11px; letter-spacing:.04em; color:var(--muted); }
+.keys-grid kbd { font:inherit; font-size:9px; font-weight:600; letter-spacing:.06em; color:var(--c);
+  border:1px solid color-mix(in srgb, var(--c) 32%, transparent);
+  border-bottom-width:2px; border-radius:4px; padding:2px 6px;
+  background:color-mix(in srgb, var(--c) 8%, transparent); }
+
+/* Focus mode: strip the instrumentation so the orb and the log are all that's left. */
+body.focus-mode .mode-rail,body.focus-mode .session-rail,body.focus-mode .side-instrument,
+body.focus-mode .status-chips,body.focus-mode .constellation,body.focus-mode .reminders,
+body.focus-mode .head-meta { display:none !important; }
+body.focus-mode { --orb-size:min(64vh,660px,86vw); --orb-top:35%; }
+body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
+
+
 /* Idle directive prompts sit in the deck flow, never as a second hero. */
 .standby { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; padding:12px 4px 2px; }
 .standby.hidden { display:none; }
@@ -571,6 +633,14 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   .conversation{left:12px;right:12px;top:auto;bottom:10px;transform:none}
   .conversation-head{padding:2px 4px 8px}
   .conversation-head h1{font-size:9px;letter-spacing:.22em;white-space:normal}
+  .head-meta{display:none}
+  .head-tools{gap:4px}
+  .head-btn{padding:4px 6px;letter-spacing:.1em}
+  .head-tools #exportBtn,.head-tools #focusBtn{display:none}
+  .mem-drawer{top:100px;right:12px;left:12px;width:auto;max-height:calc(100vh - 210px);
+    background:color-mix(in srgb, var(--bg) 97%, transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+  .keys-overlay{top:100px}
+  .keys-grid{grid-template-columns:1fr}
   .transcript{max-height:24vh;padding:10px 4px 4px;font-size:14px}
   .line.ai{font-size:1.3em;line-height:1.58}
   .standby{padding:10px 4px 2px;gap:4px 12px}
@@ -623,6 +693,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   #orbName{font-size:14px}
   .orbit-caption small{display:none}
   .reminders{display:none}
+  .head-tools{display:none}
 }
 body.motion-paused .holo-stage { transform:none !important; transition:none !important; }
 body.motion-paused .holo-glass::before,body.motion-paused .mic-btn,
@@ -639,6 +710,9 @@ body.motion-paused .floor-rings::after,body.motion-paused .si-meter b { animatio
 /* A sweep frozen mid-arc reads as a stray wedge, so motion-off drops it outright. */
 body.motion-paused .floor-rings::after { display:none !important; }
 body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
+/* Deck tools: a drawer frozen at frame 0 is an invisible drawer, so motion-off drops the entrance. */
+body.motion-paused .mem-drawer.open,body.motion-paused .keys-overlay.open,
+body.motion-paused .mem-list li { animation:none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .scanline,.wave-bar,.boot-bar,.mic-btn,.aura,.status-island i { animation:none !important; }
@@ -647,6 +721,7 @@ body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
   .cosmos::before,.cosmos::after,.radar::after { display:none !important; }
   .motes i,.link-bars i,.session-log li,.si-sweep,.boot-reticle i,
   .floor-rings::after,.si-meter b { animation:none !important; }
+  .mem-drawer.open,.keys-overlay.open,.mem-list li { animation:none !important; }
   .floor-rings::after { display:none !important; }
   .motes,.boot-reticle { display:none !important; }
   .beam,.scan-plane,.glitch-band { display:none !important; }
@@ -679,6 +754,9 @@ body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
   body.motion-allowed .state-thinking .si-sweep { opacity:.95 !important; animation:siSweep 1.25s ease-in-out infinite !important; }
   body.motion-allowed .floor-rings::after { display:block !important; animation:floorSweep 11s linear infinite !important; }
   body.motion-allowed .si-meter b { animation:siMeter 1.1s ease-in-out infinite alternate !important; }
+  body.motion-allowed .mem-drawer.open { animation:drawerIn .26s cubic-bezier(.2,.8,.2,1) both !important; }
+  body.motion-allowed .keys-overlay.open { animation:keysIn .18s ease-out both !important; }
+  body.motion-allowed .mem-list li { animation:logIn .3s ease-out both !important; }
   body.motion-allowed .boot-reticle { display:block !important; }
   body.motion-allowed .boot-reticle i:nth-child(1) { animation:bootRing 9s linear infinite !important; }
   body.motion-allowed .boot-reticle i:nth-child(2) { animation:bootRing 14s linear infinite reverse !important; }

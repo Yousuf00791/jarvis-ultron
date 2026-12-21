@@ -498,6 +498,10 @@ const sLog = document.getElementById('sLog');
 const stageFloor = document.querySelector('.stage-floor');
 const rootStyle = document.documentElement.style;
 let turns = 0;
+/* Command recall: the deck keeps every directive this session issued. */
+const cmdHistory = [];
+let histCaret = 0;
+let histDraft = '';
 let latencyMs = null;
 let loggedMode = null;
 const sessionStart = Date.now();
@@ -884,6 +888,8 @@ async function sendChat() {
   const send = document.getElementById('send');
   const text = input.value.trim();
   if (!text || chatBusy) return;
+  if (cmdHistory[cmdHistory.length - 1] !== text) cmdHistory.push(text);
+  histCaret = cmdHistory.length;
   const hadFocus = document.activeElement === input;
   chatBusy = true;
   input.value = '';
@@ -1013,7 +1019,21 @@ document.querySelectorAll('.mode-btn').forEach(b => {
 });
 
 document.getElementById('send').onclick = sendChat;
-document.getElementById('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); });
+document.getElementById('msg').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) { sendChat(); return; }
+  if (e.isComposing) return;
+  /* Recall: the command line replays this session's directives. */
+  if (e.key === 'ArrowUp' && cmdHistory.length) {
+    e.preventDefault();
+    if (histCaret >= cmdHistory.length) histDraft = e.target.value;
+    histCaret = Math.max(0, histCaret - 1);
+    e.target.value = cmdHistory[histCaret];
+  } else if (e.key === 'ArrowDown' && histCaret < cmdHistory.length) {
+    e.preventDefault();
+    histCaret += 1;
+    e.target.value = histCaret >= cmdHistory.length ? histDraft : cmdHistory[histCaret];
+  }
+});
 document.getElementById('mic').onclick = listenOnce;
 const soundBtn = document.getElementById('sound');
 if (soundBtn) soundBtn.onclick = () => {
@@ -1057,10 +1077,130 @@ document.querySelectorAll('.hint').forEach(h => {
     input.focus();
   };
 });
-/* Keyboard: 1/2/3 switch persona, "/" jumps to the command line. */
+/* ---- Deck tools: memory store, transcript export, focus mode, key legend ---- */
+const memBtn = document.getElementById('memBtn');
+const memDrawer = document.getElementById('memDrawer');
+const memList = document.getElementById('memList');
+const memCount = document.getElementById('memCount');
+const keysOverlay = document.getElementById('keysOverlay');
+const keysBtn = document.getElementById('keysBtn');
+const focusBtn = document.getElementById('focusBtn');
+
+async function renderMemory() {
+  const d = await fetchJson('/api/memory', {}, 6000).catch(() => null);
+  if (!d || !memList) return;
+  const facts = d.facts || [];
+  const pending = d.pending || [];
+  if (memCount) {
+    memCount.textContent = facts.length + ' FACTS · ' + pending.length + ' PENDING';
+  }
+  memList.replaceChildren();
+  const add = (key, val, cls) => {
+    const li = document.createElement('li');
+    if (cls) li.className = cls;
+    const k = document.createElement('span');
+    k.className = 'mem-key';
+    k.textContent = key;
+    const v = document.createElement('span');
+    v.className = 'mem-val';
+    v.textContent = val;
+    v.title = val;
+    li.append(k, v);
+    if (!cls) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'mem-forget';
+      del.dataset.key = key;
+      del.textContent = 'DROP';
+      del.setAttribute('aria-label', 'DROP ' + key);
+      li.append(del);
+    }
+    memList.append(li);
+  };
+  facts.forEach(f => add(String(f[0]), String(f[1])));
+  pending.forEach(r => {
+    const due = String(r.due_at || '').replace('T', ' ').slice(0, 16);
+    add('PENDING ' + due, String(r.text || ''), 'pending');
+  });
+  if (!facts.length && !pending.length) {
+    const li = document.createElement('li');
+    li.className = 'mem-empty';
+    li.textContent = 'NO STORED FACTS — teach me with "remember ..."';
+    memList.append(li);
+  }
+}
+
+function setMemory(open) {
+  if (!memDrawer || !memBtn) return;
+  memDrawer.classList.toggle('open', open);
+  memBtn.setAttribute('aria-expanded', String(open));
+  if (open) { setLegend(false); renderMemory(); }
+}
+
+memList && memList.addEventListener('click', async e => {
+  const btn = e.target.closest('.mem-forget');
+  if (!btn) return;
+  await fetchJson('/api/forget', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: btn.dataset.key }),
+  }, 6000).catch(() => {});
+  logEvent('MEMORY DROPPED');
+  renderMemory();
+});
+
+function setLegend(open) {
+  if (!keysOverlay || !keysBtn) return;
+  keysOverlay.classList.toggle('open', open);
+  keysBtn.setAttribute('aria-pressed', String(open));
+}
+
+function setFocus(on) {
+  document.body.classList.toggle('focus-mode', on);
+  if (focusBtn) focusBtn.setAttribute('aria-pressed', String(on));
+  logEvent(on ? 'FOCUS ENGAGED' : 'FOCUS RELEASED');
+}
+
+const exportBtn = document.getElementById('exportBtn');
+exportBtn && (exportBtn.onclick = async () => {
+  const d = await fetchJson('/api/transcript', {}, 6000).catch(() => null);
+  const rows = (d && d.history) || [];
+  const head = ['# JARVIS // ULTRON - SESSION TRANSCRIPT', '# exported ' + new Date().toISOString(), ''];
+  const body = rows.map(r => {
+    const who = r.role === 'user' ? 'YOU' : String(r.mode || 'AI').toUpperCase();
+    const stamp = String(r.created_at || '').replace('T', ' ').slice(0, 16);
+    return who + '  ' + stamp + '\n' + String(r.content || '');
+  });
+  const blob = new Blob([head.concat(body).join('\n\n') + '\n'], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  a.href = url;
+  a.download = 'jarvis-session-' + stamp + '.txt';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  notice('TRANSCRIPT EXPORTED - ' + rows.length + ' LINES', 'Transcript exported. ' + rows.length + ' lines.');
+});
+
+memBtn && (memBtn.onclick = () => setMemory(!memDrawer.classList.contains('open')));
+const memClose = document.getElementById('memClose');
+memClose && (memClose.onclick = () => setMemory(false));
+keysBtn && (keysBtn.onclick = () => setLegend(!keysOverlay.classList.contains('open')));
+const keysClose = document.getElementById('keysClose');
+keysClose && (keysClose.onclick = () => setLegend(false));
+focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
+
+/* Keyboard: 1/2/3 switch persona, "/" jumps to the command line,
+   M/F/? open the store, focus mode and the legend, Esc closes overlays. */
 const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
+function closeOverlays() {
+  setMemory(false);
+  setLegend(false);
+}
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { closeOverlays(); return; }
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   const idx = ['1', '2', '3'].indexOf(e.key);
@@ -1070,6 +1210,12 @@ document.addEventListener('keydown', e => {
   } else if (e.key === '/') {
     e.preventDefault();
     document.getElementById('msg').focus();
+  } else if (e.key === 'm' || e.key === 'M') {
+    setMemory(!memDrawer.classList.contains('open'));
+  } else if (e.key === 'f' || e.key === 'F') {
+    setFocus(!document.body.classList.contains('focus-mode'));
+  } else if (e.key === '?') {
+    setLegend(!keysOverlay.classList.contains('open'));
   }
 });
 

@@ -102,7 +102,14 @@ _PAGE = """<!doctype html>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">
-  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span></div>
+  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
+    <span class="head-tools">
+      <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
+      <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
+      <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
+      <button type="button" class="head-btn" id="keysBtn" aria-pressed="false">KEYS</button>
+    </span>
+  </div>
   <div id="standby" class="standby">
     <span class="standby-lead">AWAITING DIRECTIVE</span>
     <span class="standby-options">
@@ -138,6 +145,31 @@ _PAGE = """<!doctype html>
   <span class="wave-bar"></span><span class="wave-bar"></span>
 </div>
 <div id="reminders" class="reminders"></div>
+
+<aside id="memDrawer" class="mem-drawer" aria-label="Memory store">
+  <div class="mem-head">
+    <p class="rail-label">MEMORY STORE</p>
+    <button type="button" class="head-btn" id="memClose">CLOSE</button>
+  </div>
+  <p class="mem-count" id="memCount">0 FACTS · 0 PENDING</p>
+  <ul class="mem-list" id="memList"></ul>
+</aside>
+
+<div id="keysOverlay" class="keys-overlay" aria-label="Keyboard shortcuts">
+  <div class="mem-head">
+    <p class="rail-label">KEY BINDINGS</p>
+    <button type="button" class="head-btn" id="keysClose">CLOSE</button>
+  </div>
+  <dl class="keys-grid">
+    <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>switch persona</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>focus command line</dd></div>
+    <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>command history</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>close overlays</dd></div>
+  </dl>
+</div>
 </div>
 
 <script src="/static/gsap.min.js"></script>
@@ -215,6 +247,21 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     pending = []
                 self._json({"pending": pending})
+            elif self.path == "/api/memory":
+                try:
+                    with assistant._lock:
+                        facts = [[k, v] for k, v in assistant.memory.all_facts()]
+                        pending = assistant.memory.pending_reminders()
+                except Exception:
+                    facts, pending = [], []
+                self._json({"facts": facts, "pending": pending})
+            elif self.path == "/api/transcript":
+                try:
+                    with assistant._lock:
+                        rows = assistant.memory.history(500)
+                except Exception:
+                    rows = []
+                self._json({"history": rows})
             elif self.path.startswith("/static/"):
                 self._static(self.path[len("/static/"):])
             elif self.path in ("/", "/index.html"):
@@ -279,6 +326,19 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         return
                     assistant.switch_mode(target)
                     self._json(_state(assistant))
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/forget":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    key = str(data.get("key", "")).strip()
+                    if not key:
+                        self._json({"error": "missing key"}, 400)
+                        return
+                    with assistant._lock:
+                        gone = assistant.memory.forget(key)
+                    self._json({"forgotten": bool(gone)})
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             else:

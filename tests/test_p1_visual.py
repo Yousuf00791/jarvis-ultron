@@ -147,6 +147,30 @@ class TestP1VisualRedesign(unittest.TestCase):
                        "[cageMat, ring], [teleMat, edge]"):
             self.assertIn(marker, JS)
 
+    def test_v8_deck_tools_memory_export_focus_legend(self):
+        SRC = (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8")
+        for marker in ('class="head-tools"', 'id="memBtn"', 'id="exportBtn"',
+                       'id="focusBtn"', 'id="keysBtn"', 'id="memDrawer"',
+                       'id="keysOverlay"', 'class="keys-grid"', 'KEY BINDINGS'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('/api/memory', '/api/transcript', '/api/forget'):
+            self.assertIn(marker, SRC)
+        for marker in ('.head-tools {', '.head-btn {', '.mem-drawer {', '.mem-list {',
+                       '.keys-grid {', '@keyframes drawerIn', '@keyframes keysIn',
+                       'body.focus-mode .mode-rail',
+                       'body.motion-paused .mem-drawer.open',
+                       'body.motion-allowed .mem-drawer.open',
+                       '.mem-drawer.open,.keys-overlay.open,.mem-list li { animation:none !important; }',
+                       'body.motion-allowed .keys-overlay.open',
+                       '-webkit-line-clamp:5'):
+            self.assertIn(marker, CSS)
+        for marker in ('function renderMemory', 'function setMemory', 'function setLegend',
+                       'function setFocus', "'/api/forget'", "'/api/transcript'",
+                       'cmdHistory', 'histCaret', "e.key === 'ArrowUp'",
+                       "e.key === 'Escape'", "e.key === '?'", 'focus-mode',
+                       "classList.toggle('open', open)"):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)
