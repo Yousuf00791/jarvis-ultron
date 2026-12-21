@@ -171,6 +171,30 @@ class TestP1VisualRedesign(unittest.TestCase):
                        "classList.toggle('open', open)"):
             self.assertIn(marker, JS)
 
+    def test_v9_command_layer_tools_trends_callouts(self):
+        SRC = (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8")
+        MEM = (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8")
+        for marker in ('id="toolsBtn"', 'id="toolsDrawer"', 'id="toolsList"',
+                       'class="core-callouts"', 'class="callout co-a"', 'id="slashPop"',
+                       'role="combobox"', 'aria-autocomplete="list"', 'id="trMem"',
+                       'class="trend-row"', 'aria-label="Registered tools"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('/api/tools', '/api/remember', '/api/clear'):
+            self.assertIn(marker, SRC)
+        self.assertIn("def clear_history", MEM)
+        for marker in ('.core-callouts {', '.callout {', '@keyframes calloutIn',
+                       '.slash-pop {', '.slash-item {',
+                       '.trend {', '.risk.safe', '.tool-list .mem-key',
+                       '.slash-item[aria-selected="true"]',
+                       'body.motion-paused .callout', 'body.motion-allowed .callout',
+                       'body.focus-mode.has-lines'):
+            self.assertIn(marker, CSS)
+        for marker in ('function renderTools', 'function setTools', 'function execSlash',
+                       'function renderSlash', 'function pushTrend', 'function drawTrend',
+                       "const COMMANDS", "'/api/tools'", "'/api/remember'", "'/api/clear'",
+                       "e.key === 't'", 'aria-activedescendant'):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

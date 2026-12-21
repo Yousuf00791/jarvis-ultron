@@ -427,7 +427,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .in input:disabled,#send:disabled { opacity:.55; cursor:wait; }
 .partial { min-height:0; padding:0 4px 4px; font-size:12px; color:var(--color-thinking); }
 .partial:empty { display:none; }
-.in { display:flex; align-items:center; gap:10px; padding:12px 4px 2px;
+.in { position:relative; display:flex; align-items:center; gap:10px; padding:12px 4px 2px;
   border-top:1px solid color-mix(in srgb,var(--c) 18%,transparent); transition:border-color .25s,box-shadow .25s; }
 .in:focus-within { border-top-color:color-mix(in srgb,var(--c) 46%,transparent);
   box-shadow:0 -12px 28px -20px color-mix(in srgb,var(--c) 60%,transparent); }
@@ -554,6 +554,68 @@ body.focus-mode .head-meta { display:none !important; }
 body.focus-mode { --orb-size:min(64vh,660px,86vw); --orb-top:35%; }
 body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 
+/* ---- Core callouts: engineering annotations pinned to the containment field ---- */
+.core-callouts { position:fixed; z-index:5; left:50%; top:var(--orb-top);
+  width:var(--orb-size); height:var(--orb-size); pointer-events:none;
+  transform:translate(-50%,-50%) translate3d(calc(var(--px,0) * -14px), calc(var(--py,0) * -8px), 0);
+  transition:width .5s cubic-bezier(.2,.7,.2,1), height .5s cubic-bezier(.2,.7,.2,1), top .5s cubic-bezier(.2,.7,.2,1); }
+.callout { position:absolute; display:flex; align-items:center; gap:8px; white-space:nowrap;
+  font-size:8.5px; letter-spacing:.2em; text-transform:uppercase; color:var(--c);
+  opacity:1; animation:calloutIn .7s ease-out both; }
+.callout .co-txt { display:flex; flex-direction:column; gap:3px; }
+.callout b { font-weight:600; color:#e9fbff; }
+.callout em { font-style:normal; font-size:8px; letter-spacing:.16em;
+  color:color-mix(in srgb,var(--c) 78%,transparent); font-variant-numeric:tabular-nums; }
+.callout i { display:block; width:74px; height:1px; position:relative; flex:0 0 auto;
+  background:linear-gradient(90deg, transparent, color-mix(in srgb,var(--c) 68%,transparent)); }
+.callout i::after { content:""; position:absolute; right:-3px; top:-2.5px; width:6px; height:6px;
+  border-radius:50%; background:var(--c); box-shadow:0 0 9px var(--c); }
+.callout.rev i { background:linear-gradient(270deg, transparent, color-mix(in srgb,var(--c) 68%,transparent)); }
+.callout.rev i::after { right:auto; left:-3px; }
+.co-a { right:100%; top:7%; margin-right:-9px; animation-delay:1.7s; }
+.co-b { left:100%; top:45%; margin-left:-9px; animation-delay:1.95s; }
+.co-c { right:100%; bottom:15%; margin-right:-9px; animation-delay:2.2s; }
+@keyframes calloutIn { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:none; } }
+
+/* ---- Command menu: slash autocomplete above the directive line ---- */
+.slash-pop { position:absolute; left:0; right:0; bottom:calc(100% + 6px); z-index:9;
+  display:flex; flex-direction:column; gap:2px; padding:6px; border-radius:6px;
+  background:color-mix(in srgb, var(--bg) 95%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  box-shadow:0 20px 48px rgba(0,0,0,.55), inset 0 1px 0 color-mix(in srgb, var(--c) 12%, transparent);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+.slash-pop[hidden] { display:none; }
+.slash-item { display:flex; align-items:baseline; gap:10px; width:100%; text-align:left;
+  font:inherit; font-size:11px; letter-spacing:.05em; color:var(--muted);
+  background:none; border:0; border-radius:4px; padding:7px 9px; min-height:32px; cursor:pointer; }
+.slash-item b { flex:0 0 auto; min-width:104px; font-family:var(--font-display);
+  font-size:11px; font-weight:600; letter-spacing:.1em; color:var(--c); }
+.slash-item span { flex:1 1 auto; }
+.slash-item kbd { flex:0 0 auto; font:inherit; font-size:8px; font-weight:600; letter-spacing:.1em;
+  color:var(--muted); border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  border-radius:3px; padding:2px 5px; }
+.slash-item:hover { color:#dff6ff; }
+.slash-item[aria-selected="true"] { background:color-mix(in srgb, var(--c) 16%, transparent); color:#fff; }
+.slash-item[aria-selected="true"] b { color:#fff; }
+.slash-item[aria-selected="true"] kbd { color:#fff; border-color:color-mix(in srgb, var(--c) 55%, transparent); }
+.slash-empty { padding:8px 9px; font-size:11px; letter-spacing:.1em; color:var(--muted); }
+
+/* ---- Trend strip: honest memory, latency and frame-rate history ---- */
+.trend { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:5px 6px; margin:2px 4px 0 0; }
+.trend-row { display:contents; }
+.trend-row span { align-self:center; font-size:8px; letter-spacing:.14em; color:var(--muted); }
+.trend-row canvas { width:100%; height:22px; display:block; }
+.trend-row b { align-self:center; font-family:var(--font-display); font-size:9px; font-weight:600;
+  color:var(--c); min-width:26px; text-align:right; font-variant-numeric:tabular-nums; }
+
+/* ---- Tool registry badges ---- */
+.tool-list .mem-key { text-transform:none; letter-spacing:.05em; max-width:52%; }
+.risk { flex:0 0 auto; font-size:7.5px; font-weight:600; letter-spacing:.14em; padding:2px 5px;
+  border-radius:3px; border:1px solid currentColor; }
+.risk.safe { color:#7CFFB2; }
+.risk.confirm { color:#FFD27C; }
+.risk.dangerous { color:#FF9B9B; }
+
 
 /* Idle directive prompts sit in the deck flow, never as a second hero. */
 .standby { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; padding:12px 4px 2px; }
@@ -601,7 +663,7 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 
 @media (max-width:1320px) { .hud-meta { display:none; } }
 @media (max-width:1220px) { .session-rail { display:none; } }
-@media (max-width:1100px) { .side-instrument { display:none; } }
+@media (max-width:1100px) { .side-instrument { display:none; } .core-callouts { display:none; } }
 @media (max-width:900px) {
   .status-chips{display:none}
   :root{--orb-top:36%;--orb-size:min(48vh,400px)}
@@ -713,6 +775,8 @@ body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
 /* Deck tools: a drawer frozen at frame 0 is an invisible drawer, so motion-off drops the entrance. */
 body.motion-paused .mem-drawer.open,body.motion-paused .keys-overlay.open,
 body.motion-paused .mem-list li { animation:none !important; }
+/* Callouts are annotations, not motion: they simply render at rest. */
+body.motion-paused .callout { animation:none !important; opacity:1 !important; transform:none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .scanline,.wave-bar,.boot-bar,.mic-btn,.aura,.status-island i { animation:none !important; }
@@ -722,6 +786,7 @@ body.motion-paused .mem-list li { animation:none !important; }
   .motes i,.link-bars i,.session-log li,.si-sweep,.boot-reticle i,
   .floor-rings::after,.si-meter b { animation:none !important; }
   .mem-drawer.open,.keys-overlay.open,.mem-list li { animation:none !important; }
+  .callout { animation:none !important; opacity:1 !important; transform:none !important; }
   .floor-rings::after { display:none !important; }
   .motes,.boot-reticle { display:none !important; }
   .beam,.scan-plane,.glitch-band { display:none !important; }
@@ -757,6 +822,10 @@ body.motion-paused .mem-list li { animation:none !important; }
   body.motion-allowed .mem-drawer.open { animation:drawerIn .26s cubic-bezier(.2,.8,.2,1) both !important; }
   body.motion-allowed .keys-overlay.open { animation:keysIn .18s ease-out both !important; }
   body.motion-allowed .mem-list li { animation:logIn .3s ease-out both !important; }
+  body.motion-allowed .callout { animation:calloutIn .7s ease-out both !important; }
+  body.motion-allowed .co-a { animation-delay:1.7s !important; }
+  body.motion-allowed .co-b { animation-delay:1.95s !important; }
+  body.motion-allowed .co-c { animation-delay:2.2s !important; }
   body.motion-allowed .boot-reticle { display:block !important; }
   body.motion-allowed .boot-reticle i:nth-child(1) { animation:bootRing 9s linear infinite !important; }
   body.motion-allowed .boot-reticle i:nth-child(2) { animation:bootRing 14s linear infinite reverse !important; }

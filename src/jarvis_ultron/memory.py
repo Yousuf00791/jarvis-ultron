@@ -285,6 +285,12 @@ class MemoryStore:
         )
         return [dict(r) for r in reversed(cur.fetchall())]
 
+    def clear_history(self) -> int:
+        """Wipe the directive log. Facts and reminders are deliberately untouched."""
+        cur = self._conn.execute("DELETE FROM messages")
+        self._conn.commit()
+        return cur.rowcount or 0
+
     def facts_context(self) -> str:
         facts = self.all_facts()
         if not facts:

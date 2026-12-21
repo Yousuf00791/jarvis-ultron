@@ -46,6 +46,11 @@ _PAGE = """<!doctype html>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
+<div class="core-callouts" aria-hidden="true">
+  <span class="callout co-a"><span class="co-txt"><b>Containment field</b><em>GEODESIC // L1</em></span><i></i></span>
+  <span class="callout co-b rev"><i></i><span class="co-txt"><b>Telemetry band</b><em>48 SLOTS</em></span></span>
+  <span class="callout co-c"><span class="co-txt"><b>Voice core</b><em id="coOut">OUTPUT 34%</em></span><i></i></span>
+</div>
 
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
@@ -99,6 +104,12 @@ _PAGE = """<!doctype html>
   <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="rail-label">PIPELINE</p>
   <p class="side-value">LOCAL</p>
+  <p class="rail-label">TREND</p>
+  <div class="trend" aria-hidden="true">
+    <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44"></canvas><b id="trMemV">--</b></div>
+    <div class="trend-row"><span>LAT</span><canvas id="trLat" width="112" height="44"></canvas><b id="trLatV">--</b></div>
+    <div class="trend-row"><span>FPS</span><canvas id="trFps" width="112" height="44"></canvas><b id="trFpsV">--</b></div>
+  </div>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">
@@ -107,6 +118,7 @@ _PAGE = """<!doctype html>
       <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
+      <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
       <button type="button" class="head-btn" id="keysBtn" aria-pressed="false">KEYS</button>
     </span>
   </div>
@@ -127,11 +139,13 @@ _PAGE = """<!doctype html>
   <div class="in">
     <button id="mic" class="mic-btn" aria-pressed="false" aria-label="MIC — activate to listen">MIC</button>
     <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
-    <input id="msg" placeholder="command or use MIC" autocomplete="off">
+    <input id="msg" placeholder="command or use MIC" autocomplete="off" role="combobox"
+           aria-expanded="false" aria-controls="slashPop" aria-autocomplete="list">
     <button id="send">EXECUTE</button>
     <button id="sound" class="sound-btn" aria-pressed="true" aria-label="VOL — voice output on">VOL</button>
     <button id="motion" class="motion-btn" aria-pressed="true" aria-label="MOTION — pause interface motion">MOTION</button>
   </div>
+  <div id="slashPop" class="slash-pop" role="listbox" aria-label="Command menu" hidden></div>
 </main>
 
 <div class="waveform" aria-hidden="true">
@@ -152,7 +166,7 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="memClose">CLOSE</button>
   </div>
   <p class="mem-count" id="memCount">0 FACTS · 0 PENDING</p>
-  <ul class="mem-list" id="memList"></ul>
+  <ul class="mem-list" id="memList" tabindex="0" aria-label="Stored facts"></ul>
 </aside>
 
 <div id="keysOverlay" class="keys-overlay" aria-label="Keyboard shortcuts">
@@ -171,6 +185,15 @@ _PAGE = """<!doctype html>
   </dl>
 </div>
 </div>
+
+<aside id="toolsDrawer" class="mem-drawer" aria-label="Tool registry">
+  <div class="mem-head">
+    <p class="rail-label">TOOL REGISTRY</p>
+    <button type="button" class="head-btn" id="toolsClose">CLOSE</button>
+  </div>
+  <p class="mem-count" id="toolsCount">0 REGISTERED</p>
+  <ul class="mem-list tool-list" id="toolsList" tabindex="0" aria-label="Registered tools"></ul>
+</aside>
 
 <script src="/static/gsap.min.js"></script>
 <script type="module" src="/static/hud.js"></script>
@@ -341,6 +364,39 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({"forgotten": bool(gone)})
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/remember":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    key = str(data.get("key", "")).strip()
+                    value = str(data.get("value", "")).strip()
+                    if not key or not value:
+                        self._json({"error": "missing key or value"}, 400)
+                        return
+                    with assistant._lock:
+                        assistant.memory.remember(key, value)
+                    self._json({"stored": True, "key": key, "value": value})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/clear":
+                try:
+                    with assistant._lock:
+                        cleared = assistant.memory.clear_history()
+                except Exception:
+                    cleared = 0
+                self._json({"cleared": int(cleared)})
+            elif self.path == "/api/tools":
+                try:
+                    with assistant._lock:
+                        reg = getattr(assistant, "registry", None)
+                        specs = list(reg.tools.values()) if reg is not None else []
+                    tools = [
+                        {"name": s.name, "risk": s.risk, "description": s.description}
+                        for s in sorted(specs, key=lambda s: (s.risk, s.name))
+                    ]
+                except Exception:
+                    tools = []
+                self._json({"tools": tools})
             else:
                 self._json({"error": "not found"}, 404)
 

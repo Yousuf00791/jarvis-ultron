@@ -525,6 +525,7 @@ function logEvent(text) {
 function recordTurn(ms) {
   turns++;
   if (typeof ms === 'number' && isFinite(ms)) latencyMs = Math.max(0, Math.round(ms));
+  if (latencyMs != null) pushTrend('lat', latencyMs);
   paintSession();
   logEvent('TURN ' + String(turns).padStart(2, '0'));
 }
@@ -876,6 +877,7 @@ async function updateTelemetry() {
       for (let i = 0; i < pips; i++) mCpu.appendChild(document.createElement('i'));
     }
     if (mMem) mMem.style.width = Math.max(0, Math.min(100, Number(d.memory_percent) || 0)) + '%';
+    pushTrend('mem', Number(d.memory_percent) || 0);
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
     const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
@@ -890,6 +892,13 @@ async function sendChat() {
   if (!text || chatBusy) return;
   if (cmdHistory[cmdHistory.length - 1] !== text) cmdHistory.push(text);
   histCaret = cmdHistory.length;
+  /* Slash directives are handled locally; they never reach the brain. */
+  if (text.charAt(0) === '/') {
+    input.value = '';
+    hideSlash();
+    execSlash(text);
+    return;
+  }
   const hadFocus = document.activeElement === input;
   chatBusy = true;
   input.value = '';
@@ -1020,8 +1029,28 @@ document.querySelectorAll('.mode-btn').forEach(b => {
 
 document.getElementById('send').onclick = sendChat;
 document.getElementById('msg').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.isComposing) { sendChat(); return; }
+  if (e.key === 'Escape' && slashPop && !slashPop.hidden) { e.stopPropagation(); hideSlash(); return; }
+  if (e.key === 'Enter' && !e.isComposing) {
+    if (slashPop && !slashPop.hidden && slashMatches.length) { e.preventDefault(); chooseSlash(slashIdx); return; }
+    sendChat(); return;
+  }
   if (e.isComposing) return;
+  /* The command menu owns the arrows while it is open. */
+  if (slashPop && !slashPop.hidden && slashMatches.length) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      slashIdx = (slashIdx + 1) % slashMatches.length;
+      highlightSlash();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      slashIdx = (slashIdx - 1 + slashMatches.length) % slashMatches.length;
+      highlightSlash();
+      return;
+    }
+    if (e.key === 'Tab') { e.preventDefault(); chooseSlash(slashIdx); return; }
+  }
   /* Recall: the command line replays this session's directives. */
   if (e.key === 'ArrowUp' && cmdHistory.length) {
     e.preventDefault();
@@ -1160,8 +1189,7 @@ function setFocus(on) {
   logEvent(on ? 'FOCUS ENGAGED' : 'FOCUS RELEASED');
 }
 
-const exportBtn = document.getElementById('exportBtn');
-exportBtn && (exportBtn.onclick = async () => {
+async function exportTranscript() {
   const d = await fetchJson('/api/transcript', {}, 6000).catch(() => null);
   const rows = (d && d.history) || [];
   const head = ['# JARVIS // ULTRON - SESSION TRANSCRIPT', '# exported ' + new Date().toISOString(), ''];
@@ -1181,7 +1209,10 @@ exportBtn && (exportBtn.onclick = async () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   notice('TRANSCRIPT EXPORTED - ' + rows.length + ' LINES', 'Transcript exported. ' + rows.length + ' lines.');
-});
+}
+
+const exportBtn = document.getElementById('exportBtn');
+exportBtn && (exportBtn.onclick = exportTranscript);
 
 memBtn && (memBtn.onclick = () => setMemory(!memDrawer.classList.contains('open')));
 const memClose = document.getElementById('memClose');
@@ -1191,12 +1222,285 @@ const keysClose = document.getElementById('keysClose');
 keysClose && (keysClose.onclick = () => setLegend(false));
 focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
 
+/* ---- Tool registry: every action the assistant can actually take ---- */
+const toolsBtn = document.getElementById('toolsBtn');
+const toolsDrawer = document.getElementById('toolsDrawer');
+const toolsList = document.getElementById('toolsList');
+const toolsCount = document.getElementById('toolsCount');
+
+async function renderTools() {
+  const d = await fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null);
+  if (!d || !toolsList) return;
+  const tools = d.tools || [];
+  if (toolsCount) toolsCount.textContent = tools.length + ' REGISTERED';
+  toolsList.replaceChildren();
+  tools.forEach(t => {
+    const li = document.createElement('li');
+    const k = document.createElement('span');
+    k.className = 'mem-key';
+    k.textContent = t.name;
+    const v = document.createElement('span');
+    v.className = 'mem-val';
+    v.textContent = t.description || 'no description';
+    const r = document.createElement('span');
+    r.className = 'risk ' + (t.risk || 'safe');
+    r.textContent = String(t.risk || 'safe').toUpperCase();
+    li.append(k, v, r);
+    toolsList.append(li);
+  });
+  if (!tools.length) {
+    const li = document.createElement('li');
+    li.className = 'mem-empty';
+    li.textContent = 'NO TOOLS REGISTERED';
+    toolsList.append(li);
+  }
+}
+
+function setTools(open) {
+  if (!toolsDrawer || !toolsBtn) return;
+  toolsDrawer.classList.toggle('open', open);
+  toolsBtn.setAttribute('aria-expanded', String(open));
+  if (open) { setMemory(false); setLegend(false); renderTools(); }
+}
+toolsBtn && (toolsBtn.onclick = () => setTools(!toolsDrawer.classList.contains('open')));
+
+/* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
+const trendData = { mem: [], lat: [], fps: [] };
+const TREND_MAX = 48;
+const trendValue = { mem: 'trMemV', lat: 'trLatV', fps: 'trFpsV' };
+
+function pushTrend(key, value) {
+  if (typeof value !== 'number' || !isFinite(value)) return;
+  const arr = trendData[key];
+  if (!arr) return;
+  arr.push(value);
+  if (arr.length > TREND_MAX) arr.shift();
+  drawTrend(key);
+  const label = document.getElementById(trendValue[key]);
+  if (label) label.textContent = key === 'lat' ? String(Math.round(value)) : String(Math.round(value)) + (key === 'mem' ? '%' : '');
+}
+
+function drawTrend(key) {
+  const id = 'tr' + key.charAt(0).toUpperCase() + key.slice(1);
+  const cv = document.getElementById(id);
+  if (!cv || !cv.getContext) return;
+  const data = trendData[key];
+  const w = cv.width;
+  const h = cv.height;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (data.length < 2) return;
+  const hi = Math.max.apply(null, data);
+  const lo = Math.min.apply(null, data);
+  const span = Math.max(hi - lo, hi * 0.08, 1);
+  const x = i => (i / (TREND_MAX - 1)) * (w - 3) + 1.5;
+  const y = v => h - 3 - ((v - lo) / span) * (h - 8);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(data[0]));
+  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+  ctx.lineTo(x(data.length - 1), h);
+  ctx.lineTo(x(0), h);
+  ctx.closePath();
+  ctx.globalAlpha = 0.26;
+  ctx.fillStyle = accent;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(data[0]));
+  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x(data.length - 1), y(data[data.length - 1]), 2.2, 0, Math.PI * 2);
+  ctx.fillStyle = accent;
+  ctx.fill();
+}
+
+/* ---- Slash command layer ---- */
+const COMMANDS = [
+  { cmd: '/status', desc: 'core, memory and session readout', tag: 'READ' },
+  { cmd: '/remember', desc: '/remember <key> <value>', tag: 'STORE', args: true },
+  { cmd: '/forget', desc: '/forget <key>', tag: 'DROP', args: true },
+  { cmd: '/clear', desc: 'wipe the directive log', tag: 'WIPE' },
+  { cmd: '/export', desc: 'download this session as text', tag: 'SAVE' },
+  { cmd: '/memory', desc: 'open the memory store', tag: 'OPEN' },
+  { cmd: '/tools', desc: 'open the tool registry', tag: 'OPEN' },
+  { cmd: '/keys', desc: 'open the key legend', tag: 'OPEN' },
+  { cmd: '/focus', desc: 'toggle focus mode', tag: 'TOGGLE' },
+  { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
+  { cmd: '/mute', desc: 'toggle voice output', tag: 'TOGGLE' },
+  { cmd: '/persona', desc: '/persona jarvis | friday | ultron', tag: 'SWITCH', args: true },
+  { cmd: '/help', desc: 'list every command', tag: 'LIST' },
+];
+
+const slashPop = document.getElementById('slashPop');
+const msgInput = document.getElementById('msg');
+let slashMatches = [];
+let slashIdx = 0;
+msgInput && msgInput.addEventListener('input', () => renderSlash(msgInput.value));
+msgInput && msgInput.addEventListener('blur', () => setTimeout(hideSlash, 160));
+
+function hideSlash() {
+  if (!slashPop) return;
+  slashPop.hidden = true;
+  slashMatches = [];
+  slashIdx = 0;
+  if (msgInput) {
+    msgInput.setAttribute('aria-expanded', 'false');
+    msgInput.removeAttribute('aria-activedescendant');
+  }
+}
+
+function renderSlash(value) {
+  if (!slashPop || !msgInput) return;
+  if (!value || value.charAt(0) !== '/' || /\s/.test(value)) { hideSlash(); return; }
+  const head = value.trim().toLowerCase();
+  slashMatches = COMMANDS.filter(c => c.cmd.indexOf(head) === 0);
+  if (!slashMatches.length) { hideSlash(); return; }
+  if (slashIdx >= slashMatches.length) slashIdx = 0;
+  slashPop.replaceChildren();
+  slashMatches.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'slash-item';
+    b.id = 'slash-opt-' + i;
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(i === slashIdx));
+    const k = document.createElement('b');
+    k.textContent = c.cmd;
+    const s = document.createElement('span');
+    s.textContent = c.desc;
+    const t = document.createElement('kbd');
+    t.textContent = c.tag;
+    b.append(k, s, t);
+    b.onclick = () => chooseSlash(i);
+    slashPop.append(b);
+  });
+  slashPop.hidden = false;
+  msgInput.setAttribute('aria-expanded', 'true');
+  msgInput.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
+}
+
+function highlightSlash() {
+  if (!slashPop || slashPop.hidden) return;
+  [...slashPop.children].forEach((b, i) => b.setAttribute('aria-selected', String(i === slashIdx)));
+  msgInput.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
+  const active = slashPop.children[slashIdx];
+  if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+}
+
+function chooseSlash(i) {
+  const item = slashMatches[i];
+  if (!item || !msgInput) return;
+  if (item.args) {
+    /* Commands that take arguments hand the line back with the prefix in place. */
+    msgInput.value = item.cmd + ' ';
+    msgInput.focus();
+    hideSlash();
+    return;
+  }
+  msgInput.value = item.cmd;
+  hideSlash();
+  sendChat();
+}
+
+async function execSlash(raw) {
+  const parts = raw.trim().split(/\s+/);
+  const name = (parts[0] || '').toLowerCase();
+  const args = parts.slice(1);
+  const input = document.getElementById('msg');
+  const usage = text => notice('USAGE - ' + text, 'Usage: ' + text);
+
+  if (name === '/status') {
+    const [t, s] = await Promise.all([
+      fetchJson('/api/telemetry', {}, 5000).catch(() => null),
+      fetchJson('/api/state', {}, 5000).catch(() => null),
+    ]);
+    const mem = t ? t.memory_percent + '%' : '--';
+    const disk = t ? t.disk_used_gb + ' / ' + t.disk_total_gb + ' GB' : '--';
+    const mode = s ? s.display : state.display;
+    line('CORE ' + mode + ' // TURNS ' + String(turns).padStart(2, '0')
+      + ' // LATENCY ' + (latencyMs == null ? '--' : latencyMs) + 'ms'
+      + ' // MEM ' + mem + ' // DISK ' + disk
+      + ' // FACTS ' + (await memoryCount()), mode, 'ai');
+    return;
+  }
+  if (name === '/remember') {
+    if (args.length < 2) return usage('/remember <key> <value>');
+    const key = args[0];
+    const value = args.slice(1).join(' ');
+    const r = await fetchJson('/api/remember', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value }),
+    }, 6000).catch(() => null);
+    if (r && r.stored) {
+      line('Noted: ' + key + ' = ' + value, state.display, 'ai');
+      if (memDrawer && memDrawer.classList.contains('open')) renderMemory();
+    } else notice('STORE FAILED - retry.', 'Store failed. Retry.');
+    return;
+  }
+  if (name === '/forget') {
+    if (args.length < 1) return usage('/forget <key>');
+    const r = await fetchJson('/api/forget', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: args.join(' ') }),
+    }, 6000).catch(() => null);
+    if (r && r.forgotten) {
+      line('Dropped: ' + args.join(' '), state.display, 'ai');
+      if (memDrawer && memDrawer.classList.contains('open')) renderMemory();
+    } else notice('NOT STORED - nothing to drop.', 'Not stored. Nothing to drop.');
+    return;
+  }
+  if (name === '/clear') {
+    const r = await fetchJson('/api/clear', { method: 'POST' }, 6000).catch(() => null);
+    document.getElementById('log').replaceChildren();
+    document.getElementById('partial').textContent = '';
+    const standby = document.getElementById('standby');
+    if (standby) standby.classList.remove('hidden');
+    document.body.classList.remove('has-lines');
+    requestAnimationFrame(resize);
+    notice('DIRECTIVE LOG CLEARED - ' + ((r && r.cleared) || 0) + ' LINES',
+      'Directive log cleared.');
+    return;
+  }
+  if (name === '/export') { exportTranscript(); return; }
+  if (name === '/memory') { setMemory(!memDrawer.classList.contains('open')); return; }
+  if (name === '/tools') { setTools(!toolsDrawer.classList.contains('open')); return; }
+  if (name === '/keys') { setLegend(!keysOverlay.classList.contains('open')); return; }
+  if (name === '/focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
+  if (name === '/motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
+  if (name === '/mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
+  if (name === '/persona') {
+    const want = (args[0] || '').toLowerCase();
+    if (!['jarvis', 'friday', 'ultron'].includes(want)) return usage('/persona jarvis | friday | ultron');
+    const btn = document.querySelector('.mode-btn[data-mode="' + want + '"]');
+    if (btn && !btn.classList.contains('active')) btn.click();
+    return;
+  }
+  if (name === '/help') {
+    line(COMMANDS.map(c => c.cmd).join('   '), 'SYSTEM', 'ai');
+    notice('TYPE / FOR THE COMMAND MENU', 'Type slash for the command menu.');
+    return;
+  }
+  notice('UNKNOWN COMMAND - TRY /help', 'Unknown command. Try slash help.');
+  if (input) input.value = '';
+}
+
+async function memoryCount() {
+  const d = await fetchJson('/api/memory', {}, 5000).catch(() => null);
+  return d ? (d.facts || []).length : 0;
+}
+
 /* Keyboard: 1/2/3 switch persona, "/" jumps to the command line,
-   M/F/? open the store, focus mode and the legend, Esc closes overlays. */
+   M/F/T/? open the store, focus, tools and the legend, Esc closes overlays. */
 const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
 function closeOverlays() {
   setMemory(false);
   setLegend(false);
+  setTools(false);
 }
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1214,6 +1518,8 @@ document.addEventListener('keydown', e => {
     setMemory(!memDrawer.classList.contains('open'));
   } else if (e.key === 'f' || e.key === 'F') {
     setFocus(!document.body.classList.contains('focus-mode'));
+  } else if (e.key === 't' || e.key === 'T') {
+    setTools(!toolsDrawer.classList.contains('open'));
   } else if (e.key === '?') {
     setLegend(!keysOverlay.classList.contains('open'));
   }
@@ -1299,7 +1605,9 @@ function animate() {
     fpsFrames++;
     const now = performance.now();
     if (now - fpsLast >= 500) {
-      if (fpsEl) fpsEl.textContent = String(Math.round(fpsFrames * 1000 / (now - fpsLast)));
+      const fpsNow = Math.round(fpsFrames * 1000 / (now - fpsLast));
+      if (fpsEl) fpsEl.textContent = String(fpsNow);
+      pushTrend('fps', fpsNow);
       fpsFrames = 0;
       fpsLast = now;
     }
