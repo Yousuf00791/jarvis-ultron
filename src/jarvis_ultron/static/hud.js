@@ -466,6 +466,7 @@ let modeSeq = 0;
 let pendingAiLine = null;
 let objectUrl = null;
 let voiceEnergy = 0;
+let lastOutPct = 34;        // coOut callout only repaints on a real change
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
@@ -489,6 +490,7 @@ if (vuEl) for (let i = 0; i < 12; i++) { const bar = document.createElement('i')
 const sTurns = document.getElementById('sTurns');
 const sLatency = document.getElementById('sLatency');
 const sUptime = document.getElementById('sUptime');
+const coOut = document.getElementById('coOut');
 const turnMeta = document.getElementById('turnMeta');
 const mCpu = document.getElementById('mCpu');
 const mMem = document.getElementById('mMem');
@@ -504,6 +506,9 @@ let histCaret = 0;
 let histDraft = '';
 let latencyMs = null;
 let loggedMode = null;
+let linkUp = true;          // refresh() link transitions
+let remSeen = 0;            // updateTelemetry() pending-reminder changes
+let memSeen = -1;           // updateTelemetry() first sample / real movement
 const sessionStart = Date.now();
 function paintSession() {
   const label = String(turns).padStart(2, '0');
@@ -511,16 +516,30 @@ function paintSession() {
   if (turnMeta) turnMeta.textContent = label;
   if (sLatency) sLatency.textContent = latencyMs == null ? '--' : String(latencyMs);
 }
-function logEvent(text) {
+/* Compact rail labels for the activity stream. */
+const ACTIVITY_TAG = {
+  idle: 'IDLE', listening: 'LISTENING', thinking: 'THINKING', speaking: 'SPEAKING',
+};
+function logEvent(text, kind) {
   if (!sLog) return;
   const d = new Date();
   const stamp = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const top = sLog.firstElementChild;
+  const topText = top && top.lastElementChild;
+  /* The rail is a live stream, not a tally: a repeated event re-stamps the
+     current entry instead of flooding the list with duplicates. */
+  if (topText && topText.textContent === text) {
+    const live = top.firstElementChild;
+    if (live) live.textContent = stamp;
+    return;
+  }
   const li = document.createElement('li');
+  if (kind) li.className = 'k-' + kind;
   const b = document.createElement('b'); b.textContent = stamp;
   const sp = document.createElement('span'); sp.textContent = text;
   li.append(b, sp);
   sLog.prepend(li);
-  while (sLog.children.length > 5) sLog.removeChild(sLog.lastChild);
+  while (sLog.children.length > 6) sLog.removeChild(sLog.lastChild);
 }
 function recordTurn(ms) {
   turns++;
@@ -713,7 +732,9 @@ function setState(next) {
   /* One polite channel: announce intent states only. Going back to idle is
      either self-evident or covered by the notice that caused it. */
   if (next === 'listening' || next === 'thinking') announce(state.display + ' is ' + next);
-  if (next !== 'idle') logEvent(next.toUpperCase());
+  /* Every transition is an event — including the drift back to idle, which is
+     what keeps the activity rail moving without the user asking for it. */
+  logEvent(ACTIVITY_TAG[next] || next.toUpperCase());
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
@@ -858,9 +879,23 @@ function applyState(s) {
 async function refresh() {
   const seq = ++refreshSeq;
   let next;
-  try { next = await fetchJson('/api/state', {}, 5000); } catch (e) { return; }
+  try { next = await fetchJson('/api/state', {}, 5000); } catch (e) {
+    if (seq !== refreshSeq) return;
+    /* Log the transition once, never on every failed poll. */
+    if (linkUp) { linkUp = false; logEvent('LINK LOST', 'alert'); setLink(false); }
+    return;
+  }
   if (seq !== refreshSeq) return;
+  if (!linkUp) { linkUp = true; logEvent('LINK RESTORED'); setLink(true); }
   applyState(next);
+}
+
+/* Link health is a visible condition, not just a log line: the voice-link
+   meter and the system meta flag go red while the backend is unreachable. */
+function setLink(up) {
+  document.body.classList.toggle('link-down', !up);
+  const meta = document.getElementById('sysMeta');
+  if (meta) meta.textContent = up ? 'SYS // ONLINE' : 'SYS // OFFLINE';
 }
 
 async function updateTelemetry() {
@@ -878,10 +913,20 @@ async function updateTelemetry() {
     }
     if (mMem) mMem.style.width = Math.max(0, Math.min(100, Number(d.memory_percent) || 0)) + '%';
     pushTrend('mem', Number(d.memory_percent) || 0);
+    /* Telemetry is the heartbeat: report the first sample and then only real
+       movement, so the rail proves it is alive without becoming a metronome. */
+    const memNow = Number(d.memory_percent) || 0;
+    if (memSeen < 0) { memSeen = memNow; logEvent('CORE NOMINAL'); }
+    else if (Math.abs(memNow - memSeen) >= 4) { memSeen = memNow; logEvent('MEM ' + memNow + '%'); }
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
     const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
     document.getElementById('reminders').textContent = rem.pending.length ? rem.pending.length + ' PENDING' : '';
+    const pending = (rem.pending || []).length;
+    if (pending !== remSeen) {
+      logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
+      remSeen = pending;
+    }
   } catch (e) { /* non-critical */ }
 }
 
@@ -927,6 +972,9 @@ async function sendChat() {
     send.disabled = false;
     /* Only return focus if the user was in the input, never steal it from MIC or VOL. */
     if (hadFocus) input.focus();
+    /* A suggested directive runs from a chip that leaves with the standby card;
+       hand the command line back instead of dropping focus onto <body>. */
+    else if (!document.activeElement || document.activeElement === document.body) input.focus();
     if (!delivered && activity === 'thinking') setState('idle');
   }
 }
@@ -956,6 +1004,7 @@ async function listenOnce() {
     mic.setAttribute('aria-pressed', 'false');
     mic.setAttribute('aria-label', 'MIC — activate to listen');
     document.getElementById('partial').textContent = '';
+    logEvent('MIC CLOSED');
     notice('LISTENING STOPPED', 'Listening stopped.');
     setState('idle');
     return;
@@ -970,6 +1019,7 @@ async function listenOnce() {
   mic.setAttribute('aria-pressed', 'true');
   mic.setAttribute('aria-label', 'MIC — listening, activate to stop');
   document.getElementById('partial').textContent = 'listening...';
+  logEvent('MIC OPEN');
   setState('listening');
   const timer = setInterval(pollPartial, 600);
   try {
@@ -997,6 +1047,7 @@ async function listenOnce() {
       mic.setAttribute('aria-pressed', 'false');
       mic.setAttribute('aria-label', 'MIC — activate to listen');
       document.getElementById('partial').textContent = '';
+      logEvent('MIC CLOSED');
       if (activity !== 'idle') scheduleIdle(900);
     }
   }
@@ -1080,7 +1131,9 @@ function syncMotionButton() {
   if (!motionBtn) return;
   const off = motionOff();
   motionBtn.setAttribute('aria-pressed', String(!off));
-  motionBtn.setAttribute('aria-label', off ? 'MOTION — resume interface motion' : 'MOTION — pause interface motion');
+  /* The accessible name carries the visible label too: when the button reads
+     STILL the name must contain STILL, or it fails label-content-name-mismatch. */
+  motionBtn.setAttribute('aria-label', off ? 'STILL — resume interface motion' : 'MOTION — pause interface motion');
   motionBtn.textContent = off ? 'STILL' : 'MOTION';
   document.body.classList.toggle('motion-paused', off);
   if (off) {
@@ -1103,7 +1156,8 @@ document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
     const input = document.getElementById('msg');
     input.value = h.dataset.hint;
-    input.focus();
+    /* A suggested directive runs on click — it is a command, not a draft. */
+    sendChat();
   };
 });
 /* ---- Deck tools: memory store, transcript export, focus mode, key legend ---- */
@@ -1413,11 +1467,16 @@ async function execSlash(raw) {
   const args = parts.slice(1);
   const input = document.getElementById('msg');
   const usage = text => notice('USAGE - ' + text, 'Usage: ' + text);
+  /* Directives are events too — the rail should show what was run, not just
+     what the brain answered. */
+  logEvent('CMD ' + name, 'cmd');
 
   if (name === '/status') {
-    const [t, s] = await Promise.all([
+    const [t, s, rem, tools] = await Promise.all([
       fetchJson('/api/telemetry', {}, 5000).catch(() => null),
       fetchJson('/api/state', {}, 5000).catch(() => null),
+      fetchJson('/api/reminders', {}, 5000).catch(() => null),
+      fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null),
     ]);
     const mem = t ? t.memory_percent + '%' : '--';
     const disk = t ? t.disk_used_gb + ' / ' + t.disk_total_gb + ' GB' : '--';
@@ -1426,6 +1485,10 @@ async function execSlash(raw) {
       + ' // LATENCY ' + (latencyMs == null ? '--' : latencyMs) + 'ms'
       + ' // MEM ' + mem + ' // DISK ' + disk
       + ' // FACTS ' + (await memoryCount()), mode, 'ai');
+    line('UPTIME ' + uptimeText() + ' // LINK ' + (linkUp ? 'OK' : 'DOWN')
+      + ' // TOOLS ' + (tools ? (tools.tools || []).length : '--')
+      + ' // PENDING ' + (rem ? (rem.pending || []).length : '--')
+      + ' // LOG ' + (sLog ? sLog.children.length : 0) + ' EVENTS', mode, 'ai');
     return;
   }
   if (name === '/remember') {
@@ -1495,7 +1558,8 @@ async function memoryCount() {
 }
 
 /* Keyboard: 1/2/3 switch persona, "/" jumps to the command line,
-   M/F/T/? open the store, focus, tools and the legend, Esc closes overlays. */
+   M/F/T/V/? open the store, focus, tools, voice capture and the legend,
+   Esc closes overlays. */
 const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
 function closeOverlays() {
   setMemory(false);
@@ -1520,6 +1584,10 @@ document.addEventListener('keydown', e => {
     setFocus(!document.body.classList.contains('focus-mode'));
   } else if (e.key === 't' || e.key === 'T') {
     setTools(!toolsDrawer.classList.contains('open'));
+  } else if (e.key === 'v' || e.key === 'V') {
+    e.preventDefault();
+    const mic = document.getElementById('mic');
+    if (mic) mic.click();
   } else if (e.key === '?') {
     setLegend(!keysOverlay.classList.contains('open'));
   }
@@ -1651,6 +1719,12 @@ function animate() {
     rootStyle.setProperty('--py', pyNow.toFixed(3));
     /* Root-level voice energy drives the status-island signal meter. */
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+    /* The voice-core callout reports the same energy instead of a fixed number. */
+    const outPct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
+    if (coOut && outPct !== lastOutPct) {
+      lastOutPct = outPct;
+      coOut.textContent = 'OUTPUT ' + outPct + '%';
+    }
     /* The floor light pool breathes with voice energy. */
     if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     composer.render();
@@ -1677,15 +1751,18 @@ function boot() {
     .from('.mode-btn', { x: -12, opacity: 0, stagger: 0.06, duration: 0.3 }, '-=.1');
 }
 
+function uptimeText() {
+  const up = Math.max(0, Math.floor((Date.now() - sessionStart) / 1000));
+  const p = n => String(n).padStart(2, '0');
+  const hh = Math.floor(up / 3600);
+  return (hh ? p(hh) + ':' : '') + p(Math.floor(up / 60) % 60) + ':' + p(up % 60);
+}
+
 function updateClock() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
   if (clockEl) clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
-  if (sUptime) {
-    const up = Math.max(0, Math.floor((Date.now() - sessionStart) / 1000));
-    const hh = Math.floor(up / 3600);
-    sUptime.textContent = (hh ? p(hh) + ':' : '') + p(Math.floor(up / 60) % 60) + ':' + p(up % 60);
-  }
+  if (sUptime) sUptime.textContent = uptimeText();
 }
 updateClock();
 setInterval(updateClock, 1000);
@@ -1694,6 +1771,9 @@ syncMotionButton();
 applyColor('#5ff2ff', true);
 animate();
 boot();
+logEvent('HUD ONLINE');
+/* The session opens idle; say so once so the rail is never empty at start. */
+logEvent(ACTIVITY_TAG[activity] || activity.toUpperCase());
 notice('COMMAND INTERFACE ONLINE - AWAITING INPUT', 'Command interface online. Awaiting input.');
 refresh();
 updateTelemetry();

@@ -195,6 +195,42 @@ class TestP1VisualRedesign(unittest.TestCase):
                        "e.key === 't'", 'aria-activedescendant'):
             self.assertIn(marker, JS)
 
+    def test_v10_continuous_activity_stream(self):
+        """The ACTIVITY rail must stream on its own, not only on user requests."""
+        for marker in ('const ACTIVITY_TAG = {', 'logEvent(ACTIVITY_TAG[next]',
+                       "logEvent('HUD ONLINE')", "logEvent('LINK LOST', 'alert')",
+                       "logEvent('LINK RESTORED')", "logEvent('MIC OPEN')",
+                       "logEvent('MIC CLOSED')", "logEvent('CMD ' + name, 'cmd')",
+                       'let linkUp = true;', 'let remSeen = 0;', 'let memSeen = -1;',
+                       "logEvent('CORE NOMINAL')", 'logEvent(ACTIVITY_TAG[activity]',
+                       'topText.textContent === text',
+                       'while (sLog.children.length > 6)'):
+            self.assertIn(marker, JS)
+        # idle is an event too, and no duplicate flood: same text re-stamps.
+        self.assertNotIn("if (next !== 'idle') logEvent(", JS)
+        self.assertIn("idle: 'IDLE'", JS)
+        self.assertIn("pending ? String(pending) + ' PENDING'", JS)
+
+    def test_v10_dashboard_surface(self):
+        """Link health, live callouts, runnable hints and the V hotkey."""
+        for marker in ('id="sysMeta"', '<kbd>V</kbd>', 'voice capture'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.session-log li.k-cmd span', '.session-log li.k-alert span',
+                       'body.link-down .link-bars i', 'body.link-down .hud-meta.left span',
+                       'body.motion-paused .session-log li',
+                       'body.link-down .status-island i'):
+            self.assertIn(marker, CSS)
+        for marker in ('function setLink(up)', "classList.toggle('link-down', !up)",
+                       "meta.textContent = up ? 'SYS // ONLINE' : 'SYS // OFFLINE'",
+                       "logEvent('LINK LOST', 'alert')", "logEvent('CMD ' + name, 'cmd')",
+                       'function uptimeText()', "'UPTIME ' + uptimeText()",
+                       'const coOut = document.getElementById', 'lastOutPct',
+                       "'OUTPUT ' + outPct", "e.key === 'v'", 'mic.click()',
+                       'A suggested directive runs on click'):
+            self.assertIn(marker, JS)
+        self.assertIn('input.value = h.dataset.hint;', JS)
+        self.assertIn('sendChat();', JS.split('input.value = h.dataset.hint;')[1])
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

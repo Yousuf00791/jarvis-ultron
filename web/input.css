@@ -373,6 +373,11 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .session-log li b { flex:0 0 auto; font-weight:500; font-size:8px; color:color-mix(in srgb,var(--c) 70%,var(--muted));
   font-variant-numeric:tabular-nums; }
 .session-log li span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+/* Event kinds: directives read amber, a dropped link reads red. */
+.session-log li.k-cmd span { color:color-mix(in srgb, var(--color-friday) 84%, var(--muted)); }
+.session-log li.k-cmd b { color:color-mix(in srgb, var(--color-friday) 60%, var(--muted)); }
+.session-log li.k-alert span { color:var(--color-ultron); }
+.session-log li.k-alert b { color:color-mix(in srgb, var(--color-ultron) 72%, var(--muted)); }
 @keyframes logIn { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:none; } }
 /* Side instrument rail: autonomy mode, voice link level and pipeline info. */
 .side-instrument { position:fixed; z-index:8; right:38px; top:148px; width:118px; display:flex;
@@ -774,7 +779,7 @@ body.motion-paused .floor-rings::after { display:none !important; }
 body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
 /* Deck tools: a drawer frozen at frame 0 is an invisible drawer, so motion-off drops the entrance. */
 body.motion-paused .mem-drawer.open,body.motion-paused .keys-overlay.open,
-body.motion-paused .mem-list li { animation:none !important; }
+body.motion-paused .mem-list li,body.motion-paused .session-log li { animation:none !important; }
 /* Callouts are annotations, not motion: they simply render at rest. */
 body.motion-paused .callout { animation:none !important; opacity:1 !important; transform:none !important; }
 
@@ -833,3 +838,13 @@ body.motion-paused .callout { animation:none !important; opacity:1 !important; t
   body.motion-allowed .boot-reticle i:nth-child(4) { animation:bootRing 6s linear infinite reverse !important; }
   body.motion-allowed .radar { transform:translate(-50%,-50%) translate3d(calc(var(--px,0) * -14px), calc(var(--py,0) * -9px), 0) !important; }
 }
+
+/* Link health: while the backend is unreachable the voice-link meter drops and
+   the system meta flag goes red. Declared last so it beats the motion rules. */
+body.link-down .link-bars i { --b:.14; animation:none !important;
+  background:linear-gradient(to top,color-mix(in srgb,var(--color-ultron) 40%,transparent),var(--color-ultron));
+  box-shadow:0 0 6px color-mix(in srgb,var(--color-ultron) 50%,transparent); }
+body.link-down .hud-meta.left span { color:var(--color-ultron); }
+body.link-down .hud-meta.left b { background:var(--color-ultron); box-shadow:0 0 8px var(--color-ultron); }
+body.link-down .si-sweep { opacity:.25; }
+body.link-down .status-island i { background:var(--color-ultron); box-shadow:0 0 10px var(--color-ultron); }

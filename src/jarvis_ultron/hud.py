@@ -42,7 +42,7 @@ _PAGE = """<!doctype html>
 <div class="grain" aria-hidden="true"></div>
 <div class="scanline" aria-hidden="true"></div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<div class="hud-meta left" aria-hidden="true"><b></b>SYS // ONLINE</div>
+<div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
@@ -179,6 +179,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>/</kbd></dt><dd>focus command line</dd></div>
     <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>command history</dd></div>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
+    <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>close overlays</dd></div>
