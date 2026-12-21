@@ -29,7 +29,7 @@ _PAGE = """<!doctype html>
 </head>
 <body class="bg-base-100 text-base-content state-idle">
 <a class="skip-link" href="#log">Skip to conversation</a>
-<div id="bg" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
+<div id="bg" aria-hidden="true"></div><div class="aura" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="grain" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 
@@ -56,10 +56,10 @@ _PAGE = """<!doctype html>
   <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
 <aside class="mode-rail" aria-label="Persona selection">
-  <p class="rail-label">PERSONA</p>
-  <button class="mode-btn active" data-mode="jarvis" aria-pressed="true">JARVIS</button>
-  <button class="mode-btn" data-mode="friday" aria-pressed="false">FRIDAY</button>
-  <button class="mode-btn" data-mode="ultron" aria-pressed="false">ULTRON</button>
+  <p class="rail-label" aria-hidden="true">PERSONA</p>
+  <button class="mode-btn active" data-mode="jarvis" aria-pressed="true"><svg class="mode-glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.4"/><circle cx="10" cy="10" r="2" class="fill"/></svg><span class="mode-name">JARVIS</span><kbd aria-hidden="true">1</kbd></button>
+  <button class="mode-btn" data-mode="friday" aria-pressed="false"><svg class="mode-glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.4" cy="10" r="4.7"/><circle cx="12.6" cy="10" r="4.7"/><circle cx="10" cy="10" r="1.3" class="fill"/></svg><span class="mode-name">FRIDAY</span><kbd aria-hidden="true">2</kbd></button>
+  <button class="mode-btn" data-mode="ultron" aria-pressed="false"><svg class="mode-glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.4" stroke-dasharray="20 7 9 7"/><circle cx="10" cy="10" r="2" class="fill"/></svg><span class="mode-name">ULTRON</span><kbd aria-hidden="true">3</kbd></button>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">

@@ -20,11 +20,14 @@ const MOTION = {
    ULTRON a cold dense core inside two counter-rotating rings. */
 const PERSONA = {
   jarvis: { spin: 0.4, morph: 0.3, bloom: 0.2, core: '#f4ffff', ring: '#9df9ff',
-    ring2: 0, ticks: 0.55, dust: 0.42, halo: 0.4, ringOpacity: 0.55, ring2Speed: 0 },
+    ring2: 0, ticks: 0.55, dust: 0.42, halo: 0.4, ringOpacity: 0.55, ring2Speed: 0,
+    orbit: 0.46, orbitSpeed: 3.0, glint: 0.26 },
   friday: { spin: 0.85, morph: 0.56, bloom: 0.24, core: '#ffe9c2', ring: '#ffd27a',
-    ring2: 0.3, ticks: 0.22, dust: 0.55, halo: 0.46, ringOpacity: 0.5, ring2Speed: 0.45 },
+    ring2: 0.3, ticks: 0.22, dust: 0.55, halo: 0.46, ringOpacity: 0.5, ring2Speed: 0.45,
+    orbit: 0.56, orbitSpeed: 2.2, glint: 0.3 },
   ultron: { spin: 0.26, morph: 0.14, bloom: 0.3, core: '#ffd9d2', ring: '#ff6a5c',
-    ring2: 0.5, ticks: 0.34, dust: 0.22, halo: 0.34, ringOpacity: 0.58, ring2Speed: 1.7 },
+    ring2: 0.5, ticks: 0.34, dust: 0.22, halo: 0.34, ringOpacity: 0.58, ring2Speed: 1.7,
+    orbit: 0.72, orbitSpeed: 6.4, glint: 0.34 },
 };
 
 /* Ambient Paper Shader backdrop (capped resolution) */
@@ -52,7 +55,7 @@ const canvas = document.getElementById('orb');
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
 renderer.setClearColor(0x000000, 0);
 renderer.setClearAlpha(0);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 camera.position.set(0, 0, 4.6);
@@ -176,44 +179,121 @@ const dustMat = new THREE.PointsMaterial({
 const dust = new THREE.Points(dustGeo, dustMat);
 orb.add(dust);
 
-function ringArc(radius, startDeg, sweepDeg, steps = 22) {
-  const pts = [];
-  for (let i = 0; i <= steps; i++) {
-    const th = (startDeg + sweepDeg * i / steps) * Math.PI / 180;
-    pts.push(new THREE.Vector3(Math.cos(th) * radius, Math.sin(th) * radius, 0));
+/* Light-trail geometry: brightness ramps along each path so arcs read as
+   travelling light rather than flat wireframe. Vertex colour is a grayscale
+   factor multiplied by the material's persona hue (additive: black vanishes). */
+function trailGeometry(items, steps = 56) {
+  const pos = [], col = [];
+  for (const it of items) {
+    let prevP = null, prevC = 0;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const th = (it.start + it.sweep * f) * Math.PI / 180;
+      const px = Math.cos(th) * it.radius, py = Math.sin(th) * it.radius, pz = it.z || 0;
+      const c = it.peak != null
+        ? it.edge + (it.peak - it.edge) * Math.pow(1 - Math.abs(2 * f - 1), 0.8)
+        : it.from + (it.to - it.from) * f;
+      if (prevP) {
+        pos.push(prevP[0], prevP[1], prevP[2], px, py, pz);
+        col.push(prevC, prevC, prevC, c, c, c);
+      }
+      prevP = [px, py, pz]; prevC = c;
+    }
   }
-  return pts;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
 }
-const ringPts = [];
-for (let a = 0; a <= 180; a++) {
-  const th = a / 180 * Math.PI * 2;
-  ringPts.push(new THREE.Vector3(Math.cos(th) * 1.42, Math.sin(th) * 1.42, 0));
+function trailMaterial(color, opacity = 0) {
+  return new THREE.LineBasicMaterial({ color, vertexColors: true, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false });
 }
-const ringMat = new THREE.LineBasicMaterial({ color: 0x9df9ff, transparent: true, opacity: 0.55 });
-orb.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts), ringMat));
-/* The second ring is a segmented orbit: its counter-rotation is readable,
-   unlike a featureless circle turning on its own axis. */
-const ring2Pts = [];
-for (const start of [4, 94, 184, 274]) {
-  const arc = ringArc(1.66, start, 62);
-  for (let i = 0; i < arc.length - 1; i++) ring2Pts.push(arc[i], arc[i + 1]);
-}
-const ring2Mat = new THREE.LineBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0 });
-const ring2 = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ring2Pts), ring2Mat);
+
+/* Main ring: four bright arcs broken at the cardinals — a calibrated instrument ring. */
+const ringItems = [0, 90, 180, 270].map(base => ({
+  radius: 1.42, start: base + 3, sweep: 84, edge: 0.12, peak: 0.92,
+}));
+const ringMat = trailMaterial(0x9df9ff, 0.55);
+orb.add(new THREE.LineSegments(trailGeometry(ringItems), ringMat));
+/* The second ring is a segmented orbit: each arc is a comet trail, so its
+   counter-rotation is readable, unlike a featureless circle turning on its axis. */
+const ring2Items = [4, 94, 184, 274].map(start => ({
+  radius: 1.66, start, sweep: 62, from: 0.06, to: 0.9,
+}));
+const ring2Mat = trailMaterial(0x5ff2ff, 0);
+const ring2 = new THREE.LineSegments(trailGeometry(ring2Items), ring2Mat);
 orb.add(ring2);
 
-/* Instrument ticks between the rings — JARVIS's precision scale. */
-const tickPts = [];
+/* Instrument ticks between the rings — major ticks carry more light. */
+const tickPos = [], tickCol = [];
 for (let i = 0; i < 60; i++) {
   const th = i / 60 * Math.PI * 2;
   const r1 = 1.49;
   const r2 = i % 5 === 0 ? 1.57 : 1.53;
-  tickPts.push(new THREE.Vector3(Math.cos(th) * r1, Math.sin(th) * r1, 0));
-  tickPts.push(new THREE.Vector3(Math.cos(th) * r2, Math.sin(th) * r2, 0));
+  const b = i % 5 === 0 ? 1.0 : 0.42;
+  tickPos.push(Math.cos(th) * r1, Math.sin(th) * r1, 0, Math.cos(th) * r2, Math.sin(th) * r2, 0);
+  tickCol.push(b, b, b, b, b, b);
 }
-const tickMat = new THREE.LineBasicMaterial({ color: 0x9df9ff, transparent: true, opacity: 0.55 });
-const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPts), tickMat);
+const tickGeo = new THREE.BufferGeometry();
+tickGeo.setAttribute('position', new THREE.Float32BufferAttribute(tickPos, 3));
+tickGeo.setAttribute('color', new THREE.Float32BufferAttribute(tickCol, 3));
+const tickMat = trailMaterial(0x9df9ff, 0.55);
+const ticks = new THREE.LineSegments(tickGeo, tickMat);
 orb.add(ticks);
+
+/* Two inclined light-trail orbits give the nucleus real 3D depth: they sweep in
+   front of the cloud and pass behind it. Each group spins in its own plane. */
+const orbitA = new THREE.Group();
+orbitA.rotation.set(1.17, 0, -0.34);
+const orbitAMat = trailMaterial(0x9df9ff, 0.46);
+orbitA.add(new THREE.LineSegments(trailGeometry([
+  { radius: 0.99, start: 14, sweep: 292, from: 0.0, to: 0.95 },
+  { radius: 1.05, start: 200, sweep: 96, from: 0.0, to: 0.4 },
+]), orbitAMat));
+orb.add(orbitA);
+const orbitB = new THREE.Group();
+orbitB.rotation.set(1.27, 0.32, 1.15);
+const orbitBMat = trailMaterial(0x5ff2ff, 0.36);
+orbitB.add(new THREE.LineSegments(trailGeometry([
+  { radius: 1.13, start: 60, sweep: 250, from: 0.0, to: 0.85 },
+]), orbitBMat));
+orb.add(orbitB);
+
+/* Thinking scan: a fast sweep around the instrument ring. */
+const scanMat = trailMaterial(0x5ff2ff, 0);
+const scan = new THREE.LineSegments(trailGeometry([
+  { radius: 1.36, start: 0, sweep: 78, from: 0.0, to: 1.0 },
+]), scanMat);
+orb.add(scan);
+
+/* Anamorphic lens glint: a thin horizontal streak through the core. */
+function makeGlintTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.translate(128, 32);
+  g.scale(1, 0.25);
+  const grd = g.createRadialGradient(0, 0, 0, 0, 0, 126);
+  grd.addColorStop(0, 'rgba(255,255,255,.95)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,.38)');
+  grd.addColorStop(0.6, 'rgba(255,255,255,.09)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.beginPath(); g.arc(0, 0, 126, 0, Math.PI * 2); g.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const glintMat = new THREE.SpriteMaterial({
+  map: makeGlintTexture(), color: 0x5ff2ff, blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.3, depthWrite: false, depthTest: false,
+});
+const glint = new THREE.Sprite(glintMat);
+glint.scale.set(2.35, 0.5, 1);
+glint.position.z = 0.2;
+glint.renderOrder = 4;
+orb.add(glint);
 
 const starGeo = new THREE.BufferGeometry();
 const starPos = [];
@@ -265,6 +345,7 @@ let objectUrl = null;
 let voiceEnergy = 0;
 let haloBase = 0.4;
 let ringBase = 0.55;
+let glintBase = 0.26;
 const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
@@ -389,6 +470,9 @@ function personaFx() {
   ringBase = fx.ringOpacity;
   haloMat.opacity = haloBase;
   ringMat.opacity = ringBase;
+  orbitAMat.opacity = fx.orbit;
+  orbitBMat.opacity = fx.orbit * 0.78;
+  glintBase = fx.glint;
 }
 
 function applyColor(hex, immediate = false) {
@@ -410,8 +494,13 @@ function applyColor(hex, immediate = false) {
     ringMat.color.copy(ring);
     haloMat.color.copy(edge);
   }
-  ring2Mat.color.copy(edge);
-  tickMat.color.copy(ring);
+  /* Every instrument layer follows the persona hue: rings take the ring tone,
+     orbits, glint and scan take the edge tone. */
+  for (const [mat, target] of [[ring2Mat, ring], [tickMat, ring], [orbitAMat, ring],
+                               [orbitBMat, edge], [glintMat, edge], [scanMat, edge]]) {
+    if (animate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
+    else mat.color.copy(target);
+  }
   dustMat.color.copy(ring);
   personaFx();
   /* The backdrop keeps its own palette — only the orb carries persona color. */
@@ -445,6 +534,10 @@ function setState(next) {
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
   else if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; }
+  /* The thinking scan fades in directly when motion is paused so a still frame is honest. */
+  const scanTarget = next === 'thinking' ? 0.95 : 0;
+  if (!hasGsap || motionOff()) scanMat.opacity = scanTarget;
+  else gsap.to(scanMat, { opacity: scanTarget, duration: 0.25, overwrite: true });
   if (motionOff() || !hasGsap) { if (motionOff()) composer.render(); return; }
   const m = MOTION[state.mode] || MOTION.jarvis;
   gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
@@ -745,6 +838,21 @@ document.querySelectorAll('.hint').forEach(h => {
     input.focus();
   };
 });
+/* Keyboard: 1/2/3 switch persona, "/" jumps to the command line. */
+const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const idx = ['1', '2', '3'].indexOf(e.key);
+  if (idx >= 0) {
+    const btn = document.querySelector('.mode-btn[data-mode="' + PERSONA_ORDER[idx] + '"]');
+    if (btn && !btn.classList.contains('active')) btn.click();
+  } else if (e.key === '/') {
+    e.preventDefault();
+    document.getElementById('msg').focus();
+  }
+});
 
 function resize() {
   const size = canvas.clientWidth || 140;
@@ -797,6 +905,10 @@ function animate() {
     ring2.rotation.z -= ringSpin * fx.ring2Speed;
     ticks.rotation.z += ringSpin * 0.5;
     dust.rotation.z -= 0.0012 * fx.spin;
+    /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
+    orbitA.rotation.z += ringSpin * fx.orbitSpeed;
+    orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
+    if (activity === 'thinking') scan.rotation.z -= 0.07;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
       /* Bass energy drives a restrained core pulse and halo flare. */
@@ -816,6 +928,8 @@ function animate() {
     haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
     halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
     ringMat.opacity = ringBase + voiceEnergy * 0.08;
+    glintMat.opacity = glintBase + voiceEnergy * 0.34 + 0.04 * Math.sin(t * 1.1);
+    glint.scale.set(2.35 + voiceEnergy * 0.3, 0.5 + voiceEnergy * 0.06, 1);
     composer.render();
   });
 }

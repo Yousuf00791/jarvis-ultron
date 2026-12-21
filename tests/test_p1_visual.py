@@ -16,7 +16,9 @@ class TestP1VisualRedesign(unittest.TestCase):
         for marker in ('CLOUD_COUNT = 5200', 'DUST_COUNT = 900', 'cloudGeo.setAttribute(\'aSeed\'',
                        'cloudUniforms', 'uCore', 'uEdge', 'uMorph', 'uVoice',
                        'ringMat.color.copy(ring)', 'starGeo', 'makeHaloTexture', 'haloMat',
-                       'personaFx()', 'tickPts', 'ring2Speed'):
+                       'personaFx()', 'tickPos', 'ring2Speed', 'trailGeometry', 'trailMaterial',
+                       'orbitA', 'orbitB', 'orbitAMat', 'orbitBMat', 'scanMat', 'glintMat',
+                       'makeGlintTexture', 'vertexColors: true'):
             self.assertIn(marker, JS)
         self.assertIn('mix(uCore, uEdge, k * 0.9)', JS)
         self.assertIn('voiceEnergy', JS)
@@ -60,6 +62,21 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertIn('--orb-size:min(56vh,580px)', CSS)
         self.assertIn('top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 8px)', CSS)
         self.assertIn('#orb{display:block;clip-path:circle(50%)', CSS)
+
+    def test_v3_atmosphere_typography_and_shortcuts(self):
+        for marker in ('class="aura"', 'class="grain"', 'class="mode-glyph"',
+                       'aria-hidden="true">1</kbd>', 'aria-hidden="true">2</kbd>', 'aria-hidden="true">3</kbd>'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('--font-body:"Segoe UI Variable Text"', '.aura {', '@keyframes auraBreathe',
+                       '.grain {', 'font-family:var(--font-body)', '.mode-glyph {', '.mode-btn kbd {',
+                       '@keyframes coreDot', '@keyframes coreRing', 'body.state-thinking .aura',
+                       'body.motion-paused .aura',
+                       '.aura,.status-island i { animation:none !important; }'):
+            self.assertIn(marker, CSS)
+        for marker in ('PERSONA_ORDER', "['1', '2', '3'].indexOf(e.key)", "e.key === '/'",
+                       'orbitA.rotation.z += ringSpin * fx.orbitSpeed', 'glintMat.opacity = glintBase',
+                       'scanTarget', 'Math.min(window.devicePixelRatio || 1, 2)'):
+            self.assertIn(marker, JS)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
