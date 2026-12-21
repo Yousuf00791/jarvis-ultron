@@ -30,12 +30,13 @@ _PAGE = """<!doctype html>
 <body class="bg-base-100 text-base-content state-idle">
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div>
-<div class="aurora" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"><i></i><i></i></div>
 <div class="cosmos" aria-hidden="true"></div>
 <div class="radar" aria-hidden="true"><span>045</span><span>135</span><span>225</span><span>315</span></div>
-<div class="stage-floor" aria-hidden="true"></div>
+<div class="stage-floor" aria-hidden="true"><div class="floor-glow"></div></div>
 <svg class="constellation a" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
 <svg class="constellation b" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
+<div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div class="aura" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
@@ -51,6 +52,7 @@ _PAGE = """<!doctype html>
 <div class="glitch-band" aria-hidden="true"></div>
 
 <div id="boot" class="boot">
+  <div class="boot-reticle"><i></i><i></i><i></i><i></i></div>
   <h2>STARK INDUSTRIES</h2>
   <div class="boot-bar"></div>
   <small>INITIALIZING COMMAND INTERFACE</small>
@@ -59,7 +61,7 @@ _PAGE = """<!doctype html>
 <header>
   <div class="brand"><svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1" class="fill"/></svg>STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
   <div class="status-island hud-glass holo-glass">
-    <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
+    <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b><u class="si-sweep" aria-hidden="true"></u>
   </div>
   <div class="status-chips">
     <span>CPU <b id="tmCpu">--</b><i class="tm-pips" id="mCpu" aria-hidden="true"></i></span>
@@ -85,6 +87,18 @@ _PAGE = """<!doctype html>
     <p class="rail-label">VOICE</p>
     <div class="vu" id="vu"></div>
   </div>
+  <div class="log-wrap" aria-hidden="true">
+    <p class="rail-label">ACTIVITY</p>
+    <ol class="session-log" id="sLog"></ol>
+  </div>
+</aside>
+<aside class="side-instrument" aria-hidden="true">
+  <p class="rail-label">AUTONOMY</p>
+  <p class="side-value" id="autonomyTag">CONFIRM</p>
+  <p class="rail-label">VOICE LINK</p>
+  <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="rail-label">PIPELINE</p>
+  <p class="side-value">LOCAL</p>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">

@@ -110,6 +110,25 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'starsNear.material.opacity'):
             self.assertIn(marker, JS)
 
+    def test_v6_observatory_deck_glow_log_and_gyroscope(self):
+        for marker in ('class="floor-glow"', 'class="motes"', 'class="si-sweep"',
+                       'class="session-log" id="sLog"', 'class="side-instrument"',
+                       'id="autonomyTag"', 'class="link-bars"', 'class="boot-reticle"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.floor-glow {', '.stage-floor { --voice:.4; }', '@keyframes moteRise',
+                       '.motes {', '.si-sweep {', '@keyframes siSweep', '.session-log {',
+                       '@keyframes logIn', '.side-instrument {', '.side-value {',
+                       '.link-bars {', '@keyframes linkPulse', '.boot-reticle {',
+                       '@keyframes bootRing', 'body.motion-paused .motes i',
+                       'body.motion-allowed .motes', 'body.motion-paused .si-sweep',
+                       'body.motion-allowed .state-thinking .si-sweep',
+                       'translate3d(calc(var(--px,0) * -14px)'):
+            self.assertIn(marker, CSS)
+        for marker in ('const orbitC =', 'orbitCMat', 'beaconCMat', 'logEvent', 'pxTarget',
+                       "setProperty('--px'", "setProperty('--voice'", 'stageFloor',
+                       'autonomyTag', 'sLog', 'loggedMode'):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

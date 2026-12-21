@@ -279,6 +279,15 @@ orbitB.add(new THREE.LineSegments(trailGeometry([
   { radius: 1.13, start: 60, sweep: 250, from: 0.0, to: 0.85 },
 ]), orbitBMat));
 orb.add(orbitB);
+/* A third, near-polar orbit completes the gyroscope: it cuts across the other
+   two so the nucleus reads as a instrumented body, not a flat disc. */
+const orbitC = new THREE.Group();
+orbitC.rotation.set(0.34, 0.9, -0.7);
+const orbitCMat = trailMaterial(0x9df9ff, 0.26);
+orbitC.add(new THREE.LineSegments(trailGeometry([
+  { radius: 1.2, start: 130, sweep: 210, from: 0.0, to: 0.7 },
+]), orbitCMat));
+orb.add(orbitC);
 /* Comet-head beacons: a bright mote rides the leading end of each orbit trail. */
 function makeBeacon(group, radius, angleDeg, size) {
   const mat = new THREE.SpriteMaterial({
@@ -294,6 +303,7 @@ function makeBeacon(group, radius, angleDeg, size) {
 }
 const beaconAMat = makeBeacon(orbitA, 1.0, 306, 0.17);
 const beaconBMat = makeBeacon(orbitB, 1.13, 310, 0.13);
+const beaconCMat = makeBeacon(orbitC, 1.2, 118, 0.11);
 
 /* Thinking scan: a fast sweep around the instrument ring. */
 const scanMat = trailMaterial(0x5ff2ff, 0);
@@ -426,8 +436,13 @@ const turnMeta = document.getElementById('turnMeta');
 const mCpu = document.getElementById('mCpu');
 const mMem = document.getElementById('mMem');
 const mDisk = document.getElementById('mDisk');
+const autonomyTag = document.getElementById('autonomyTag');
+const sLog = document.getElementById('sLog');
+const stageFloor = document.querySelector('.stage-floor');
+const rootStyle = document.documentElement.style;
 let turns = 0;
 let latencyMs = null;
+let loggedMode = null;
 const sessionStart = Date.now();
 function paintSession() {
   const label = String(turns).padStart(2, '0');
@@ -435,10 +450,22 @@ function paintSession() {
   if (turnMeta) turnMeta.textContent = label;
   if (sLatency) sLatency.textContent = latencyMs == null ? '--' : String(latencyMs);
 }
+function logEvent(text) {
+  if (!sLog) return;
+  const d = new Date();
+  const stamp = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const li = document.createElement('li');
+  const b = document.createElement('b'); b.textContent = stamp;
+  const sp = document.createElement('span'); sp.textContent = text;
+  li.append(b, sp);
+  sLog.prepend(li);
+  while (sLog.children.length > 5) sLog.removeChild(sLog.lastChild);
+}
 function recordTurn(ms) {
   turns++;
   if (typeof ms === 'number' && isFinite(ms)) latencyMs = Math.max(0, Math.round(ms));
   paintSession();
+  logEvent('TURN ' + String(turns).padStart(2, '0'));
 }
 /* A paused interface shows rested meters, never a mid-swing needle. */
 function calmMeters() {
@@ -566,11 +593,13 @@ function personaFx() {
   ringMat.opacity = ringBase;
   orbitAMat.opacity = fx.orbit;
   orbitBMat.opacity = fx.orbit * 0.78;
+  orbitCMat.opacity = fx.orbit * 0.6;
   glintBase = fx.glint;
   bezelBase = fx.bezel;
   spikeMat.opacity = fx.glint * 0.55;
   beaconAMat.opacity = 0.62;
   beaconBMat.opacity = 0.52;
+  beaconCMat.opacity = 0.44;
 }
 
 function applyColor(hex, immediate = false) {
@@ -595,8 +624,9 @@ function applyColor(hex, immediate = false) {
   /* Every instrument layer follows the persona hue: rings take the ring tone,
      orbits, glint, scan, bezel and ripple take the edge tone. */
   for (const [mat, target] of [[ring2Mat, ring], [tickMat, ring], [orbitAMat, ring],
-                               [orbitBMat, edge], [glintMat, edge], [spikeMat, edge], [scanMat, edge],
-                               [bezelMat, ring], [pulseMat, edge], [beaconAMat, ring], [beaconBMat, edge]]) {
+                               [orbitBMat, edge], [orbitCMat, ring], [glintMat, edge], [spikeMat, edge],
+                               [scanMat, edge], [bezelMat, ring], [pulseMat, edge], [beaconAMat, ring],
+                               [beaconBMat, edge], [beaconCMat, ring]]) {
     if (animate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else mat.color.copy(target);
   }
@@ -619,6 +649,7 @@ function setState(next) {
   /* One polite channel: announce intent states only. Going back to idle is
      either self-evident or covered by the notice that caused it. */
   if (next === 'listening' || next === 'thinking') announce(state.display + ' is ' + next);
+  if (next !== 'idle') logEvent(next.toUpperCase());
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
@@ -734,6 +765,8 @@ function applyState(s) {
   document.body.dataset.mode = state.mode;
   if (state.color !== color) applyColor(state.color);
   else personaFx();
+  if (autonomyTag) autonomyTag.textContent = String(state.autonomy || 'confirm').toUpperCase();
+  if (loggedMode !== state.mode) { logEvent('MODE ' + state.display); loggedMode = state.mode; }
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;
@@ -942,6 +975,13 @@ function syncMotionButton() {
   motionBtn.setAttribute('aria-label', off ? 'MOTION — resume interface motion' : 'MOTION — pause interface motion');
   motionBtn.textContent = off ? 'STILL' : 'MOTION';
   document.body.classList.toggle('motion-paused', off);
+  if (off) {
+    /* Depth parallax is motion: flatten it the instant motion stops. */
+    pxTarget = 0; pyTarget = 0; pxNow = 0; pyNow = 0;
+    rootStyle.setProperty('--px', '0');
+    rootStyle.setProperty('--py', '0');
+    rootStyle.setProperty('--voice', '.4');
+  }
 }
 if (motionBtn) motionBtn.onclick = () => {
   motionPaused = !motionPaused;
@@ -985,14 +1025,18 @@ function resize() {
 window.addEventListener('resize', resize);
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 
+let pxTarget = 0, pyTarget = 0, pxNow = 0, pyNow = 0;
 window.addEventListener('pointermove', (e) => {
   /* Never move the hit targets under the user's cursor. */
   if (e.target.closest && e.target.closest('main, aside, header, button, input')) {
-    holoX = 0; holoY = 0;
+    holoX = 0; holoY = 0; pxTarget = 0; pyTarget = 0;
     return;
   }
   holoX = (0.5 - e.clientX / window.innerWidth) * 5;
   holoY = (e.clientY / window.innerHeight - 0.5) * 4;
+  /* Depth parallax for the radar dial and star charts: -1..1 across the stage. */
+  pxTarget = (e.clientX / window.innerWidth - 0.5) * 2;
+  pyTarget = (e.clientY / window.innerHeight - 0.5) * 2;
 });
 
 motionQuery.addEventListener('change', (e) => {
@@ -1029,6 +1073,7 @@ function animate() {
     /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
     orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
+    orbitC.rotation.z += ringSpin * fx.orbitSpeed * 0.55;
     /* Outer bezel creeps against the instrument ring; brightness breathes slowly. */
     bezel.rotation.z -= ringSpin * fx.bezelSpeed;
     bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8);
@@ -1078,6 +1123,14 @@ function animate() {
     spike.scale.set(1.5 + voiceEnergy * 0.22, 0.26 + voiceEnergy * 0.05, 1);
     beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25;
     beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22;
+    beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2;
+    /* Smoothed pointer depth drives the radar and star-chart parallax. */
+    pxNow += (pxTarget - pxNow) * 0.05;
+    pyNow += (pyTarget - pyNow) * 0.05;
+    rootStyle.setProperty('--px', pxNow.toFixed(3));
+    rootStyle.setProperty('--py', pyNow.toFixed(3));
+    /* The floor light pool breathes with voice energy. */
+    if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     composer.render();
   });
 }

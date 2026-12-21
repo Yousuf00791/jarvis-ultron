@@ -86,13 +86,27 @@ body.state-speaking .aura { opacity:.9; }
   transform-origin:50% 0; transform:perspective(520px) rotateX(74deg); opacity:.62;
   -webkit-mask-image:radial-gradient(ellipse 56% 88% at 50% 0%, #000 0%, rgba(0,0,0,.5) 42%, transparent 82%);
   mask-image:radial-gradient(ellipse 56% 88% at 50% 0%, #000 0%, rgba(0,0,0,.5) 42%, transparent 82%); }
+/* Floor glow: the orb's reflection pool on the projection floor. --voice is
+   driven from audio energy in animate(); .4 is its resting level. */
+.stage-floor { --voice:.4; }
+.floor-glow { position:absolute; left:50%; top:var(--horizon); width:min(56vw,820px); height:min(34vh,320px);
+  transform:translate(-50%,-6%) scale(1); transform-origin:50% 0;
+  background:radial-gradient(ellipse at 50% 22%, color-mix(in srgb,var(--c) 18%,transparent) 0%, color-mix(in srgb,var(--c) 7%,transparent) 34%, transparent 70%);
+  opacity:calc(.45 + var(--voice) * .55);
+  filter:blur(10px); pointer-events:none; }
 /* Radar dial: a tick ring and slow sweep circle the core, echoing the WebGL bezel in DOM ink. */
 .radar { position:fixed; z-index:2; left:50%; top:var(--orb-top); width:calc(var(--orb-size) * 1.62); height:calc(var(--orb-size) * 1.62);
-  transform:translate(-50%,-50%); pointer-events:none; border-radius:50%; opacity:.54;
+  transform:translate(-50%,-50%) translate3d(calc(var(--px,0) * -14px), calc(var(--py,0) * -9px), 0); pointer-events:none; border-radius:50%; opacity:.54;
   background:
     radial-gradient(closest-side, transparent 68.6%, color-mix(in srgb,var(--c) 20%,transparent) 69%, transparent 69.6%),
     radial-gradient(closest-side, transparent 83.6%, color-mix(in srgb,var(--c) 30%,transparent) 84%, transparent 84.6%);
   transition:width .5s cubic-bezier(.2,.7,.2,1), height .5s cubic-bezier(.2,.7,.2,1), top .5s cubic-bezier(.2,.7,.2,1), opacity .6s ease; }
+/* State-responsive radar: the dial brightens while listening/speaking, dims while thinking. */
+body.state-listening .radar { opacity:.66; }
+body.state-thinking .radar { opacity:.4; }
+body.state-speaking .radar { opacity:.6; }
+body.has-lines .radar { opacity:.34; }
+body.has-lines.state-listening .radar, body.has-lines.state-speaking .radar { opacity:.44; }
 .radar::before { content:""; position:absolute; inset:0; border-radius:50%;
   background:repeating-conic-gradient(from 0deg, color-mix(in srgb,var(--c) 36%,transparent) 0 .5deg, transparent .5deg 5deg);
   -webkit-mask-image:radial-gradient(closest-side, transparent 79%, #000 85%, #000 88%, transparent 89%);
@@ -121,7 +135,32 @@ body.has-lines .radar { opacity:.3; }
 .constellation.a { left:18%; top:9%; }
 .constellation.b { right:6%; top:31%; width:clamp(120px,12vw,176px); opacity:.26;
   transform:scaleX(-1) rotate(10deg); animation-duration:24s; animation-delay:-7s; }
-@keyframes constellationDrift { from { translate:0 0 } to { translate:0 -12px } }
+@keyframes constellationDrift {
+  from { translate:calc(var(--px,0) * -22px) calc(var(--py,0) * -12px); }
+  to { translate:calc(var(--px,0) * -22px) calc(var(--py,0) * -12px - 12px); } }
+/* Drifting motes: tiny persona-tinted sparks rising through the chamber air. */
+.motes { position:fixed; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
+.motes i { position:absolute; left:var(--x); top:var(--y); width:var(--s); height:var(--s); border-radius:50%;
+  background:color-mix(in srgb,var(--c) 62%,#fff); opacity:0;
+  box-shadow:0 0 8px color-mix(in srgb,var(--c) 80%,transparent), 0 0 18px color-mix(in srgb,var(--c) 40%,transparent);
+  animation:moteRise var(--d) linear var(--delay) infinite; }
+.motes i:nth-child(1)  { --x:24%; --y:72%; --s:3px; --d:15s; --delay:-2s;  --dx:22px;  --rise:240px; }
+.motes i:nth-child(2)  { --x:31%; --y:84%; --s:2px; --d:19s; --delay:-8s;  --dx:-18px; --rise:280px; }
+.motes i:nth-child(3)  { --x:39%; --y:64%; --s:2px; --d:13s; --delay:-5s;  --dx:12px;  --rise:200px; }
+.motes i:nth-child(4)  { --x:47%; --y:78%; --s:3px; --d:17s; --delay:-11s; --dx:-8px;  --rise:260px; }
+.motes i:nth-child(5)  { --x:55%; --y:88%; --s:2px; --d:21s; --delay:-3s;  --dx:20px;  --rise:300px; }
+.motes i:nth-child(6)  { --x:63%; --y:70%; --s:3px; --d:16s; --delay:-9s;  --dx:-16px; --rise:230px; }
+.motes i:nth-child(7)  { --x:70%; --y:82%; --s:2px; --d:18s; --delay:-13s; --dx:14px;  --rise:270px; }
+.motes i:nth-child(8)  { --x:77%; --y:66%; --s:2px; --d:14s; --delay:-6s;  --dx:-22px; --rise:210px; }
+.motes i:nth-child(9)  { --x:84%; --y:76%; --s:3px; --d:20s; --delay:-15s; --dx:-14px; --rise:250px; }
+.motes i:nth-child(10) { --x:29%; --y:52%; --s:2px; --d:22s; --delay:-17s; --dx:10px;  --rise:190px; }
+.motes i:nth-child(11) { --x:68%; --y:56%; --s:2px; --d:23s; --delay:-4s;  --dx:18px;  --rise:180px; }
+.motes i:nth-child(12) { --x:90%; --y:58%; --s:2px; --d:19s; --delay:-10s; --dx:-20px; --rise:200px; }
+@keyframes moteRise {
+  0%   { opacity:0;   transform:translate3d(0,0,0) scale(.5); }
+  10%  { opacity:.85; }
+  60%  { opacity:.48; }
+  100% { opacity:0;   transform:translate3d(var(--dx), calc(var(--rise,220px) * -1), 0) scale(1); } }
 /* Instrument frame: corner brackets and corner readouts anchor the dashboard. */
 .hud-frame { position:fixed; inset:14px; z-index:4; pointer-events:none; }
 .hud-frame i { position:absolute; width:20px; height:20px; border:0 solid color-mix(in srgb, var(--c) 44%, transparent); }
@@ -224,6 +263,12 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .state-thinking .status-island b { color:var(--color-thinking); }
 .state-speaking .status-island i { animation:coreDot .5s ease-in-out infinite alternate; }
 .state-listening .status-island i { animation:coreRing 1.1s ease-out infinite; }
+/* A thinking sweep bar runs along the island's base. */
+.si-sweep { position:absolute; left:0; bottom:0; width:34%; height:2px; border-radius:2px; opacity:0;
+  background:linear-gradient(90deg,transparent,var(--color-thinking),transparent);
+  transform:translateX(-110%); pointer-events:none; }
+.state-thinking .si-sweep { opacity:.95; animation:siSweep 1.25s ease-in-out infinite; }
+@keyframes siSweep { 0% { transform:translateX(-110%); } 100% { transform:translateX(300%); } }
 @keyframes coreDot { from { transform:scale(.78); opacity:.65 } to { transform:scale(1.28); opacity:1 } }
 @keyframes coreRing {
   0% { box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent), 0 0 12px var(--c); }
@@ -285,6 +330,38 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .vu i { flex:1; height:100%; display:block; border-radius:1px; transform-origin:bottom; transform:scaleY(.12);
   background:linear-gradient(to top, color-mix(in srgb,var(--c) 42%,transparent), var(--c));
   box-shadow:0 0 6px color-mix(in srgb,var(--c) 38%,transparent); transition:transform .08s linear; }
+/* Session activity log: a rolling list of what the assistant has been doing. */
+.log-wrap .rail-label { margin-bottom:4px; }
+.session-log { list-style:none; margin:0; padding:0 0 0 8px; display:flex; flex-direction:column; gap:5px;
+  min-height:74px; }
+.session-log li { display:flex; align-items:baseline; gap:6px; font-size:8.5px; letter-spacing:.14em;
+  color:var(--muted); white-space:nowrap; overflow:hidden; animation:logIn .35s ease-out; }
+.session-log li b { flex:0 0 auto; font-weight:500; font-size:8px; color:color-mix(in srgb,var(--c) 70%,var(--muted));
+  font-variant-numeric:tabular-nums; }
+.session-log li span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+@keyframes logIn { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:none; } }
+/* Side instrument rail: autonomy mode, voice link level and pipeline info. */
+.side-instrument { position:fixed; z-index:8; right:38px; top:148px; width:118px; display:flex;
+  flex-direction:column; gap:2px; pointer-events:none; }
+.side-instrument .rail-label { flex-direction:row-reverse; margin:10px 4px 5px 0; }
+.side-instrument .rail-label:first-child { margin-top:0; }
+.side-instrument .rail-label::after { background:linear-gradient(270deg,color-mix(in srgb,var(--c) 32%,transparent),transparent); }
+.side-value { margin:0 4px 0 0; text-align:right; font-family:var(--font-display); font-size:11px; font-weight:600;
+  letter-spacing:.26em; color:var(--text); text-shadow:0 0 12px color-mix(in srgb,var(--c) 35%,transparent); }
+.link-bars { display:flex; align-items:flex-end; justify-content:flex-end; gap:3px; height:16px; margin:0 4px 0 0; }
+.link-bars i { width:3px; height:100%; border-radius:1px; transform-origin:bottom; transform:scaleY(var(--b,.4));
+  background:linear-gradient(to top,color-mix(in srgb,var(--c) 35%,transparent),var(--c));
+  box-shadow:0 0 6px color-mix(in srgb,var(--c) 45%,transparent);
+  animation:linkPulse var(--d,2.2s) ease-in-out var(--delay,0s) infinite alternate; }
+.link-bars i:nth-child(1) { --b:.3;  --d:2.4s; --delay:-.2s; }
+.link-bars i:nth-child(2) { --b:.42; --d:2.7s; --delay:-.7s; }
+.link-bars i:nth-child(3) { --b:.55; --d:2.2s; --delay:-1.1s; }
+.link-bars i:nth-child(4) { --b:.7;  --d:2.9s; --delay:-.4s; }
+.link-bars i:nth-child(5) { --b:.85; --d:2.5s; --delay:-1.6s; }
+.link-bars i:nth-child(6) { --b:1;   --d:3.1s; --delay:-.9s; }
+@keyframes linkPulse {
+  from { transform:scaleY(calc(var(--b,.4) * .45)); opacity:.55; }
+  to   { transform:scaleY(var(--b,.4)); opacity:1; } }
 
 /* Command deck: a centred, de-boxed directive column that ends at the input line. */
 .conversation { position:fixed; z-index:6; left:max(6vw, calc(50% - 440px)); right:max(6vw, calc(50% - 440px));
@@ -395,18 +472,40 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 #partial { padding-left:4px; }
 
 .boot { position:fixed; inset:0; z-index:30; display:grid; place-content:center; gap:14px; text-align:center;
-  background:radial-gradient(circle at center,rgba(95,242,255,.07),var(--bg) 65%); }
+  background:radial-gradient(circle at center,rgba(95,242,255,.07),var(--bg) 65%); overflow:hidden; }
+/* Boot reticle: concentric dashed + ticked rings frame the init sequence. */
+.boot-reticle { position:absolute; left:50%; top:50%; width:420px; height:420px; margin:-210px 0 0 -210px;
+  pointer-events:none; }
+.boot-reticle i { position:absolute; left:50%; top:50%; border-radius:50%; }
+.boot-reticle i:nth-child(1) { width:420px; height:420px; margin:-210px 0 0 -210px;
+  border:1px dashed color-mix(in srgb,var(--c) 34%,transparent);
+  box-shadow:0 0 60px color-mix(in srgb,var(--c) 10%,transparent), inset 0 0 50px color-mix(in srgb,var(--c) 6%,transparent);
+  animation:bootRing 9s linear infinite; }
+.boot-reticle i:nth-child(2) { width:310px; height:310px; margin:-155px 0 0 -155px;
+  background:repeating-conic-gradient(from 0deg, color-mix(in srgb,var(--c) 40%,transparent) 0 .7deg, transparent .7deg 15deg);
+  -webkit-mask-image:radial-gradient(closest-side, transparent 88%, #000 89%);
+  mask-image:radial-gradient(closest-side, transparent 88%, #000 89%);
+  animation:bootRing 14s linear infinite reverse; }
+.boot-reticle i:nth-child(3) { width:220px; height:220px; margin:-110px 0 0 -110px;
+  border:1px solid color-mix(in srgb,var(--c) 20%,transparent);
+  animation:bootRing 22s linear infinite; }
+.boot-reticle i:nth-child(4) { width:60px; height:60px; margin:-30px 0 0 -30px;
+  border:1px dashed color-mix(in srgb,var(--c) 40%,transparent);
+  animation:bootRing 6s linear infinite reverse; }
+.boot > * { position:relative; z-index:1; }
 .boot h2 { margin:0; font-size:13px; letter-spacing:.4em; color:var(--c); }
 .boot-bar { width:min(420px,70vw); height:2px; background:var(--c); transform-origin:left;
   box-shadow:0 0 18px var(--c); animation:boot 1.1s ease-in-out forwards; }
 .boot small { color:var(--muted); letter-spacing:.26em; font-size:10px; }
 @keyframes boot { 0% { transform:scaleX(0); } 100% { transform:scaleX(1); } }
+@keyframes bootRing { to { transform:rotate(360deg); } }
 
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 :focus-visible { outline:2px solid var(--c); outline-offset:3px; }
 
 @media (max-width:1320px) { .hud-meta { display:none; } }
 @media (max-width:1220px) { .session-rail { display:none; } }
+@media (max-width:1100px) { .side-instrument { display:none; } }
 @media (max-width:900px) {
   .status-chips{display:none}
   :root{--orb-top:36%;--orb-size:min(48vh,400px)}
@@ -419,7 +518,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   .brand span{display:none}
   .brand-mark{width:11px;height:11px;flex-basis:11px;margin-right:6px}
   .hud-frame{display:none}
-  .radar,.constellation,.session-rail{display:none}
+  .radar,.constellation,.session-rail,.side-instrument,.motes{display:none}
   .stage-floor{--horizon:calc(var(--orb-top) + var(--orb-size) * 0.2)}
   .mobile-core{display:grid;place-content:center;position:fixed;z-index:9;left:12px;top:4px;
     width:36px;height:36px;border-radius:50%;border:1px solid var(--c);color:var(--c);
@@ -468,6 +567,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   .waveform{display:none}
   .reminders{top:58px;right:16px}
   .session-rail{display:none}
+  .side-instrument,.motes{display:none}
 }
 @media (max-width:700px) and (max-height:620px) {
   :root{--orb-top:26%;--orb-size:min(36vw,140px)}
@@ -495,16 +595,21 @@ body.motion-paused .holo-glass::before,body.motion-paused .mic-btn,
 body.motion-paused .aura,body.motion-paused .status-island i { animation-play-state:paused !important; }
 body.motion-paused .glitch-band,body.motion-paused .scanline { display:none !important; }
 body.motion-paused .aurora::before,body.motion-paused .aurora::after,
-body.motion-paused .mode-btn.active .mode-glyph { animation-play-state:paused !important; }
+body.motion-paused .aurora i,body.motion-paused .mode-btn.active .mode-glyph { animation-play-state:paused !important; }
 body.motion-paused .cosmos,body.motion-paused .cosmos::before,body.motion-paused .cosmos::after,
 body.motion-paused .radar::before,body.motion-paused .radar::after,
 body.motion-paused .constellation { animation-play-state:paused !important; }
+body.motion-paused .motes i,body.motion-paused .link-bars i,body.motion-paused .session-log li,
+body.motion-paused .si-sweep,body.motion-paused .boot-reticle i { animation-play-state:paused !important; }
+body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .scanline,.wave-bar,.boot-bar,.mic-btn,.aura,.status-island i { animation:none !important; }
   .aurora::before,.aurora::after,.mode-btn.active .mode-glyph { animation:none !important; }
   .cosmos,.radar::before,.constellation { animation:none !important; }
   .cosmos::before,.cosmos::after,.radar::after { display:none !important; }
+  .motes i,.link-bars i,.session-log li,.si-sweep,.boot-reticle i { animation:none !important; }
+  .motes,.boot-reticle { display:none !important; }
   .beam,.scan-plane,.glitch-band { display:none !important; }
   .holo-glass::before,.projector::after { animation:none !important; }
   #holo.projecting .brand,#holo.projecting .status-island,#holo.projecting .status-chips,
@@ -528,4 +633,15 @@ body.motion-paused .constellation { animation-play-state:paused !important; }
   body.motion-allowed .constellation { animation:constellationDrift 18s ease-in-out infinite alternate !important; }
   body.motion-allowed .cosmos::before { display:block !important; animation:shootingStar 14s linear infinite !important; }
   body.motion-allowed .cosmos::after { display:block !important; animation:shootingStar 19s linear infinite 7s !important; }
+  body.motion-allowed .motes { display:block !important; }
+  body.motion-allowed .motes i { animation:moteRise var(--d) linear var(--delay) infinite !important; }
+  body.motion-allowed .link-bars i { animation:linkPulse var(--d,2.2s) ease-in-out var(--delay,0s) infinite alternate !important; }
+  body.motion-allowed .session-log li { animation:logIn .35s ease-out !important; }
+  body.motion-allowed .state-thinking .si-sweep { opacity:.95 !important; animation:siSweep 1.25s ease-in-out infinite !important; }
+  body.motion-allowed .boot-reticle { display:block !important; }
+  body.motion-allowed .boot-reticle i:nth-child(1) { animation:bootRing 9s linear infinite !important; }
+  body.motion-allowed .boot-reticle i:nth-child(2) { animation:bootRing 14s linear infinite reverse !important; }
+  body.motion-allowed .boot-reticle i:nth-child(3) { animation:bootRing 22s linear infinite !important; }
+  body.motion-allowed .boot-reticle i:nth-child(4) { animation:bootRing 6s linear infinite reverse !important; }
+  body.motion-allowed .radar { transform:translate(-50%,-50%) translate3d(calc(var(--px,0) * -14px), calc(var(--py,0) * -9px), 0) !important; }
 }
