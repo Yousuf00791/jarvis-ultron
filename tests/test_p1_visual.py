@@ -91,6 +91,25 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'starsFar', 'fpsEl', 'clockEl', 'updateClock', 'auroraDrift'):
             self.assertIn(marker, JS + CSS)
 
+    def test_v5_deep_space_instruments_and_session_rail(self):
+        for marker in ('class="cosmos"', 'class="radar"', 'class="constellation a"',
+                       'class="constellation b"', 'class="session-rail"', 'id="sTurns"',
+                       'id="sLatency"', 'id="sUptime"', 'id="vu"', 'class="tm-pips"',
+                       'class="tm-meter"', 'id="turnMeta"', 'class="head-meta"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.cosmos {', '@keyframes cosmosDrift', '@keyframes shootingStar',
+                       '.radar {', '@keyframes radarSpin', '@keyframes radarSweep', '.radar span {',
+                       '.constellation {', '@keyframes constellationDrift', '.session-rail {',
+                       '.session-grid {', '.vu i {', '.tm-pips {', '.tm-meter {', '.head-meta {',
+                       'body.motion-paused .cosmos', 'body.motion-paused .radar::before',
+                       'body.motion-allowed .radar::before',
+                       '.cosmos::before,.cosmos::after,.radar::after { display:none !important; }'):
+            self.assertIn(marker, CSS)
+        for marker in ('spikeMat', 'makeBeacon', 'beaconAMat', 'beaconBMat', 'vuBars', 'calmMeters',
+                       'recordTurn', 'paintSession', 'sessionStart', 'mCpu', 'mMem', 'mDisk',
+                       'starsNear.material.opacity'):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

@@ -31,7 +31,11 @@ _PAGE = """<!doctype html>
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div>
 <div class="aurora" aria-hidden="true"></div>
+<div class="cosmos" aria-hidden="true"></div>
+<div class="radar" aria-hidden="true"><span>045</span><span>135</span><span>225</span><span>315</span></div>
 <div class="stage-floor" aria-hidden="true"></div>
+<svg class="constellation a" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
+<svg class="constellation b" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
 <div class="aura" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
@@ -58,9 +62,9 @@ _PAGE = """<!doctype html>
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
   <div class="status-chips">
-    <span>CPU <b id="tmCpu">--</b></span>
-    <span>MEM <b id="tmMem">--</b></span>
-    <span>DISK <b id="tmDisk">--</b></span>
+    <span>CPU <b id="tmCpu">--</b><i class="tm-pips" id="mCpu" aria-hidden="true"></i></span>
+    <span>MEM <b id="tmMem">--</b><i class="tm-meter" aria-hidden="true"><u id="mMem"></u></i></span>
+    <span>DISK <b id="tmDisk">--</b><i class="tm-meter" aria-hidden="true"><u id="mDisk"></u></i></span>
   </div>
   <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
@@ -70,9 +74,21 @@ _PAGE = """<!doctype html>
   <button class="mode-btn" data-mode="friday" aria-pressed="false"><svg class="mode-glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.4" cy="10" r="4.7"/><circle cx="12.6" cy="10" r="4.7"/><circle cx="10" cy="10" r="1.3" class="fill"/></svg><span class="mode-name">FRIDAY</span><kbd aria-hidden="true">2</kbd></button>
   <button class="mode-btn" data-mode="ultron" aria-pressed="false"><svg class="mode-glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.4" stroke-dasharray="20 7 9 7"/><circle cx="10" cy="10" r="2" class="fill"/></svg><span class="mode-name">ULTRON</span><kbd aria-hidden="true">3</kbd></button>
 </aside>
+<aside class="session-rail" aria-label="Session instrumentation">
+  <p class="rail-label" aria-hidden="true">SESSION</p>
+  <dl class="session-grid">
+    <div><dt>TURNS</dt><dd id="sTurns">00</dd></div>
+    <div><dt>RESPONSE</dt><dd><span id="sLatency">--</span><small>MS</small></dd></div>
+    <div><dt>UPTIME</dt><dd id="sUptime">00:00</dd></div>
+  </dl>
+  <div class="vu-wrap" aria-hidden="true">
+    <p class="rail-label">VOICE</p>
+    <div class="vu" id="vu"></div>
+  </div>
+</aside>
 
 <main class="conversation" aria-label="Assistant conversation">
-  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1></div>
+  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span></div>
   <div id="standby" class="standby">
     <span class="standby-lead">AWAITING DIRECTIVE</span>
     <span class="standby-options">

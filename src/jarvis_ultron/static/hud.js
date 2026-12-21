@@ -279,6 +279,21 @@ orbitB.add(new THREE.LineSegments(trailGeometry([
   { radius: 1.13, start: 60, sweep: 250, from: 0.0, to: 0.85 },
 ]), orbitBMat));
 orb.add(orbitB);
+/* Comet-head beacons: a bright mote rides the leading end of each orbit trail. */
+function makeBeacon(group, radius, angleDeg, size) {
+  const mat = new THREE.SpriteMaterial({
+    map: haloMat.map, color: 0x9df9ff, blending: THREE.AdditiveBlending,
+    transparent: true, opacity: 0.62, depthWrite: false,
+  });
+  const s = new THREE.Sprite(mat);
+  s.scale.set(size, size, 1);
+  const th = angleDeg * Math.PI / 180;
+  s.position.set(Math.cos(th) * radius, Math.sin(th) * radius, 0);
+  group.add(s);
+  return mat;
+}
+const beaconAMat = makeBeacon(orbitA, 1.0, 306, 0.17);
+const beaconBMat = makeBeacon(orbitB, 1.13, 310, 0.13);
 
 /* Thinking scan: a fast sweep around the instrument ring. */
 const scanMat = trailMaterial(0x5ff2ff, 0);
@@ -314,6 +329,17 @@ glint.scale.set(2.35, 0.5, 1);
 glint.position.z = 0.2;
 glint.renderOrder = 4;
 orb.add(glint);
+/* Cross-star spike: the glint turned upright reads as a faint four-point flare. */
+const spikeMat = new THREE.SpriteMaterial({
+  map: glintMat.map, color: 0x5ff2ff, blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.12, depthWrite: false, depthTest: false,
+});
+spikeMat.rotation = Math.PI / 2;
+const spike = new THREE.Sprite(spikeMat);
+spike.scale.set(1.5, 0.26, 1);
+spike.position.z = 0.18;
+spike.renderOrder = 3;
+orb.add(spike);
 
 /* Two star layers: distant pinpoints drift slowly behind a brighter near field. */
 const starGeo = new THREE.BufferGeometry();
@@ -389,6 +415,36 @@ const motionOff = () => motionPaused;
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
 const audio = new Audio();
 const waveBars = [...document.querySelectorAll('.wave-bar')];
+/* Session instruments: turns, response latency, uptime and the voice VU. */
+const vuEl = document.getElementById('vu');
+const vuBars = [];
+if (vuEl) for (let i = 0; i < 12; i++) { const bar = document.createElement('i'); vuEl.appendChild(bar); vuBars.push(bar); }
+const sTurns = document.getElementById('sTurns');
+const sLatency = document.getElementById('sLatency');
+const sUptime = document.getElementById('sUptime');
+const turnMeta = document.getElementById('turnMeta');
+const mCpu = document.getElementById('mCpu');
+const mMem = document.getElementById('mMem');
+const mDisk = document.getElementById('mDisk');
+let turns = 0;
+let latencyMs = null;
+const sessionStart = Date.now();
+function paintSession() {
+  const label = String(turns).padStart(2, '0');
+  if (sTurns) sTurns.textContent = label;
+  if (turnMeta) turnMeta.textContent = label;
+  if (sLatency) sLatency.textContent = latencyMs == null ? '--' : String(latencyMs);
+}
+function recordTurn(ms) {
+  turns++;
+  if (typeof ms === 'number' && isFinite(ms)) latencyMs = Math.max(0, Math.round(ms));
+  paintSession();
+}
+/* A paused interface shows rested meters, never a mid-swing needle. */
+function calmMeters() {
+  waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
+  vuBars.forEach(bar => { bar.style.transform = 'scaleY(0.12)'; });
+}
 let audioCtx = null;
 let analyser = null;
 let freqData = null;
@@ -512,6 +568,9 @@ function personaFx() {
   orbitBMat.opacity = fx.orbit * 0.78;
   glintBase = fx.glint;
   bezelBase = fx.bezel;
+  spikeMat.opacity = fx.glint * 0.55;
+  beaconAMat.opacity = 0.62;
+  beaconBMat.opacity = 0.52;
 }
 
 function applyColor(hex, immediate = false) {
@@ -536,8 +595,8 @@ function applyColor(hex, immediate = false) {
   /* Every instrument layer follows the persona hue: rings take the ring tone,
      orbits, glint, scan, bezel and ripple take the edge tone. */
   for (const [mat, target] of [[ring2Mat, ring], [tickMat, ring], [orbitAMat, ring],
-                               [orbitBMat, edge], [glintMat, edge], [scanMat, edge],
-                               [bezelMat, ring], [pulseMat, edge]]) {
+                               [orbitBMat, edge], [glintMat, edge], [spikeMat, edge], [scanMat, edge],
+                               [bezelMat, ring], [pulseMat, edge], [beaconAMat, ring], [beaconBMat, edge]]) {
     if (animate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else mat.color.copy(target);
   }
@@ -584,6 +643,7 @@ function setState(next) {
       pulsePhase = 0;
       pulse.scale.setScalar(1);
       pulseMat.opacity = 0;
+      calmMeters();
       composer.render();
     }
     return;
@@ -715,6 +775,13 @@ async function updateTelemetry() {
       const n = document.getElementById(id);
       if (n) n.textContent = value;
     }
+    if (mCpu && !mCpu.childElementCount) {
+      const pips = Math.max(1, Math.min(12, Number(d.cpu_cores) || 0));
+      for (let i = 0; i < pips; i++) mCpu.appendChild(document.createElement('i'));
+    }
+    if (mMem) mMem.style.width = Math.max(0, Math.min(100, Number(d.memory_percent) || 0)) + '%';
+    if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
+      (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
     const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
     document.getElementById('reminders').textContent = rem.pending.length ? rem.pending.length + ' PENDING' : '';
   } catch (e) { /* non-critical */ }
@@ -734,11 +801,13 @@ async function sendChat() {
   line(text, 'YOU', 'you');
   setState('thinking');
   let delivered = false;
+  const t0 = performance.now();
   try {
     const r = await fetchJson('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     }, 20000);
     applyState(r);
+    recordTurn(performance.now() - t0);
     line(r.reply, r.display, 'ai');
     delivered = true;
     speak(r.reply);
@@ -804,6 +873,7 @@ async function listenOnce() {
     else {
       if (r.transcript) line(r.transcript, 'YOU', 'you');
       else notice('No speech detected.');
+      if (r.transcript || r.reply) recordTurn();
       if (r.reply) { line(r.reply, state.display, 'ai'); speak(r.reply); }
     }
   } catch (e) {
@@ -879,7 +949,7 @@ if (motionBtn) motionBtn.onclick = () => {
   document.body.classList.toggle('motion-allowed', !motionOff());
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : 0.1);
   if (!motionOff()) animate();
-  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; composer.render(); }
+  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; calmMeters(); composer.render(); }
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
@@ -932,7 +1002,7 @@ motionQuery.addEventListener('change', (e) => {
   document.body.classList.toggle('motion-allowed', !motionOff());
   if (motionOff() && bgMount) bgMount.setSpeed(0);
   if (!motionOff()) animate();
-  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; composer.render(); }
+  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; calmMeters(); composer.render(); }
 });
 
 let animating = false;
@@ -969,6 +1039,7 @@ function animate() {
     pulseMat.opacity = pulsing ? 0.5 * (1 - pulsePhase) * (1 - pulsePhase) : 0;
     starsFar.rotation.z += 0.00022;
     starsNear.rotation.z -= 0.0004;
+    starsNear.material.opacity = 0.32 + 0.08 * Math.sin(t * 0.9);
     if (activity === 'thinking') scan.rotation.z -= 0.07;
     /* Real frame-rate readout in the corner instrument strip (updates twice a second). */
     fpsFrames++;
@@ -994,11 +1065,19 @@ function animate() {
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
     }
     cloudUniforms.uVoice.value = voiceEnergy;
+    vuBars.forEach((bar, i) => {
+      const lift = 0.12 + voiceEnergy * (0.55 + 0.32 * Math.sin(t * 3.2 + i * 0.85));
+      bar.style.transform = 'scaleY(' + Math.max(0.1, Math.min(1, lift)).toFixed(2) + ')';
+    });
     haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
     halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
     ringMat.opacity = ringBase + voiceEnergy * 0.08;
     glintMat.opacity = glintBase + voiceEnergy * 0.34 + 0.04 * Math.sin(t * 1.1);
     glint.scale.set(2.35 + voiceEnergy * 0.3, 0.5 + voiceEnergy * 0.06, 1);
+    spikeMat.opacity = glintBase * 0.5 + voiceEnergy * 0.3 + 0.03 * Math.sin(t * 1.1);
+    spike.scale.set(1.5 + voiceEnergy * 0.22, 0.26 + voiceEnergy * 0.05, 1);
+    beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25;
+    beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22;
     composer.render();
   });
 }
@@ -1024,10 +1103,14 @@ function boot() {
 }
 
 function updateClock() {
-  if (!clockEl) return;
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
-  clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  if (clockEl) clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  if (sUptime) {
+    const up = Math.max(0, Math.floor((Date.now() - sessionStart) / 1000));
+    const hh = Math.floor(up / 3600);
+    sUptime.textContent = (hh ? p(hh) + ':' : '') + p(Math.floor(up / 60) % 60) + ':' + p(up % 60);
+  }
 }
 updateClock();
 setInterval(updateClock, 1000);
