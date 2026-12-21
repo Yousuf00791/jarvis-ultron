@@ -78,6 +78,19 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'scanTarget', 'Math.min(window.devicePixelRatio || 1, 2)'):
             self.assertIn(marker, JS)
 
+    def test_v4_projection_chamber_and_instrument_deck(self):
+        for marker in ('class="aurora"', 'class="stage-floor"', 'class="hud-frame"',
+                       'class="hud-meta left"', 'id="fps"', 'id="clock"', 'class="brand-mark"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.aurora {', '@keyframes auroraDrift', '.stage-floor {', '--horizon:calc',
+                       '.hud-frame {', '.hud-meta {', '.brand-mark {', 'modeGlyphSpin',
+                       '.in:focus-within', '#send::after', 'body.motion-paused .aurora::before',
+                       'body.motion-allowed .aurora::before'):
+            self.assertIn(marker, CSS)
+        for marker in ('bezelMat', 'bezelSpeed', 'pulseMat', 'pulsePhase', 'starsNear',
+                       'starsFar', 'fpsEl', 'clockEl', 'updateClock', 'auroraDrift'):
+            self.assertIn(marker, JS + CSS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

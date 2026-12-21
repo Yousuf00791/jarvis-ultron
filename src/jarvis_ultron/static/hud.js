@@ -21,13 +21,13 @@ const MOTION = {
 const PERSONA = {
   jarvis: { spin: 0.4, morph: 0.3, bloom: 0.2, core: '#f4ffff', ring: '#9df9ff',
     ring2: 0, ticks: 0.55, dust: 0.42, halo: 0.4, ringOpacity: 0.55, ring2Speed: 0,
-    orbit: 0.46, orbitSpeed: 3.0, glint: 0.26 },
+    orbit: 0.46, orbitSpeed: 3.0, glint: 0.26, bezel: 0.3, bezelSpeed: 1.1 },
   friday: { spin: 0.85, morph: 0.56, bloom: 0.24, core: '#ffe9c2', ring: '#ffd27a',
     ring2: 0.3, ticks: 0.22, dust: 0.55, halo: 0.46, ringOpacity: 0.5, ring2Speed: 0.45,
-    orbit: 0.56, orbitSpeed: 2.2, glint: 0.3 },
+    orbit: 0.56, orbitSpeed: 2.2, glint: 0.3, bezel: 0.26, bezelSpeed: -0.75 },
   ultron: { spin: 0.26, morph: 0.14, bloom: 0.3, core: '#ffd9d2', ring: '#ff6a5c',
     ring2: 0.5, ticks: 0.34, dust: 0.22, halo: 0.34, ringOpacity: 0.58, ring2Speed: 1.7,
-    orbit: 0.72, orbitSpeed: 6.4, glint: 0.34 },
+    orbit: 0.72, orbitSpeed: 6.4, glint: 0.34, bezel: 0.4, bezelSpeed: 1.9 },
 };
 
 /* Ambient Paper Shader backdrop (capped resolution) */
@@ -242,6 +242,26 @@ const tickMat = trailMaterial(0x9df9ff, 0.55);
 const ticks = new THREE.LineSegments(tickGeo, tickMat);
 orb.add(ticks);
 
+/* Outer bezel: a fine dashed circumference plus three lens clamps that creep
+   around the instrument ring, giving the compass a visible frame. */
+const bezelItems = [];
+for (let i = 0; i < 84; i++) {
+  bezelItems.push({ radius: 1.74, start: i * (360 / 84), sweep: 1.6, from: 0.8, to: 0.8 });
+}
+for (const base of [20, 140, 260]) {
+  bezelItems.push({ radius: 1.79, start: base, sweep: 20, edge: 0.08, peak: 1.0 });
+}
+const bezelMat = trailMaterial(0x9df9ff, 0.3);
+const bezel = new THREE.LineSegments(trailGeometry(bezelItems, 8), bezelMat);
+orb.add(bezel);
+
+/* State ripple: a ring that expands out of the core while listening or speaking. */
+const pulseMat = trailMaterial(0x5ff2ff, 0);
+const pulse = new THREE.LineSegments(trailGeometry([
+  { radius: 1.0, start: 0, sweep: 360, from: 1.0, to: 1.0 },
+], 72), pulseMat);
+orb.add(pulse);
+
 /* Two inclined light-trail orbits give the nucleus real 3D depth: they sweep in
    front of the cloud and pass behind it. Each group spins in its own plane. */
 const orbitA = new THREE.Group();
@@ -295,15 +315,27 @@ glint.position.z = 0.2;
 glint.renderOrder = 4;
 orb.add(glint);
 
+/* Two star layers: distant pinpoints drift slowly behind a brighter near field. */
 const starGeo = new THREE.BufferGeometry();
 const starPos = [];
-for (let i = 0; i < 260; i++) {
-  starPos.push((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, -3 - Math.random() * 2);
+for (let i = 0; i < 380; i++) {
+  starPos.push((Math.random() - 0.5) * 11, (Math.random() - 0.5) * 11, -3.4 - Math.random() * 3);
 }
 starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
-  color: 0xbfe9f5, size: 0.018, transparent: true, opacity: 0.5, depthWrite: false,
-})));
+const starsFar = new THREE.Points(starGeo, new THREE.PointsMaterial({
+  color: 0xbfe9f5, size: 0.016, transparent: true, opacity: 0.5, depthWrite: false,
+}));
+scene.add(starsFar);
+const starNearGeo = new THREE.BufferGeometry();
+const starNearPos = [];
+for (let i = 0; i < 90; i++) {
+  starNearPos.push((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, -1.6 - Math.random() * 1.8);
+}
+starNearGeo.setAttribute('position', new THREE.Float32BufferAttribute(starNearPos, 3));
+const starsNear = new THREE.Points(starNearGeo, new THREE.PointsMaterial({
+  color: 0xe6f7ff, size: 0.03, transparent: true, opacity: 0.36, depthWrite: false,
+}));
+scene.add(starsNear);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -346,6 +378,12 @@ let voiceEnergy = 0;
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
+let bezelBase = 0.3;
+let pulsePhase = 0;
+let fpsFrames = 0;
+let fpsLast = 0;
+const fpsEl = document.getElementById('fps');
+const clockEl = document.getElementById('clock');
 const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
@@ -473,6 +511,7 @@ function personaFx() {
   orbitAMat.opacity = fx.orbit;
   orbitBMat.opacity = fx.orbit * 0.78;
   glintBase = fx.glint;
+  bezelBase = fx.bezel;
 }
 
 function applyColor(hex, immediate = false) {
@@ -495,9 +534,10 @@ function applyColor(hex, immediate = false) {
     haloMat.color.copy(edge);
   }
   /* Every instrument layer follows the persona hue: rings take the ring tone,
-     orbits, glint and scan take the edge tone. */
+     orbits, glint, scan, bezel and ripple take the edge tone. */
   for (const [mat, target] of [[ring2Mat, ring], [tickMat, ring], [orbitAMat, ring],
-                               [orbitBMat, edge], [glintMat, edge], [scanMat, edge]]) {
+                               [orbitBMat, edge], [glintMat, edge], [scanMat, edge],
+                               [bezelMat, ring], [pulseMat, edge]]) {
     if (animate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else mat.color.copy(target);
   }
@@ -538,7 +578,16 @@ function setState(next) {
   const scanTarget = next === 'thinking' ? 0.95 : 0;
   if (!hasGsap || motionOff()) scanMat.opacity = scanTarget;
   else gsap.to(scanMat, { opacity: scanTarget, duration: 0.25, overwrite: true });
-  if (motionOff() || !hasGsap) { if (motionOff()) composer.render(); return; }
+  if (motionOff() || !hasGsap) {
+    if (motionOff()) {
+      /* Static frame: no in-flight ripple or sweep may linger when motion stops. */
+      pulsePhase = 0;
+      pulse.scale.setScalar(1);
+      pulseMat.opacity = 0;
+      composer.render();
+    }
+    return;
+  }
   const m = MOTION[state.mode] || MOTION.jarvis;
   gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
@@ -830,6 +879,7 @@ if (motionBtn) motionBtn.onclick = () => {
   document.body.classList.toggle('motion-allowed', !motionOff());
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : 0.1);
   if (!motionOff()) animate();
+  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; composer.render(); }
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
@@ -882,6 +932,7 @@ motionQuery.addEventListener('change', (e) => {
   document.body.classList.toggle('motion-allowed', !motionOff());
   if (motionOff() && bgMount) bgMount.setSpeed(0);
   if (!motionOff()) animate();
+  else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; composer.render(); }
 });
 
 let animating = false;
@@ -908,7 +959,25 @@ function animate() {
     /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
     orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
+    /* Outer bezel creeps against the instrument ring; brightness breathes slowly. */
+    bezel.rotation.z -= ringSpin * fx.bezelSpeed;
+    bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8);
+    /* Ripple ring expands out of the core while listening or speaking. */
+    const pulsing = activity === 'listening' || activity === 'speaking';
+    pulsePhase = pulsing ? (pulsePhase + 0.014) % 1 : 0;
+    pulse.scale.setScalar(0.94 + pulsePhase * 0.54);
+    pulseMat.opacity = pulsing ? 0.5 * (1 - pulsePhase) * (1 - pulsePhase) : 0;
+    starsFar.rotation.z += 0.00022;
+    starsNear.rotation.z -= 0.0004;
     if (activity === 'thinking') scan.rotation.z -= 0.07;
+    /* Real frame-rate readout in the corner instrument strip (updates twice a second). */
+    fpsFrames++;
+    const now = performance.now();
+    if (now - fpsLast >= 500) {
+      if (fpsEl) fpsEl.textContent = String(Math.round(fpsFrames * 1000 / (now - fpsLast)));
+      fpsFrames = 0;
+      fpsLast = now;
+    }
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
       /* Bass energy drives a restrained core pulse and halo flare. */
@@ -954,6 +1023,14 @@ function boot() {
     .from('.mode-btn', { x: -12, opacity: 0, stagger: 0.06, duration: 0.3 }, '-=.1');
 }
 
+function updateClock() {
+  if (!clockEl) return;
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+updateClock();
+setInterval(updateClock, 1000);
 resize();
 syncMotionButton();
 applyColor('#5ff2ff', true);

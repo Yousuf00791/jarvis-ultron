@@ -29,7 +29,16 @@ _PAGE = """<!doctype html>
 </head>
 <body class="bg-base-100 text-base-content state-idle">
 <a class="skip-link" href="#log">Skip to conversation</a>
-<div id="bg" aria-hidden="true"></div><div class="aura" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="grain" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
+<div id="bg" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"></div>
+<div class="stage-floor" aria-hidden="true"></div>
+<div class="aura" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="scanline" aria-hidden="true"></div>
+<div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="hud-meta left" aria-hidden="true"><b></b>SYS // ONLINE</div>
+<div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 
@@ -44,7 +53,7 @@ _PAGE = """<!doctype html>
 </div>
 
 <header>
-  <div class="brand">STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
+  <div class="brand"><svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1" class="fill"/></svg>STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
   <div class="status-island hud-glass holo-glass">
     <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b>
   </div>
@@ -89,6 +98,8 @@ _PAGE = """<!doctype html>
 </main>
 
 <div class="waveform" aria-hidden="true">
+  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <span class="wave-bar"></span><span class="wave-bar"></span>
   <span class="wave-bar"></span><span class="wave-bar"></span>
   <span class="wave-bar"></span><span class="wave-bar"></span>
   <span class="wave-bar"></span><span class="wave-bar"></span>
