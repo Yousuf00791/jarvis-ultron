@@ -69,7 +69,7 @@ cloudGeo.setAttribute('aSize', new THREE.BufferAttribute(cloudSize, 1));
 
 const cloudUniforms = {
   uTime: { value: 0 }, uMorph: { value: 0.35 }, uBrightness: { value: 0.95 },
-  uCore: { value: new THREE.Color('#ffb347').lerp(new THREE.Color('#5ff2ff'), 0.35) },
+  uCore: { value: new THREE.Color('#ffb347').lerp(new THREE.Color('#5ff2ff'), 0.25) },
   uEdge: { value: new THREE.Color('#5ff2ff') },
 };
 const cloudMat = new THREE.ShaderMaterial({
@@ -258,7 +258,7 @@ function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
   const edge = new THREE.Color(hex);
-  const core = edge.clone().lerp(new THREE.Color('#ffb347'), 0.5);
+  const core = new THREE.Color('#ffb347').lerp(edge, 0.25);
   const ring = edge.clone().lerp(new THREE.Color('#ffcf8a'), 0.7);
   const animate = hasGsap && !immediate && !motionOff();
   for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
@@ -361,8 +361,6 @@ function applyState(s) {
   state = s;
   document.body.dataset.mode = state.mode;
   if (state.color !== color) applyColor(state.color);
-  document.getElementById('name').textContent = state.display;
-  document.getElementById('tagline').textContent = state.tagline;
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;

@@ -22,8 +22,8 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertNotIn('fresnelUniforms', JS)
 
     def test_hero_orb_and_mobile_presence(self):
-        self.assertIn('left:36px; bottom:110px; width:320px; height:320px', CSS)
-        self.assertIn('left:388px; right:40px; top:104px; bottom:24px', CSS)
+        self.assertIn('left:50%; top:40%; transform:translate(-50%,-50%) translateZ(120px)', CSS)
+        self.assertIn('left:6vw; right:6vw; top:auto; bottom:24px; height:32vh', CSS)
         self.assertIn('class="mobile-core"', _PAGE)
         self.assertIn('id="mobileInitial"', _PAGE)
         self.assertIn('.mobile-core{display:grid', CSS)
@@ -44,6 +44,13 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertNotIn('bgUniforms.u_colors = [getShaderColorFromString(hex)', JS)
         self.assertIn('UnrealBloomPass(new THREE.Vector2(140, 140), 0.18', JS)
         self.assertEqual(JS.count('text-shadow:0 0 24px color-mix'), 0)
+
+    def test_orb_hero_composition(self):
+        self.assertNotIn('id="name"', _PAGE)
+        self.assertNotIn('id="tagline"', _PAGE)
+        self.assertIn('DIRECTIVE LOG // SESSION 01', _PAGE)
+        self.assertIn('width:min(44vh,420px); height:min(44vh,420px)', CSS)
+        self.assertIn('#orb{display:block;left:50%;top:24%', CSS)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)

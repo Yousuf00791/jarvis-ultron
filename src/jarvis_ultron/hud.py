@@ -65,9 +65,7 @@ _PAGE = """<!doctype html>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">
-  <div class="conversation-head">
-    <div><h1 id="name">JARVIS</h1><p id="tagline">Composed. Dry. Efficient.</p></div>
-  </div>
+  <div class="conversation-head"><span>DIRECTIVE LOG // SESSION 01</span></div>
   <div id="standby" class="standby">
     <div class="standby-lead">AWAITING DIRECTIVE</div>
     <div class="standby-options">
