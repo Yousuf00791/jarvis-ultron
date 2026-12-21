@@ -13,7 +13,7 @@ class TestHolographicProjection(unittest.TestCase):
     def test_markup(self):
         for marker in ('id="holo"', 'class="holo-stage', 'projector', 'aria-hidden="true"',
                        'glitch-band',
-                       'class="orb-base"', 'class="orbit-caption"', 'id="orbName"', 'id="orbTag"'):
+                       'class="orbit-caption"', 'id="orbName"', 'id="orbTag"'):
             self.assertIn(marker, _PAGE)
         self.assertIn('<main class="conversation"', _PAGE)
         self.assertNotIn('class="conversation hud-glass holo-glass"', _PAGE)
@@ -45,7 +45,7 @@ class TestHolographicProjection(unittest.TestCase):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
         for marker in ('border-radius:50%; width:46px; height:46px',
                        'border-bottom:1px solid var(--line)',
-                       'left:50%; top:40%; transform:translate(-50%,-50%) translateZ(120px)',
+                       'left:50%; top:36%; transform:translate(-50%,-50%) translateZ(120px)',
                        '.conversation::before'):
             self.assertIn(marker, css)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
@@ -59,7 +59,7 @@ class TestHolographicProjection(unittest.TestCase):
         self.assertNotIn("'SYS', 'sys'", js)
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")
         self.assertIn('.notice.show { opacity:1', css)
-        self.assertIn('.line.ai { color:#eaf7ff; font-size:1.18em', css)
+        self.assertIn('.line.ai { color:#eaf7ff; font-size:1.25em', css)
 
 
 if __name__ == "__main__":

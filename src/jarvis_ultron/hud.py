@@ -30,7 +30,6 @@ _PAGE = """<!doctype html>
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div><div class="scanline" aria-hidden="true"></div>
 <canvas id="orb" aria-hidden="true"></canvas>
-<div class="orb-base" aria-hidden="true"></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 
 <div id="holo" class="holo-stage">
@@ -65,15 +64,14 @@ _PAGE = """<!doctype html>
 </aside>
 
 <main class="conversation" aria-label="Assistant conversation">
-  <div class="conversation-head"><span>DIRECTIVE LOG // SESSION 01</span></div>
+  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1></div>
   <div id="standby" class="standby">
-    <div class="standby-lead">AWAITING DIRECTIVE</div>
-    <div class="standby-options">
+    <span class="standby-lead">AWAITING DIRECTIVE</span>
+    <span class="standby-options">
       <button type="button" class="hint" data-hint="what can you do">what can you do</button>
       <button type="button" class="hint" data-hint="system status">system status</button>
       <button type="button" class="hint" data-hint="switch to ultron">switch to ultron</button>
-    </div>
-    <div class="standby-foot">PRESS MIC OR TYPE TO ENGAGE</div>
+    </span>
   </div>
   <div id="log" class="transcript" aria-label="Conversation transcript"
        role="log" tabindex="0"></div>

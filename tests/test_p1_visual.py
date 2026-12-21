@@ -22,8 +22,8 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertNotIn('fresnelUniforms', JS)
 
     def test_hero_orb_and_mobile_presence(self):
-        self.assertIn('left:50%; top:40%; transform:translate(-50%,-50%) translateZ(120px)', CSS)
-        self.assertIn('left:6vw; right:6vw; top:auto; bottom:24px; height:32vh', CSS)
+        self.assertIn('left:50%; top:36%; transform:translate(-50%,-50%) translateZ(120px)', CSS)
+        self.assertIn('left:6vw; right:6vw; top:auto; bottom:24px; height:26vh', CSS)
         self.assertIn('class="mobile-core"', _PAGE)
         self.assertIn('id="mobileInitial"', _PAGE)
         self.assertIn('.mobile-core{display:grid', CSS)
@@ -31,7 +31,7 @@ class TestP1VisualRedesign(unittest.TestCase):
 
     def test_designed_idle_state(self):
         for marker in ('class="standby-lead"', 'class="standby-options"', 'class="hint"',
-                       'data-hint="what can you do"', 'class="standby-foot"'):
+                       'data-hint="what can you do"'):
             self.assertIn(marker, _PAGE)
         self.assertIn('document.querySelectorAll(\'.hint\').forEach', JS)
         self.assertNotIn('aria-hidden="true">AWAITING DIRECTIVE', _PAGE)
@@ -49,7 +49,7 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertNotIn('id="name"', _PAGE)
         self.assertNotIn('id="tagline"', _PAGE)
         self.assertIn('DIRECTIVE LOG // SESSION 01', _PAGE)
-        self.assertIn('width:min(44vh,420px); height:min(44vh,420px)', CSS)
+        self.assertIn('width:min(52vh,520px); height:min(52vh,520px)', CSS)
         self.assertIn('#orb{display:block;left:50%;top:24%', CSS)
 
     def test_repetition_removed(self):

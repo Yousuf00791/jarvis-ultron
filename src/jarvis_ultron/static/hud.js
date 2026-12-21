@@ -15,6 +15,11 @@ const MOTION = {
   friday: { duration: 0.12, ease: 'back.out(2)', ring: 0.0045, scale: 0.09 },
   ultron: { duration: 0.42, ease: 'power2.inOut', ring: 0.0012, scale: 0.12 },
 };
+const PERSONA = {
+  jarvis: { spin: 0.4, morph: 0.35, bloom: 0.18 },
+  friday: { spin: 0.75, morph: 0.5, bloom: 0.2 },
+  ultron: { spin: 0.22, morph: 0.18, bloom: 0.24 },
+};
 
 /* Ambient Paper Shader backdrop (capped resolution) */
 const bgUniforms = {
@@ -116,8 +121,12 @@ for (let a = 0; a <= 160; a++) {
   const th = a / 160 * Math.PI * 2;
   ringPts.push(new THREE.Vector3(Math.cos(th) * 1.28, Math.sin(th) * 1.28, 0));
 }
-const ringMat = new THREE.LineBasicMaterial({ color: 0xe0b878, transparent: true, opacity: 0.42 });
+const ringMat = new THREE.LineBasicMaterial({ color: 0xe0b878, transparent: true, opacity: 0.5 });
 orb.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts), ringMat));
+const ring2Pts = ringPts.map(p => p.clone().multiplyScalar(1.14));
+const ring2Mat = new THREE.LineBasicMaterial({ color: 0xff453a, transparent: true, opacity: 0 });
+const ring2 = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring2Pts), ring2Mat);
+orb.add(ring2);
 
 const starGeo = new THREE.BufferGeometry();
 const starPos = [];
@@ -160,11 +169,13 @@ let micSeq = 0;
 let micController = null;
 let chatBusy = false;
 let partialSeq = 0;
-let motionPaused = false;
+let motionPaused = motionQuery.matches;
 let glitchArmed = false;
 let speakSeq = 0;
+let activitySeq = 0;
+let pendingAiLine = null;
 let objectUrl = null;
-const motionOff = () => reduceMotion || motionPaused;
+const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
 const audio = new Audio();
@@ -192,25 +203,28 @@ function ensureAudioGraph() {
 async function speak(text) {
   if (!speakEnabled || !text) return;
   const seq = ++speakSeq;
+  const actSeq = activitySeq;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
   ensureAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) { /* no gesture */ } }
   audio.onended = null;
   audio.pause();
-  if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
   clearTimeout(stateTimer);
   stateTimer = null;
   const finish = () => {
     if (seq !== speakSeq) return;
     audioActive = false;
-    document.getElementById('log').setAttribute('aria-live', 'polite');
-    setState('idle');
+    if (activitySeq === actSeq && activity === 'speaking') setState('idle');
   };
   try {
     const r = await fetch('/api/tts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     });
     if (!r.ok) throw new Error('tts unavailable');
-    objectUrl = URL.createObjectURL(await r.blob());
+    const url = URL.createObjectURL(await r.blob());
+    if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = url;
     audio.src = objectUrl;
     audio.onended = finish;
     audioActive = true;
@@ -219,11 +233,8 @@ async function speak(text) {
   } catch (e) {
     if (seq !== speakSeq) return;
     audioActive = false;
-    if (!('speechSynthesis' in window)) {
-      document.getElementById('log').setAttribute('aria-live', 'polite');
-      setState('idle');
-      return;
-    }
+    if (pendingAiLine) { pendingAiLine.removeAttribute('aria-hidden'); pendingAiLine = null; }
+    if (!('speechSynthesis' in window)) { setState('idle'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.onend = finish;
@@ -259,7 +270,9 @@ function applyColor(hex, immediate = false) {
   document.documentElement.style.setProperty('--c', hex);
   const edge = new THREE.Color(hex);
   const core = new THREE.Color('#ffb347').lerp(edge, 0.25);
-  const ring = edge.clone().lerp(new THREE.Color('#ffcf8a'), 0.7);
+  const ring = edge.clone().lerp(new THREE.Color('#ffffff'), 0.12);
+  ring2Mat.color.copy(edge);
+  ring2Mat.opacity = state.mode === 'ultron' ? 0.55 : 0;
   const animate = hasGsap && !immediate && !motionOff();
   for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
     if (animate) gsap.to(uniform.value, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
@@ -279,10 +292,14 @@ function scheduleIdle(delay) {
 function setState(next) {
   if (next === activity) return;
   activity = next;
+  activitySeq++;
   const pill = document.getElementById('statePill');
   if (pill) pill.textContent = next.toUpperCase();
   const announcer = document.getElementById('stateAnnounce');
-  if (announcer) announcer.textContent = state.display + ' is ' + next;
+  const noticeNode = document.getElementById('notice');
+  if (announcer && noticeNode && !noticeNode.textContent) {
+    announcer.textContent = state.display + ' is ' + next;
+  }
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
@@ -301,9 +318,10 @@ function setState(next) {
   const m = MOTION[state.mode] || MOTION.jarvis;
   gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
-    gsap.to(cloudUniforms.uMorph, { value: 0.35, duration: m.duration, ease: m.ease, overwrite: true });
+    const fx = PERSONA[state.mode] || PERSONA.jarvis;
+    gsap.to(cloudUniforms.uMorph, { value: fx.morph, duration: m.duration, ease: m.ease, overwrite: true });
     gsap.to(cloudUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.18, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: fx.bloom, duration: m.duration, overwrite: true });
     gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
     gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
@@ -339,8 +357,6 @@ function notice(text) {
 
 function line(text, who, cls) {
   const log = document.getElementById('log');
-  /* Piper will read this aloud; don't have the live region say it twice. */
-  if (cls === 'ai' && speakEnabled) log.setAttribute('aria-live', 'off');
   const standby = document.getElementById('standby');
   if (standby && (cls === 'you' || cls === 'ai')) standby.classList.add('hidden');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -351,6 +367,9 @@ function line(text, who, cls) {
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
+  /* Piper reads AI replies aloud; keep the log live but hide that one node
+     from assistive tech so the same sentence isn't announced twice. */
+  if (cls === 'ai' && speakEnabled) { el.setAttribute('aria-hidden', 'true'); pendingAiLine = el; }
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -360,6 +379,7 @@ function line(text, who, cls) {
 function applyState(s) {
   state = s;
   document.body.dataset.mode = state.mode;
+  ring2Mat.opacity = state.mode === 'ultron' ? 0.55 : 0;
   if (state.color !== color) applyColor(state.color);
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
@@ -542,19 +562,25 @@ if (soundBtn) soundBtn.onclick = () => {
     audioActive = false;
     clearTimeout(stateTimer);
     stateTimer = null;
-    document.getElementById('log').setAttribute('aria-live', 'polite');
+    if (pendingAiLine) { pendingAiLine.removeAttribute('aria-hidden'); pendingAiLine = null; }
     if (activity === 'speaking') setState('idle');
   }
 };
 const motionBtn = document.getElementById('motion');
+function syncMotionButton() {
+  if (!motionBtn) return;
+  const off = motionOff();
+  motionBtn.setAttribute('aria-pressed', String(!off));
+  motionBtn.setAttribute('aria-label', off ? 'MOTION — resume interface motion' : 'MOTION — pause interface motion');
+  motionBtn.textContent = off ? 'STILL' : 'MOTION';
+  document.body.classList.toggle('motion-paused', off);
+}
 if (motionBtn) motionBtn.onclick = () => {
   motionPaused = !motionPaused;
-  document.body.classList.toggle('motion-paused', motionPaused);
-  motionBtn.setAttribute('aria-pressed', String(!motionPaused));
-  motionBtn.setAttribute('aria-label', motionPaused ? 'MOTION — resume interface motion' : 'MOTION — pause interface motion');
-  motionBtn.textContent = motionPaused ? 'STILL' : 'MOTION';
+  syncMotionButton();
+  document.body.classList.toggle('motion-allowed', !motionOff());
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : 0.1);
-  if (!motionPaused) animate();
+  if (!motionOff()) animate();
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
@@ -586,6 +612,9 @@ window.addEventListener('pointermove', (e) => {
 
 motionQuery.addEventListener('change', (e) => {
   reduceMotion = e.matches;
+  motionPaused = e.matches;
+  syncMotionButton();
+  document.body.classList.toggle('motion-allowed', !motionOff());
   if (motionOff() && bgMount) bgMount.setSpeed(0);
   if (!motionOff()) animate();
 });
@@ -603,7 +632,8 @@ function animate() {
     }
     t += 0.01;
     cloudUniforms.uTime.value = t;
-    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * 0.4;
+    orb.rotation.y += (MOTION[state.mode]?.ring || 0.0025) * (PERSONA[state.mode]?.spin || 0.4);
+    ring2.rotation.z -= (MOTION[state.mode]?.ring || 0.0025) * 1.6;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
       waveBars.forEach((bar, i) => {
@@ -638,6 +668,7 @@ function boot() {
 }
 
 resize();
+syncMotionButton();
 applyColor('#5ff2ff', true);
 animate();
 boot();
