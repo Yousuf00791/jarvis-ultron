@@ -129,6 +129,24 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'autonomyTag', 'sLog', 'loggedMode'):
             self.assertIn(marker, JS)
 
+    def test_v7_containment_cage_telemetry_band_and_deck_grid(self):
+        for marker in ('class="floor-rings"', 'class="si-meter"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.floor-rings {', '@keyframes floorSweep', '.floor-rings::after {',
+                       '.floor-rings i:nth-child(2)', 'opacity:calc(.48 + var(--voice,.4) * .52)',
+                       '.si-meter {', '.si-meter b {', '@keyframes siMeter',
+                       'body.motion-paused .floor-rings::after', 'body.motion-paused .si-meter b',
+                       'body.motion-allowed .floor-rings::after', 'body.motion-allowed .si-meter b',
+                       '.floor-rings::after { display:none !important; }',
+                       'rotateX(74deg)'):
+            self.assertIn(marker, CSS)
+        for marker in ('const cage = new THREE.LineSegments', 'WireframeGeometry',
+                       'IcosahedronGeometry(0.72, 1)', 'makeTelemetryTexture',
+                       'const teleRing', 'cageBase', 'teleBase', 'cage.rotation.y',
+                       'teleRing.rotation.z', 'cageMat.opacity', 'teleMat.opacity',
+                       "[cageMat, ring], [teleMat, edge]"):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

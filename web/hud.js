@@ -305,6 +305,61 @@ const beaconAMat = makeBeacon(orbitA, 1.0, 306, 0.17);
 const beaconBMat = makeBeacon(orbitB, 1.13, 310, 0.13);
 const beaconCMat = makeBeacon(orbitC, 1.2, 118, 0.11);
 
+/* Containment cage: a geodesic wireframe shell around the hot nucleus so the
+   core reads as energy held inside a field, not loose dust. */
+const cageMat = new THREE.LineBasicMaterial({
+  color: 0x9df9ff, transparent: true, opacity: 0.28,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const cage = new THREE.LineSegments(
+  new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.72, 1)), cageMat);
+orb.add(cage);
+
+/* Telemetry band: a ring of hex readouts and tick rails orbiting the core like
+   an instrument label strip. It brightens while the system is thinking. */
+function makeTelemetryTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, 512, 512);
+  g.translate(256, 256);
+  g.font = '600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.strokeStyle = 'rgba(255,255,255,.3)';
+  g.lineWidth = 1.5;
+  g.beginPath(); g.arc(0, 0, 212, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(0, 0, 250, 0, Math.PI * 2); g.stroke();
+  const hex = '0123456789ABCDEF';
+  const N = 48;
+  const step = (Math.PI * 2) / N;
+  g.lineWidth = 2;
+  for (let i = 0; i < N; i++) {
+    g.save();
+    g.rotate(i * step);
+    g.strokeStyle = i % 4 === 0 ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.4)';
+    g.beginPath();
+    g.moveTo(0, -212);
+    g.lineTo(0, -(i % 4 === 0 ? 250 : 228));
+    g.stroke();
+    g.restore();
+    g.save();
+    g.rotate(i * step + step / 2);
+    g.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.5)';
+    g.fillText(hex[(i * 7 + 3) % 16] + hex[(i * 11 + 5) % 16], 0, -231);
+    g.restore();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const teleMat = new THREE.MeshBasicMaterial({
+  map: makeTelemetryTexture(), color: 0x5ff2ff, transparent: true, opacity: 0.36,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+});
+const teleRing = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 3.36), teleMat);
+orb.add(teleRing);
+
 /* Thinking scan: a fast sweep around the instrument ring. */
 const scanMat = trailMaterial(0x5ff2ff, 0);
 const scan = new THREE.LineSegments(trailGeometry([
@@ -415,6 +470,8 @@ let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
 let bezelBase = 0.3;
+let cageBase = 0.28;
+let teleBase = 0.36;
 let pulsePhase = 0;
 let fpsFrames = 0;
 let fpsLast = 0;
@@ -596,6 +653,8 @@ function personaFx() {
   orbitCMat.opacity = fx.orbit * 0.6;
   glintBase = fx.glint;
   bezelBase = fx.bezel;
+  cageBase = 0.14 + fx.orbit * 0.3;
+  teleBase = 0.2 + fx.orbit * 0.35;
   spikeMat.opacity = fx.glint * 0.55;
   beaconAMat.opacity = 0.62;
   beaconBMat.opacity = 0.52;
@@ -626,7 +685,7 @@ function applyColor(hex, immediate = false) {
   for (const [mat, target] of [[ring2Mat, ring], [tickMat, ring], [orbitAMat, ring],
                                [orbitBMat, edge], [orbitCMat, ring], [glintMat, edge], [spikeMat, edge],
                                [scanMat, edge], [bezelMat, ring], [pulseMat, edge], [beaconAMat, ring],
-                               [beaconBMat, edge], [beaconCMat, ring]]) {
+                               [beaconBMat, edge], [beaconCMat, ring], [cageMat, ring], [teleMat, edge]]) {
     if (animate) gsap.to(mat.color, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else mat.color.copy(target);
   }
@@ -1074,6 +1133,10 @@ function animate() {
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
     orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
     orbitC.rotation.z += ringSpin * fx.orbitSpeed * 0.55;
+    /* Containment cage tumbles on its own axis; the telemetry band counter-spins. */
+    cage.rotation.y += ringSpin * 1.6;
+    cage.rotation.x = Math.sin(t * 0.33) * 0.34;
+    teleRing.rotation.z -= ringSpin * 1.15;
     /* Outer bezel creeps against the instrument ring; brightness breathes slowly. */
     bezel.rotation.z -= ringSpin * fx.bezelSpeed;
     bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8);
@@ -1124,11 +1187,16 @@ function animate() {
     beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25;
     beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22;
     beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2;
+    cageMat.opacity = cageBase + voiceEnergy * 0.26 + 0.04 * Math.sin(t * 2.1);
+    teleMat.opacity = teleBase + (activity === 'thinking' ? 0.26 : 0) + voiceEnergy * 0.14
+      + 0.03 * Math.sin(t * 1.3);
     /* Smoothed pointer depth drives the radar and star-chart parallax. */
     pxNow += (pxTarget - pxNow) * 0.05;
     pyNow += (pyTarget - pyNow) * 0.05;
     rootStyle.setProperty('--px', pxNow.toFixed(3));
     rootStyle.setProperty('--py', pyNow.toFixed(3));
+    /* Root-level voice energy drives the status-island signal meter. */
+    rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     /* The floor light pool breathes with voice energy. */
     if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     composer.render();

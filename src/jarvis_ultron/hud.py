@@ -33,7 +33,7 @@ _PAGE = """<!doctype html>
 <div class="aurora" aria-hidden="true"><i></i><i></i></div>
 <div class="cosmos" aria-hidden="true"></div>
 <div class="radar" aria-hidden="true"><span>045</span><span>135</span><span>225</span><span>315</span></div>
-<div class="stage-floor" aria-hidden="true"><div class="floor-glow"></div></div>
+<div class="stage-floor" aria-hidden="true"><div class="floor-rings"><i></i><i></i><i></i></div><div class="floor-glow"></div></div>
 <svg class="constellation a" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
 <svg class="constellation b" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
 <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -61,7 +61,7 @@ _PAGE = """<!doctype html>
 <header>
   <div class="brand"><svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1" class="fill"/></svg>STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
   <div class="status-island hud-glass holo-glass">
-    <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b><u class="si-sweep" aria-hidden="true"></u>
+    <i aria-hidden="true"></i><span>CORE</span><b id="statePill">IDLE</b><em class="si-meter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></em><u class="si-sweep" aria-hidden="true"></u>
   </div>
   <div class="status-chips">
     <span>CPU <b id="tmCpu">--</b><i class="tm-pips" id="mCpu" aria-hidden="true"></i></span>
