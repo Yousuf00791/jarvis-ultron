@@ -55,6 +55,7 @@ _PAGE = """<!doctype html>
   </div>
   <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
+<div id="stateAnnounce" class="sr-only" role="status" aria-live="polite"></div>
 
 <aside class="mode-rail" aria-label="Persona selection">
   <p class="rail-label">PERSONA</p>
@@ -86,6 +87,7 @@ _PAGE = """<!doctype html>
     <input id="msg" placeholder="command or use MIC" autocomplete="off">
     <button id="send">EXECUTE</button>
     <button id="sound" class="sound-btn" aria-pressed="true" aria-label="VOL — voice output on">VOL</button>
+    <button id="motion" class="motion-btn" aria-pressed="true" aria-label="MOTION — pause interface motion">MOTION</button>
   </div>
 </main>
 

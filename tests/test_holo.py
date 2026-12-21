@@ -39,7 +39,7 @@ class TestHolographicProjection(unittest.TestCase):
                        '#holo.glitch .conversation-head h1'):
             self.assertIn(marker, block)
         js = (ROOT / "web" / "hud.js").read_text(encoding="utf-8")
-        self.assertIn('if (!reduceMotion && holo) {', js)
+        self.assertIn('if (glitchArmed && !motionOff() && holo) {', js)
 
     def test_deboxed_conversation(self):
         css = (ROOT / "web" / "input.css").read_text(encoding="utf-8")

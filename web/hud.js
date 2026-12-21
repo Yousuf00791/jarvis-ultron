@@ -160,6 +160,11 @@ let micSeq = 0;
 let micController = null;
 let chatBusy = false;
 let partialSeq = 0;
+let motionPaused = false;
+let glitchArmed = false;
+let speakSeq = 0;
+let objectUrl = null;
+const motionOff = () => reduceMotion || motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
 const audio = new Audio();
@@ -186,25 +191,42 @@ function ensureAudioGraph() {
 
 async function speak(text) {
   if (!speakEnabled || !text) return;
+  const seq = ++speakSeq;
   ensureAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) { /* no gesture */ } }
   audio.onended = null;
   audio.pause();
+  if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+  clearTimeout(stateTimer);
+  stateTimer = null;
+  const finish = () => {
+    if (seq !== speakSeq) return;
+    audioActive = false;
+    document.getElementById('log').setAttribute('aria-live', 'polite');
+    setState('idle');
+  };
   try {
     const r = await fetch('/api/tts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     });
     if (!r.ok) throw new Error('tts unavailable');
-    audio.src = URL.createObjectURL(await r.blob());
-    audio.onended = () => { audioActive = false; setState('idle'); };
+    objectUrl = URL.createObjectURL(await r.blob());
+    audio.src = objectUrl;
+    audio.onended = finish;
     audioActive = true;
     setState('speaking');
     await audio.play();
   } catch (e) {
+    if (seq !== speakSeq) return;
     audioActive = false;
-    if (!('speechSynthesis' in window)) { setState('idle'); return; }
+    if (!('speechSynthesis' in window)) {
+      document.getElementById('log').setAttribute('aria-live', 'polite');
+      setState('idle');
+      return;
+    }
+    speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.onend = () => { audioActive = false; setState('idle'); };
+    u.onend = finish;
     audioActive = true;
     setState('speaking');
     speechSynthesis.speak(u);
@@ -238,7 +260,7 @@ function applyColor(hex, immediate = false) {
   const edge = new THREE.Color(hex);
   const core = edge.clone().lerp(new THREE.Color('#ffb347'), 0.5);
   const ring = edge.clone().lerp(new THREE.Color('#ffcf8a'), 0.7);
-  const animate = hasGsap && !immediate && !reduceMotion;
+  const animate = hasGsap && !immediate && !motionOff();
   for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
     if (animate) gsap.to(uniform.value, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
     else uniform.value.copy(target);
@@ -246,7 +268,7 @@ function applyColor(hex, immediate = false) {
   if (animate) gsap.to(ringMat.color, { r: ring.r, g: ring.g, b: ring.b, duration: 0.35, overwrite: true });
   else ringMat.color.copy(ring);
   /* The backdrop keeps its own palette — only the orb carries persona color. */
-  if (reduceMotion) composer.render();
+  if (motionOff()) composer.render();
 }
 
 function scheduleIdle(delay) {
@@ -259,19 +281,23 @@ function setState(next) {
   activity = next;
   const pill = document.getElementById('statePill');
   if (pill) pill.textContent = next.toUpperCase();
+  const announcer = document.getElementById('stateAnnounce');
+  if (announcer) announcer.textContent = state.display + ' is ' + next;
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
-  if (bgMount) bgMount.setSpeed(reduceMotion ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
-  if (!reduceMotion && holo) {
+  if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
+  /* Glitch is an explicit accent, not a metronome for every state change. */
+  if (glitchArmed && !motionOff() && holo) {
     holo.classList.remove('glitch');
-    void holo.offsetWidth; /* restart the sweep on every transition */
+    void holo.offsetWidth;
     holo.classList.add('glitch');
     clearTimeout(glitchTimer);
     glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
+    glitchArmed = false;
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
   else if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; }
-  if (reduceMotion || !hasGsap) { if (reduceMotion) composer.render(); return; }
+  if (motionOff() || !hasGsap) { if (motionOff()) composer.render(); return; }
   const m = MOTION[state.mode] || MOTION.jarvis;
   gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
@@ -313,6 +339,8 @@ function notice(text) {
 
 function line(text, who, cls) {
   const log = document.getElementById('log');
+  /* Piper will read this aloud; don't have the live region say it twice. */
+  if (cls === 'ai' && speakEnabled) log.setAttribute('aria-live', 'off');
   const standby = document.getElementById('standby');
   if (standby && (cls === 'you' || cls === 'ai')) standby.classList.add('hidden');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -326,7 +354,7 @@ function line(text, who, cls) {
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
   if (atBottom) log.scrollTop = log.scrollHeight;
-  if (hasGsap && !reduceMotion) gsap.from(el, { y: 6, opacity: 0, duration: 0.22 });
+  if (hasGsap && !motionOff()) gsap.from(el, { y: 6, opacity: 0, duration: 0.22 });
 }
 
 function applyState(s) {
@@ -348,7 +376,8 @@ function applyState(s) {
   });
   /* The backend knows what it is actually doing; only promote non-idle states so
      a locally-animated speaking state isn't cut off by an idle poll. */
-  if (s.activity && s.activity !== 'idle' && s.activity !== activity) setState(s.activity);
+  if (s.activity && s.activity !== 'idle' && s.activity !== activity &&
+      (!audioActive || s.activity === 'speaking')) setState(s.activity);
 }
 
 async function refresh() {
@@ -476,7 +505,8 @@ async function listenOnce() {
 document.querySelectorAll('.mode-btn').forEach(b => {
   b.onclick = async () => {
     if (b.classList.contains('active')) return;
-    if (hasGsap && !reduceMotion) {
+    glitchArmed = true;
+    if (hasGsap && !motionOff()) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });
     }
     setState('thinking');
@@ -503,7 +533,30 @@ if (soundBtn) soundBtn.onclick = () => {
   soundBtn.setAttribute('aria-pressed', String(speakEnabled));
   soundBtn.setAttribute('aria-label', speakEnabled ? 'VOL — voice output on' : 'MUTE — voice output off');
   soundBtn.textContent = speakEnabled ? 'VOL' : 'MUTE';
-  if (!speakEnabled) { audio.pause(); audioActive = false; }
+  if (!speakEnabled) {
+    speakSeq++; /* invalidate any in-flight utterance */
+    audio.onended = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    audioActive = false;
+    clearTimeout(stateTimer);
+    stateTimer = null;
+    document.getElementById('log').setAttribute('aria-live', 'polite');
+    if (activity === 'speaking') setState('idle');
+  }
+};
+const motionBtn = document.getElementById('motion');
+if (motionBtn) motionBtn.onclick = () => {
+  motionPaused = !motionPaused;
+  document.body.classList.toggle('motion-paused', motionPaused);
+  motionBtn.setAttribute('aria-pressed', String(!motionPaused));
+  motionBtn.setAttribute('aria-label', motionPaused ? 'MOTION — resume interface motion' : 'MOTION — pause interface motion');
+  motionBtn.textContent = motionPaused ? 'STILL' : 'MOTION';
+  if (bgMount) bgMount.setSpeed(motionOff() ? 0 : 0.1);
+  if (!motionPaused) animate();
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
@@ -535,16 +588,16 @@ window.addEventListener('pointermove', (e) => {
 
 motionQuery.addEventListener('change', (e) => {
   reduceMotion = e.matches;
-  if (reduceMotion && bgMount) bgMount.setSpeed(0);
-  if (!reduceMotion) animate();
+  if (motionOff() && bgMount) bgMount.setSpeed(0);
+  if (!motionOff()) animate();
 });
 
 let animating = false;
 function animate() {
-  if (reduceMotion || animating) return;
+  if (motionOff() || animating) return;
   animating = true;
   requestAnimationFrame(function frame() {
-    if (reduceMotion) { animating = false; return; }
+    if (motionOff()) { animating = false; return; }
     requestAnimationFrame(frame);
     if (holo) {
       holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
@@ -568,13 +621,13 @@ function animate() {
 
 function boot() {
   const overlay = document.getElementById('boot');
-  if (!reduceMotion && holo) {
+  if (!motionOff() && holo) {
     setTimeout(() => {
       holo.classList.add('projecting');
       setTimeout(() => holo.classList.remove('projecting'), 1100);
     }, 1050);
   }
-  if (reduceMotion || !hasGsap) { overlay.style.display = 'none'; return; }
+  if (motionOff() || !hasGsap) { overlay.style.display = 'none'; return; }
   setTimeout(() => {
     overlay.style.display = 'none';
     gsap.set('.mode-btn', { clearProps: 'opacity,transform,translate,rotate,scale' });

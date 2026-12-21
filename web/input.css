@@ -13,7 +13,8 @@
 }
 
 :root { color-scheme:dark; --c:var(--color-jarvis); --bg:var(--color-base); --text:var(--color-text);
-  --muted:#a9b9c4; --line:color-mix(in srgb, var(--c) 24%, transparent); }
+  --muted:#a9b9c4; --line:color-mix(in srgb, var(--c) 24%, transparent);
+  --glitchAlt:color-mix(in srgb, var(--c) 55%, #ff2a64); }
 .skip-link { position:fixed; z-index:40; top:-60px; left:12px; padding:10px 14px;
   background:var(--c); color:var(--bg); font-size:12px; text-decoration:none; }
 .skip-link:focus { top:8px; }
@@ -41,15 +42,19 @@ body { margin:0; overflow:hidden; background:var(--bg); color:var(--text);
 
 .glitch-band { position:absolute; z-index:12; left:0; right:0; top:0; height:5px; pointer-events:none; opacity:0;
   background:linear-gradient(90deg,transparent,var(--c),transparent);
-  box-shadow:0 0 22px var(--c),0 7px 16px rgba(255,40,100,.25),0 -7px 16px rgba(40,200,255,.25); }
+  box-shadow:0 0 22px var(--c),0 7px 16px color-mix(in srgb,var(--glitchAlt) 25%,transparent),
+    0 -7px 16px color-mix(in srgb,var(--c) 25%,transparent); }
 #holo.glitch .glitch-band { animation:glitchSweep .3s steps(6,end) 1; }
 @keyframes glitchSweep { 0%{opacity:.9;transform:translateY(0)} 100%{opacity:0;transform:translateY(96vh)} }
 #holo.glitch .conversation-head h1 { animation:chromaJump .3s steps(4,end) 1; }
 @keyframes chromaJump {
   0%,100%{text-shadow:0 0 18px var(--c)}
-  25%{text-shadow:3px 0 2px rgba(255,40,100,.8),-3px 0 2px rgba(40,200,255,.8),0 0 18px var(--c)}
-  50%{text-shadow:-4px 0 2px rgba(255,40,100,.7),4px 0 2px rgba(40,200,255,.7),0 0 18px var(--c)}
-  75%{text-shadow:2px 0 2px rgba(40,200,255,.8),-2px 0 2px rgba(255,40,100,.8),0 0 18px var(--c)} }
+  25%{text-shadow:3px 0 2px color-mix(in srgb,var(--glitchAlt) 80%,transparent),
+    -3px 0 2px color-mix(in srgb,var(--c) 80%,transparent),0 0 18px var(--c)}
+  50%{text-shadow:-4px 0 2px color-mix(in srgb,var(--glitchAlt) 70%,transparent),
+    4px 0 2px color-mix(in srgb,var(--c) 70%,transparent),0 0 18px var(--c)}
+  75%{text-shadow:2px 0 2px color-mix(in srgb,var(--c) 80%,transparent),
+    -2px 0 2px color-mix(in srgb,var(--glitchAlt) 80%,transparent),0 0 18px var(--c)} }
 
 /* Boot: panels materialize out of the projection with a chromatic flicker */
 #holo.projecting .brand,#holo.projecting .status-island,#holo.projecting .status-chips,
@@ -70,7 +75,8 @@ body { margin:0; overflow:hidden; background:var(--bg); color:var(--text);
     linear-gradient(135deg,color-mix(in srgb,var(--c) 18%,transparent),transparent 32%,transparent 68%,rgba(255,255,255,.04));
   animation:refractSheen 8s ease-in-out infinite; }
 .holo-glass::after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
-  box-shadow:inset 1px 0 0 rgba(255,40,100,.26),inset -1px 0 0 rgba(40,200,255,.26),
+  box-shadow:inset 1px 0 0 color-mix(in srgb,var(--glitchAlt) 26%,transparent),
+    inset -1px 0 0 color-mix(in srgb,var(--c) 26%,transparent),
     inset 0 0 26px color-mix(in srgb,var(--c) 6%,transparent); }
 @keyframes refractSheen { 0%,15%{background-position:180% 0,0 0} 55%,100%{background-position:-80% 0,0 0} }
 .hud-glass { background:linear-gradient(150deg,rgba(9,20,34,.66),rgba(3,9,18,.58));
@@ -85,7 +91,8 @@ body { margin:0; overflow:hidden; background:var(--bg); color:var(--text);
 #orb { transform:translateZ(120px); }
 .waveform { transform:translateZ(100px); }
 .conversation-head h1 { font-family:var(--font-display); font-weight:700;
-  text-shadow:0 0 16px color-mix(in srgb,var(--c) 40%,transparent),1px 0 1px rgba(255,40,100,.18),-1px 0 1px rgba(40,200,255,.18); }
+  text-shadow:0 0 16px color-mix(in srgb,var(--c) 40%,transparent),1px 0 1px color-mix(in srgb,var(--glitchAlt) 18%,transparent),
+    -1px 0 1px color-mix(in srgb,var(--c) 18%,transparent); }
 
 header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .brand { position:fixed; z-index:8; top:24px; left:38px; font-family:var(--font-display);
@@ -152,6 +159,9 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .sound-btn { font:inherit; font-size:9px; letter-spacing:.14em; color:var(--muted);
   background:none; border:0; padding:6px 2px; min-height:30px; cursor:pointer; }
 .sound-btn[aria-pressed="true"],.sound-btn:hover { color:var(--c); }
+.motion-btn { font:inherit; font-size:9px; letter-spacing:.14em; color:var(--muted);
+  background:none; border:0; padding:6px 2px; min-height:30px; cursor:pointer; }
+.motion-btn[aria-pressed="true"],.motion-btn:hover { color:var(--c); }
 
 #orb { position:fixed; z-index:6; left:36px; bottom:110px; width:320px; height:320px; display:block; pointer-events:none; }
 .orb-base { position:fixed; z-index:5; left:56px; bottom:130px; width:280px; height:280px; border-radius:50%;
@@ -245,6 +255,10 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   .conversation{left:12px;right:12px;top:98px;bottom:10px}
   .reminders{display:none}
 }
+body.motion-paused .holo-stage { transform:none !important; transition:none !important; }
+body.motion-paused .holo-glass::before,body.motion-paused .mic-btn { animation-play-state:paused !important; }
+body.motion-paused .glitch-band,body.motion-paused .scanline { display:none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   .scanline,.wave-bar,.boot-bar,.mic-btn { animation:none !important; }
   .beam,.scan-plane,.glitch-band { display:none !important; }
