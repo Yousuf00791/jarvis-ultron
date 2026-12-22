@@ -1,0 +1,33 @@
+[Unit]
+Description=jarvis-ultron HUD - Stark Industries Command Interface
+Documentation=https://github.com/Yousuf00791/jarvis-ultron
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jarvis
+Group=jarvis
+WorkingDirectory=/opt/jarvis-ultron
+EnvironmentFile=-/etc/jarvis-ultron/env
+ExecStart=/opt/jarvis-ultron/.venv/bin/jarvis-ultron \
+    --hud 8765 \
+    --db /opt/jarvis-ultron/data/live.db \
+    --brain ollama \
+    ${JARVIS_SSL_CERT:+--ssl-cert ${JARVIS_SSL_CERT}} \
+    ${JARVIS_SSL_KEY:+--ssl-key ${JARVIS_SSL_KEY}}
+Restart=always
+RestartSec=5
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/jarvis-ultron/data /opt/jarvis-ultron/src/jarvis_ultron/static
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Rate limiting is handled by the application itself
+# SSL/TLS termination can be done here or at a reverse proxy (nginx, Caddy, etc.)
+
+[Install]
+WantedBy=multi-user.target

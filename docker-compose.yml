@@ -1,0 +1,33 @@
+# jarvis-ultron docker-compose.yml
+# Example: docker-compose up -d
+
+version: "3.8"
+
+services:
+  jarvis-ultron:
+    build: .
+    container_name: jarvis-ultron
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      - JARVIS_BRAIN=ollama
+      - JARVIS_DB=/app/data/live.db
+      - OLLAMA_BASE=http://host.docker.internal:11434
+      - OLLAMA_MODEL=qwen3.5:2b
+      - JARVIS_EMBED=hash
+      - JARVIS_ALLOW_ACTIONS=0
+      # SSL/TLS (optional - provide cert/key files via volumes)
+      - JARVIS_SSL_CERT=/etc/ssl/certs/jarvis-ultron.crt
+      - JARVIS_SSL_KEY=/etc/ssl/private/jarvis-ultron.key
+    volumes:
+      - ./data:/app/data
+      # Uncomment and provide your own certs for HTTPS:
+      # - ./certs/jarvis-ultron.crt:/etc/ssl/certs/jarvis-ultron.crt:ro
+      # - ./certs/jarvis-ultron.key:/etc/ssl/private/jarvis-ultron.key:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/state', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

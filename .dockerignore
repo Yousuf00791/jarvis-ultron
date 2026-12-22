@@ -1,0 +1,42 @@
+# jarvis-ultron .dockerignore
+
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+venv*/
+env/
+env*/
+.venv/
+.env
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Testing
+.coverage
+.tox/
+nosetests.xml
+.coverage.xml
+.cache
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Data (keep local)
+data/
+*.db
+
+# Logs
+*.log

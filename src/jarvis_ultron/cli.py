@@ -39,6 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--whisper-model", default="base", help="faster-whisper model size: tiny|base|small|medium|large-v3 (default base)")
     p.add_argument("--listen-max-turns", type=int, default=0, help="0 = listen forever until exit word")
     p.add_argument("--hud", type=int, default=None, metavar="PORT", help="serve HUD on this port and exit CLI loop")
+    p.add_argument("--ssl-cert", default=None, help="SSL certificate file for HTTPS (enables TLS)")
+    p.add_argument("--ssl-key", default=None, help="SSL private key file for HTTPS (enables TLS)")
     return p
 
 
@@ -190,8 +192,15 @@ def main(argv=None) -> int:
 
         hud_server = None
         if args.hud:
-            hud_server = make_server("127.0.0.1", args.hud, assistant)
-            print(f"HUD: http://127.0.0.1:{args.hud}/ (push-to-talk via MIC)")
+            proto = "https" if args.ssl_cert and args.ssl_key else "http"
+            hud_server = make_server(
+                "127.0.0.1",
+                args.hud,
+                assistant,
+                ssl_cert=args.ssl_cert,
+                ssl_key=args.ssl_key,
+            )
+            print(f"HUD: {proto}://127.0.0.1:{args.hud}/ (push-to-talk via MIC)")
 
         try:
             from .wake import make_detector
@@ -228,8 +237,15 @@ def main(argv=None) -> int:
         return 0
 
     if args.hud:
-        server = make_server("127.0.0.1", args.hud, assistant)
-        print(f"HUD: http://127.0.0.1:{args.hud}/  (Ctrl+C to stop)")
+        proto = "https" if args.ssl_cert and args.ssl_key else "http"
+        server = make_server(
+            "127.0.0.1",
+            args.hud,
+            assistant,
+            ssl_cert=args.ssl_cert,
+            ssl_key=args.ssl_key,
+        )
+        print(f"HUD: {proto}://127.0.0.1:{args.hud}/  (Ctrl+C to stop)")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

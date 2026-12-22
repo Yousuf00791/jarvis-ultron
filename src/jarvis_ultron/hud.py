@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import ssl
 import time
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +18,7 @@ _MAX_BODY_BYTES = 65536  # 64 KB max request body
 
 
 class RateLimiter:
-    """Token-bucket rate limiter per client IP.
+    """Token-bucket rate limiter keyed by an arbitrary identifier (IP or API key).
 
     Default: 60 requests per minute, burst of 10.
     """
@@ -27,9 +28,9 @@ class RateLimiter:
         self.burst = burst
         self._buckets: dict[str, deque] = defaultdict(deque)
 
-    def allow(self, ip: str) -> bool:
+    def allow(self, key: str) -> bool:
         now = time.time()
-        window = self._buckets[ip]
+        window = self._buckets[key]
         # Remove timestamps older than 1 minute
         while window and window[0] < now - 60:
             window.popleft()
@@ -44,8 +45,9 @@ class RateLimiter:
         return True
 
 
-# Shared rate limiter instance
-_rate_limiter = RateLimiter()
+# Shared rate limiter instances: one per client IP, one per API key
+_rate_limiter_ip = RateLimiter()
+_rate_limiter_key = RateLimiter()
 
 _PAGE = """<!doctype html>
 <html lang="en"><head>
@@ -445,7 +447,13 @@ def _state(assistant: Assistant) -> dict:
     }
 
 
-def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServer:
+def make_server(
+    host: str,
+    port: int,
+    assistant: Assistant,
+    ssl_cert: str | None = None,
+    ssl_key: str | None = None,
+) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet
             pass
@@ -466,7 +474,7 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
 
         def _rate_limited(self):
             client = self.client_address[0] if self.client_address else "unknown"
-            if not _rate_limiter.allow(client):
+            if not _rate_limiter_ip.allow(client):
                 self._json({"error": "rate limited", "retry_after": 60}, 429)
                 return True
             return False
@@ -794,6 +802,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             key, err = self._auth_required()
             if err:
                 return
+            # Per-key rate limiting for authenticated requests
+            if key is not None:
+                key_id = str(key.get("id", key.get("key_hash", "unknown")))
+                if not _rate_limiter_key.allow(key_id):
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    return
             if self.path in ("/api/chat", "/api/trigger"):
                 length = int(self.headers.get("Content-Length") or 0)
                 if length > _MAX_BODY_BYTES:
@@ -1187,6 +1201,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             key, err = self._auth_required()
             if err:
                 return
+            # Per-key rate limiting for authenticated requests
+            if key is not None:
+                key_id = str(key.get("id", key.get("key_hash", "unknown")))
+                if not _rate_limiter_key.allow(key_id):
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    return
             if self.path.startswith("/api/reminders/"):
                 try:
                     rid = int(self.path.split("/api/reminders/")[1])
@@ -1259,6 +1279,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             key, err = self._auth_required()
             if err:
                 return
+            # Per-key rate limiting for authenticated requests
+            if key is not None:
+                key_id = str(key.get("id", key.get("key_hash", "unknown")))
+                if not _rate_limiter_key.allow(key_id):
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    return
             if self.path.startswith("/api/reminders/"):
                 try:
                     rid = int(self.path.split("/api/reminders/")[1])
@@ -1361,4 +1387,15 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
-    return ThreadingHTTPServer((host, port), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
+
+    # SSL/TLS support
+    if ssl_cert and ssl_key:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(ssl_cert, ssl_key)
+        # Modern TLS settings
+        ctx.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
+        ctx.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:DHE+CHACHA20")
+        server.socket = ctx.wrap_socket(server.socket, server_side=True)
+
+    return server
