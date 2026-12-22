@@ -585,6 +585,13 @@ function logEvent(text, kind) {
     logUnread++;
   }
   paintLogBadge();
+  /* Feed the live dashboard recent-activity widget. */
+  if (dashboardCache) {
+    dashboardCache.recent = dashboardCache.recent || [];
+    dashboardCache.recent.push({ ts: Date.now() / 1000, kind: logKindOf(kind), message: String(text), meta: {} });
+    if (dashboardCache.recent.length > 50) dashboardCache.recent = dashboardCache.recent.slice(-50);
+    paintDashboardActivity(dashboardCache.recent);
+  }
 }
 function recordTurn(ms) {
   turns++;
@@ -1136,6 +1143,175 @@ function paintServiceHealth() {
   container.innerHTML = html;
 }
 
+/* ---- V18 Phase 2A: Live dashboard widgets ---- */
+let dashboardCache = null;
+
+async function refreshDashboard() {
+  const d = await fetchJson('/api/dashboard', {}, 5000).catch(() => ({}));
+  dashboardCache = d;
+  paintDashboardHealth(d.health || {});
+  paintDashboardServices(d.services || {});
+  paintDashboardJobs(d.jobs || {});
+  paintDashboardReminders(d.reminders || {});
+  paintDashboardActivity(d.recent || []);
+  paintDashboardTools(d.tools || {});
+  updateOrbState(d);
+}
+
+function paintDashboardHealth(h) {
+  const setRing = (id, pct, label) => {
+    const ring = document.getElementById(id);
+    const val = document.getElementById(label);
+    if (!ring || !val) return;
+    const p = Math.max(0, Math.min(100, Number(pct) || 0));
+    ring.style.setProperty('--pct', p + '%');
+    ring.setAttribute('data-level', p);
+    val.textContent = p + '%';
+    const deg = Math.round(360 * p / 100);
+    ring.style.background = 'conic-gradient(color-mix(in srgb, var(--c) 14%, transparent) 0deg 360deg, ' +
+      (p > 70 ? 'var(--color-ultron)' : p > 40 ? 'var(--color-friday)' : 'var(--c)') + ' 0deg ' + deg + 'deg)';
+  };
+  setRing('ringCpu', h.cpu_percent || 0, 'dashCpu');
+  setRing('ringMem', h.memory_percent || 0, 'dashMem');
+  setRing('ringDisk', h.disk_percent || 0, 'dashDisk');
+  const linkEl = document.getElementById('hqLink');
+  if (linkEl) {
+    linkEl.textContent = h.link_up ? 'OK' : 'DOWN';
+    linkEl.className = 'hq-value ' + (h.link_up ? 'ok' : 'alert');
+  }
+}
+
+function paintDashboardServices(s) {
+  const list = document.getElementById('dashServices');
+  if (!list) return;
+  const items = s.items || [];
+  if (!items.length) {
+    list.innerHTML = '<div class="dash-svc-empty">no services</div>';
+    return;
+  }
+  list.innerHTML = items.map(svc => {
+    const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'alert' : 'warn';
+    return '<div class="dash-svc-item" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'restart\')" ' +
+      'title="' + (svc.description || '') + '">' +
+      '<span class="dash-svc-dot ' + cls + '"></span>' +
+      '<span class="dash-svc-name">' + svc.name + '</span>' +
+      '<span class="dash-svc-status">' + svc.status + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+function paintDashboardJobs(j) {
+  const list = document.getElementById('dashJobs');
+  if (!list) return;
+  const items = j.items || [];
+  if (!items.length) {
+    list.innerHTML = '<div class="dash-job-empty">no jobs</div>';
+    return;
+  }
+  list.innerHTML = items.map(job => {
+    return '<div class="dash-job-item">' +
+      '<span class="dash-job-name">' + (job.name || 'job') + '</span>' +
+      '<span class="dash-job-interval">' + (job.interval_minutes || 0) + 'm</span>' +
+      '</div>';
+  }).join('');
+}
+
+function paintDashboardReminders(r) {
+  const list = document.getElementById('dashReminders');
+  if (!list) return;
+  const items = r.items || [];
+  if (!items.length) {
+    list.innerHTML = '<div class="dash-rem-empty">none</div>';
+    return;
+  }
+  list.innerHTML = items.map(rem => {
+    return '<div class="dash-rem-item">' +
+      '<span class="dash-rem-text">' + (rem.message || rem.text || 'reminder') + '</span>' +
+      '<span class="dash-rem-time">' + (rem.due_at || '') + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+function paintDashboardActivity(events) {
+  const list = document.getElementById('dashActivity');
+  if (!list) return;
+  if (!events.length) {
+    list.innerHTML = '<div class="dash-activity-item"><span class="dash-activity-ts">--:--:--</span>' +
+      '<span class="dash-activity-kind">sys</span><span class="dash-activity-msg">idle</span></div>';
+    return;
+  }
+  const now = Date.now();
+  list.innerHTML = events.slice().reverse().map(ev => {
+    const ts = new Date(ev.ts * 1000).toLocaleTimeString('en-US', { hour12: false }).slice(0, 8);
+    const cls = 'k-' + (ev.kind || 'sys');
+    return '<div class="dash-activity-item ' + cls + '">' +
+      '<span class="dash-activity-ts">' + ts + '</span>' +
+      '<span class="dash-activity-kind">' + (ev.kind || 'sys') + '</span>' +
+      '<span class="dash-activity-msg">' + (ev.message || '') + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+function paintDashboardTools(t) {
+  const safe = document.getElementById('dashToolsSafe');
+  const confirm = document.getElementById('dashToolsConfirm');
+  const danger = document.getElementById('dashToolsDanger');
+  if (safe) safe.textContent = t.total || 0;
+  if (confirm) confirm.textContent = t.confirm || 0;
+  if (danger) danger.textContent = t.dangerous || 0;
+}
+
+function updateOrbState(d) {
+  /* The orb is the master gauge: color shifts with service health,
+     pulse reflects memory load, ring speed reflects CPU. */
+  const h = d.health || {};
+  const s = d.services || {};
+  const mem = Number(h.memory_percent) || 0;
+  const cpu = Number(h.cpu_percent) || 0;
+  const offline = s.offline || 0;
+  const error = s.error || 0;
+
+  /* Orb color: green = all good, amber = warnings, red = errors/offline */
+  let orbColor = '#5ff2ff';
+  if (error > 0 || offline > 0) orbColor = '#ff453a';
+  else if (mem > 70 || cpu > 70) orbColor = '#ffb545';
+
+  const body = document.body;
+  body.style.setProperty('--orb-color-override', orbColor);
+
+  /* Pulse rate: faster under load */
+  const pulseRate = 0.4 + (mem / 100) * 0.8;
+  if (cloudUniforms) {
+    cloudUniforms.uVoice.value = Math.min(1, mem / 100);
+    cloudUniforms.uMorph.value = Math.min(1, 0.3 + (cpu / 100) * 0.4);
+  }
+}
+
+function toast(kind, message, duration = 4000) {
+  const container = document.getElementById('toastContainer') || createToastContainer();
+  const el = document.createElement('div');
+  el.className = 'toast k-' + kind;
+  el.innerHTML = '<span class="toast-msg">' + escapeHtml(message) + '</span>' +
+    '<button class="toast-dismiss" onclick="this.parentElement.remove()">✕</button>';
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateX(20px)';
+    setTimeout(() => el.remove(), 240); }, duration);
+}
+
+function createToastContainer() {
+  const c = document.createElement('div');
+  c.id = 'toastContainer';
+  c.className = 'toast-container';
+  document.body.appendChild(c);
+  return c;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 async function updateTelemetry() {
   try {
     const d = await fetchJson('/api/telemetry', {}, 5000);
@@ -1160,6 +1336,7 @@ async function updateTelemetry() {
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
     await refreshReminders();
     await refreshServices();
+    await refreshDashboard();
   } catch (e) { /* non-critical */ }
 }
 
@@ -3022,9 +3199,21 @@ const chipPalette = document.getElementById('chipPalette');
 async function quickAction(name) {
   logEvent('CHIP ' + name.toUpperCase(), 'cmd');
   playToggle();
-  if (name === 'status') { execSlash('/status'); return; }
-  if (name === 'scan') { execSlash('/scan'); return; }
-  if (name === 'clear') { execSlash('/clear'); return; }
+  if (name === 'status') {
+    toast('sys', 'Fetching system status…');
+    execSlash('/status');
+    return;
+  }
+  if (name === 'scan') {
+    toast('sys', 'Running system scan…');
+    execSlash('/scan');
+    return;
+  }
+  if (name === 'clear') {
+    toast('sys', 'Clearing transcript');
+    execSlash('/clear');
+    return;
+  }
   if (name === 'persona') {
     const modes = ['jarvis', 'friday', 'ultron'];
     const cur = document.querySelector('.mode-btn.active');
@@ -3032,18 +3221,25 @@ async function quickAction(name) {
     const next = modes[(modes.indexOf(curMode) + 1) % modes.length];
     const btn = document.querySelector('.mode-btn[data-mode="' + next + '"]');
     if (btn && !btn.classList.contains('active')) btn.click();
+    toast('sys', 'Persona switched to ' + next.toUpperCase());
     return;
   }
-  if (name === 'mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
-  if (name === 'motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
+  if (name === 'mute') { const s = document.getElementById('sound'); if (s) { s.click(); toast('sys', 'Voice ' + (s.getAttribute('aria-pressed') === 'false' ? 'OFF' : 'ON')); } return; }
+  if (name === 'motion') { const m = document.getElementById('motion'); if (m) { m.click(); toast('sys', 'Motion ' + (m.getAttribute('aria-pressed') === 'false' ? 'PAUSED' : 'ACTIVE')); } return; }
   if (name === 'crt') {
     document.body.classList.toggle('crt');
     const chip = document.getElementById('chipCrt');
     if (chip) chip.setAttribute('aria-pressed', String(document.body.classList.contains('crt')));
     logEvent(document.body.classList.contains('crt') ? 'CRT ON' : 'CRT OFF', 'sys');
+    toast('sys', document.body.classList.contains('crt') ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
   }
   if (name === 'palette') { setPalette(!paletteOverlay.classList.contains('open')); return; }
+  if (name === 'audit') {
+    toast('sys', 'Exporting audit log…');
+    export_audit();
+    return;
+  }
 }
 
 chipStatus && (chipStatus.onclick = () => { haptic('light'); quickAction('status'); });
@@ -3054,7 +3250,7 @@ chipMute && (chipMute.onclick = () => { haptic('light'); quickAction('mute'); })
 chipMotion && (chipMotion.onclick = () => { haptic('light'); quickAction('motion'); });
 chipCrt && (chipCrt.onclick = () => { haptic('light'); quickAction('crt'); });
 chipPalette && (chipPalette.onclick = () => { haptic('light'); quickAction('palette'); });
-chipAudit && (chipAudit.onclick = () => { haptic('light'); export_audit(); });
+chipAudit && (chipAudit.onclick = () => { haptic('light'); quickAction('audit'); });
 
 /* Clipboard with a legacy fallback for non-secure origins / denied permission. */
 async function copyText(text) {
@@ -3474,6 +3670,7 @@ updateTelemetry();
 setInterval(refresh, 2200);
 setInterval(updateTelemetry, 6000);
 setInterval(refreshServices, 10000);
+setInterval(refreshDashboard, 5000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {

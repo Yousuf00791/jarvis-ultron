@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from .actions import ToolContext, ToolRegistry, build_registry, gate_allows
 from .embeddings import get_embedder
@@ -10,6 +11,7 @@ from .memory import MemoryStore
 from .modes import Mode, PERSONAS, parse_mode, strip_wake_word
 from .router import route
 from .services import ServiceRegistry, ServiceSpec
+from .dashboard import get_dashboard
 from .voice import PrintTTS
 
 _APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
@@ -44,6 +46,7 @@ class Assistant:
         self._lock = threading.RLock()  # HUD threads + listen loop share one assistant
         self.activity = "idle"  # idle | listening | thinking | speaking (for HUD)
         self._last_partial = ""
+        self._session_start = time.time()
         self.voice_loop = None  # set by CLI when --listen is active
         self._mic_lock = threading.Lock()  # serializes mic turns, not the whole assistant
         self._cancel_mic = threading.Event()  # set by HUD to stop an in-progress mic turn
@@ -396,6 +399,17 @@ class Assistant:
             return {"error": f"service not found: {name}"}, 404
         else:
             return {"error": f"unknown action: {action}"}, 400
+
+    def _state_dashboard(self) -> dict:
+        """Return a lightweight dashboard-state dict for the HUD widgets."""
+        activity = getattr(self, "activity", "idle")
+        return {
+            "activity": activity,
+            "mode": self.mode.value,
+            "persona_color": self.persona.color,
+            "persona_tagline": self.persona.tagline,
+            "link_up": activity != "disconnected",
+        }
 
     # ---- Option B: Plugin / Extension System ----
 

@@ -18,16 +18,28 @@ Transform the HUD from a command line into a true command center by adding a liv
 - Add SERVICES group to command palette (Ctrl+K)
 - Add service restart/stop/start actions via serviceAction() from palette/tiles
 - CSS: .hq-service-grid, .hq-service, .hq-chip-dot ok/warn/alert states
-- Add service status chips to head-tools or quick-chips
-- Add service list to palette (SERVICES group)
-- Add service restart/stop/start actions from palette
-- Add service health gauges to health quadrant or new dashboard panel
+
+### Phase 2A: Live Dashboard Widgets & Action Feedback (NEW)
+**Status:** complete
+- Create `src/jarvis_ultron/dashboard.py` — DashboardStore with health aggregation,
+  service/job/reminder/tool counts, recent activity feed, cached payload
+- GET /api/dashboard — returns full dashboard widget payload
+- Dashboard HTML grid: health donuts (CPU/MEM/DISK), services strip, jobs list,
+  reminders list, recent activity feed, tool risk summary
+- Toast notification system for all chip/button actions
+- Orb reacts to system state: color shifts (green/amber/red) by service health,
+  pulse/morph by CPU/memory load
+- All quick chips (STATUS, SCAN, CLEAR, PERSONA, MUTE, MOTION, CRT, PALETTE, AUDIT)
+  show toast feedback on click
+- logEvent feeds dashboard recent-activity widget
+- refreshDashboard polls every 5s, integrated into updateTelemetry loop
 
 ### Phase 3: Testing & Verification
 **Status:** complete
 - All 71 unit tests pass
-- Service endpoints verified: GET /api/services, POST /api/services (start/stop/restart/poll/delete), DELETE /api/services/{name}
-- HUD running on port 8765 with V18 code
+- Dashboard endpoint verified: GET /api/dashboard returns live health, services,
+  jobs, reminders, tools, recent events
+- HUD running on port 8765 with V18 Phase 2A code
 
 ## Next Step
-Create services.py ServiceRegistry class
+V18 Phase 2A complete — ready for Phase 2B (per-service detail view) or Phase 3 (agent router)

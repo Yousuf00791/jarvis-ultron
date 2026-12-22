@@ -72,6 +72,55 @@ _PAGE = """<!doctype html>
   </div>
 </div>
 
+<!-- V18 Phase 2A: Live dashboard widget grid -->
+<div id="dashboard" class="dashboard-grid" role="region" aria-label="Live dashboard">
+  <div class="dash-head">DASHBOARD // LIVE</div>
+  <div class="dash-row">
+    <!-- Health donuts -->
+    <div class="dash-card dash-health">
+      <div class="dash-card-head">SYSTEM HEALTH</div>
+      <div class="dash-health-ring" id="ringCpu"><span class="dash-ring-val" id="dashCpu">--</span><span class="dash-unit">CPU</span></div>
+      <div class="dash-health-ring" id="ringMem"><span class="dash-ring-val" id="dashMem">--</span><span class="dash-unit">MEM</span></div>
+      <div class="dash-health-ring" id="ringDisk"><span class="dash-ring-val" id="dashDisk">--</span><span class="dash-unit">DISK</span></div>
+    </div>
+    <!-- Services strip -->
+    <div class="dash-card dash-services">
+      <div class="dash-card-head">SERVICES</div>
+      <div class="dash-service-list" id="dashServices">
+        <div class="dash-svc-empty">no services</div>
+      </div>
+    </div>
+    <!-- Jobs -->
+    <div class="dash-card dash-jobs">
+      <div class="dash-card-head">ACTIVE JOBS</div>
+      <div class="dash-job-list" id="dashJobs">
+        <div class="dash-job-empty">no jobs</div>
+      </div>
+    </div>
+    <!-- Reminders -->
+    <div class="dash-card dash-reminders">
+      <div class="dash-card-head">PENDING REMINDERS</div>
+      <div class="dash-reminder-list" id="dashReminders">
+        <div class="dash-rem-empty">none</div>
+      </div>
+    </div>
+  </div>
+  <div class="dash-row dash-row-full">
+    <!-- Recent activity -->
+    <div class="dash-card dash-activity">
+      <div class="dash-card-head">RECENT ACTIVITY</div>
+      <div class="dash-activity-list" id="dashActivity"></div>
+    </div>
+    <!-- Tool risk summary -->
+    <div class="dash-card dash-tools">
+      <div class="dash-card-head">TOOL REGISTRY</div>
+      <div class="dash-tool-row"><span>SAFE</span><b id="dashToolsSafe">0</b></div>
+      <div class="dash-tool-row"><span>CONFIRM</span><b id="dashToolsConfirm">0</b></div>
+      <div class="dash-tool-row"><span>DANGER</span><b id="dashToolsDanger">0</b></div>
+    </div>
+  </div>
+</div>
+
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
 <div class="glitch-band" aria-hidden="true"></div>
@@ -448,6 +497,13 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     services = []
                 self._json({"services": services})
+            elif self.path == "/api/dashboard":
+                try:
+                    from .dashboard import get_dashboard
+                    payload = get_dashboard().build_payload(assistant)
+                except Exception:
+                    payload = {}
+                self._json(payload)
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()
