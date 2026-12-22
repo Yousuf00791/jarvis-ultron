@@ -1458,6 +1458,184 @@ window.denyPendingTool = async function(id) {
 window.closeAgentDrawer = closeAgentDrawer;
 window.openAgentDrawer = openAgentDrawer;
 
+/* ---- V19 Phase 2: Workflow Chaining ---- */
+let workflowCache = [];
+let workflowRunCache = [];
+let currentWorkflow = null;
+
+async function refreshWorkflows() {
+  const d = await fetchJson('/api/workflows', {}, 5000).catch(() => ({ workflows: [] }));
+  workflowCache = d.workflows || [];
+  paintWorkflowDrawer();
+}
+
+async function refreshWorkflowHistory() {
+  const d = await fetchJson('/api/workflows/history', {}, 5000).catch(() => ({ history: [] }));
+  workflowRunCache = d.history || [];
+  paintWorkflowHistory();
+}
+
+async function executeWorkflow(name, inputText) {
+  try {
+    const d = await fetchJson('/api/workflows/execute', {
+      method: 'POST',
+      body: JSON.stringify({ name: name, input: inputText }),
+    }, 15000);
+    if (d.error) {
+      toast('alert', 'Workflow failed: ' + d.error);
+      return null;
+    }
+    toast('success', 'Workflow completed: ' + name);
+    await refreshWorkflowHistory();
+    if (currentWorkflow === name) {
+      const wf = workflowCache.find(w => w.name === name);
+      if (wf) renderWorkflowDetail(wf);
+    }
+    return d;
+  } catch (e) {
+    toast('alert', 'Workflow error: ' + e.message);
+    return null;
+  }
+}
+
+async function fetchWorkflowRun(runId) {
+  try {
+    const d = await fetchJson('/api/workflows/' + encodeURIComponent(runId), {}, 5000);
+    return d;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function openWorkflowDrawer(name) {
+  const drawer = document.getElementById('workflowDrawer');
+  const content = document.getElementById('wfDrawerContent');
+  const title = document.getElementById('wfDrawerTitle');
+  if (!drawer || !content) return;
+  currentWorkflow = name;
+  content.innerHTML = '<div class="wf-empty">loading…</div>';
+  drawer.hidden = false;
+  drawer.classList.add('open');
+  const wf = workflowCache.find(w => w.name === name);
+  if (wf) {
+    renderWorkflowDetail(wf);
+  }
+  if (title) title.textContent = 'WORKFLOW // ' + name.toUpperCase();
+}
+
+function closeWorkflowDrawer() {
+  const drawer = document.getElementById('workflowDrawer');
+  if (drawer) {
+    drawer.hidden = true;
+    drawer.classList.remove('open');
+  }
+  currentWorkflow = null;
+}
+
+function renderWorkflowDetail(wf) {
+  const content = document.getElementById('wfDrawerContent');
+  if (!content) return;
+
+  let stepsHtml = '';
+  if (wf.steps && wf.steps.length) {
+    stepsHtml = wf.steps.map((s, i) => {
+      const arrow = i < wf.steps.length - 1 ? '<span class="wf-step-arrow">▶</span>' : '';
+      return '<div class="wf-step">' +
+        (i > 0 ? '<span class="wf-step-arrow">▶</span>' : '<span class="wf-step-arrow">▪</span>') +
+        '<span class="wf-step-agent">' + s.agent.toUpperCase() + '</span>' +
+        '<span class="wf-step-template">' + escapeHtml(s.input_template) + '</span>' +
+        '<span class="wf-step-status">READY</span>' +
+        '</div>';
+    }).join('');
+  } else {
+    stepsHtml = '<div class="wf-empty">no steps defined</div>';
+  }
+
+  let runsHtml = '';
+  const wfRuns = workflowRunCache.filter(r => r.workflow_name === wf.name);
+  if (wfRuns.length) {
+    runsHtml = '<div class="wf-runs">' +
+      wfRuns.map(r => {
+        const statusCls = r.status === 'completed' ? 'completed' :
+          r.status === 'failed' ? 'failed' : 'running';
+        return '<div class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
+          '<span class="wf-run-id">' + r.id + '</span>' +
+          '<span class="wf-run-status ' + statusCls + '">' + r.status.toUpperCase() + '</span>' +
+          '<span class="wf-run-input">' + escapeHtml(r.input_text) + '</span>' +
+          '<span class="wf-run-time">' + (r.started_at ? new Date(r.started_at * 1000).toLocaleTimeString() : '--:--:--') + '</span>' +
+          '</div>';
+      }).join('') + '</div>';
+  }
+
+  content.innerHTML = '' +
+    '<div class="wf-header">' +
+    '<span class="wf-name">' + escapeHtml(wf.name) + '</span>' +
+    '</div>' +
+    '<div class="wf-desc">' + escapeHtml(wf.description) + '</div>' +
+    '<div class="wf-steps">' +
+    '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">PIPELINE STEPS</div>' +
+    stepsHtml +
+    '</div>' +
+    runsHtml +
+    '<div class="wf-execute" style="margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent);">' +
+    '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:6px;">EXECUTE WORKFLOW</div>' +
+    '<input type="text" id="wfExecuteInput" placeholder="Enter input for this workflow..." style="width:100%; padding:6px 8px; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); border-radius:4px; background:color-mix(in srgb, var(--bg) 80%, transparent); color:#eef9ff; font:inherit; font-size:9px; margin-bottom:6px;">' +
+    '<button class="wf-btn" onclick="executeWorkflow(\'' + wf.name.replace(/'/g, "\\'") + '\', document.getElementById(\'wfExecuteInput\').value || \'\')">RUN WORKFLOW</button>' +
+    '</div>' +
+    '<div class="wf-actions">' +
+    '<button class="wf-btn" onclick="closeWorkflowDrawer(); toast(\'sys\', \'Workflow drawer closed\')">CLOSE</button>' +
+    '</div>';
+}
+
+async function viewWorkflowRun(runId) {
+  const run = await fetchWorkflowRun(runId);
+  if (!run) {
+    toast('alert', 'Workflow run not found');
+    return;
+  }
+  let stepsHtml = '';
+  if (run.results && run.results.length) {
+    stepsHtml = run.results.map(r => {
+      return '<div class="wf-step">' +
+        '<span class="wf-step-arrow">▶</span>' +
+        '<span class="wf-step-agent">' + r.agent.toUpperCase() + '</span>' +
+        '<span class="wf-step-template">' + escapeHtml(r.input) + '</span>' +
+        '<span class="wf-step-status">' + (r.confidence ? Math.round(r.confidence * 100) + '%' : '—') + '</span>' +
+        '</div>' +
+        '<div class="wf-step" style="background:color-mix(in srgb, var(--c) 2%, transparent); margin-left:20px;">' +
+        '<span class="wf-step-arrow">▪</span>' +
+        '<span class="wf-step-agent">OUTPUT</span>' +
+        '<span class="wf-step-template">' + escapeHtml(r.output) + '</span>' +
+        '<span class="wf-step-status">' + (r.duration_ms ? Math.round(r.duration_ms) + 'ms' : '—') + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  const content = document.getElementById('wfDrawerContent');
+  if (content) {
+    content.innerHTML = '' +
+      '<div class="wf-header">' +
+      '<span class="wf-name">RUN #' + run.id + '</span>' +
+      '</div>' +
+      '<div class="wf-desc">Workflow: ' + escapeHtml(run.workflow_name) + ' • Status: ' + run.status.toUpperCase() + '</div>' +
+      '<div class="wf-desc">Input: ' + escapeHtml(run.input_text) + '</div>' +
+      '<div class="wf-steps">' +
+      '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">EXECUTION TRACE</div>' +
+      stepsHtml +
+      '</div>' +
+      (run.final_output ? '<div class="wf-desc" style="margin-top:8px;"><b>Final Output:</b> ' + escapeHtml(run.final_output) + '</div>' : '') +
+      (run.error ? '<div class="wf-desc" style="color:var(--color-ultron); margin-top:8px;"><b>Error:</b> ' + escapeHtml(run.error) + '</div>' : '') +
+      '<div class="wf-actions">' +
+      '<button class="wf-btn" onclick="closeWorkflowDrawer(); toast(\'sys\', \'Drawer closed\')">CLOSE</button>' +
+      '</div>';
+  }
+}
+
+window.closeWorkflowDrawer = closeWorkflowDrawer;
+window.openWorkflowDrawer = openWorkflowDrawer;
+window.executeWorkflow = executeWorkflow;
+window.viewWorkflowRun = viewWorkflowRun;
+
 /* ---- V18 Phase 2A: Live dashboard widgets ---- */
 let dashboardCache = null;
 
@@ -1628,6 +1806,8 @@ async function updateTelemetry() {
     await refreshDashboard();
     await refreshAgents();
     await refreshPendingTools();
+    await refreshWorkflows();
+    await refreshWorkflowHistory();
   } catch (e) { /* non-critical */ }
 }
 
@@ -2521,6 +2701,8 @@ const svcDrawerClose = document.getElementById('svcDrawerClose');
 svcDrawerClose && (svcDrawerClose.onclick = closeServiceDrawer);
 const agtDrawerClose = document.getElementById('agtDrawerClose');
 agtDrawerClose && (agtDrawerClose.onclick = closeAgentDrawer);
+const wfDrawerClose = document.getElementById('wfDrawerClose');
+wfDrawerClose && (wfDrawerClose.onclick = closeWorkflowDrawer);
 
 /* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
 const trendData = { mem: [], lat: [], fps: [] };
@@ -3028,6 +3210,10 @@ function renderPalette(query) {
     type: 'agent', tag: a.name.toUpperCase(), title: a.name, desc: a.description || 'specialist agent',
     text: a.name, key: '\u21B5', hay: a.name + ' ' + (a.description || ''),
   })) });
+  if (workflowCache.length) groups.push({ label: 'WORKFLOWS', items: workflowCache.map(w => ({
+    type: 'workflow', tag: 'WF', title: w.name, desc: w.description,
+    text: w.name, key: '\u21B5', hay: w.name + ' ' + (w.description || ''),
+  })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
   palItems = [];
@@ -3135,6 +3321,8 @@ function execPaletteItem(item) {
     delete_job(parseInt(item.dataset.id || '0', 10));
   } else if (item.type === 'agent') {
     openAgentDrawer(item.text);
+  } else if (item.type === 'workflow') {
+    openWorkflowDrawer(item.text);
   }
 }
 
@@ -3647,6 +3835,7 @@ function closeOverlays() {
   setNotify(false);
   closeServiceDrawer();
   closeAgentDrawer();
+  closeWorkflowDrawer();
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
@@ -3991,6 +4180,8 @@ setInterval(updateTelemetry, 6000);
 setInterval(refreshServices, 10000);
 setInterval(refreshDashboard, 5000);
 setInterval(refreshAgents, 5000);
+setInterval(refreshWorkflows, 5000);
+setInterval(refreshWorkflowHistory, 5000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {

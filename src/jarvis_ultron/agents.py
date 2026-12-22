@@ -416,3 +416,163 @@ def get_orchestrator() -> Orchestrator:
     if _orchestrator is None:
         _orchestrator = Orchestrator()
     return _orchestrator
+
+
+# --------------------------------------------------------------------------- #
+# V19 Phase 2: Workflow Chaining
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class WorkflowStep:
+    """A single step in a workflow chain."""
+    agent: str              # agent name: research, code, automation, general
+    input_template: str     # template with {prev_output} placeholder
+    output_key: str | None  # if set, store this step's output under this key
+
+
+@dataclass
+class Workflow:
+    """A named chain of agents that execute sequentially."""
+    name: str
+    description: str
+    steps: list[WorkflowStep]
+    created_at: float = field(default_factory=time.time)
+    run_count: int = 0
+
+
+@dataclass
+class WorkflowRun:
+    """A single execution of a workflow."""
+    id: str
+    workflow_name: str
+    input_text: str
+    status: str             # running | completed | failed
+    results: list[dict]     # per-step results
+    final_output: str | None
+    started_at: float
+    completed_at: float | None = None
+    error: str | None = None
+
+
+class WorkflowEngine:
+    """Manages workflow definitions and executes agent chains."""
+
+    def __init__(self, orchestrator: Orchestrator):
+        self.orchestrator = orchestrator
+        self._workflows: dict[str, Workflow] = {}
+        self._runs: dict[str, WorkflowRun] = {}
+        self._max_runs: int = 100
+
+    # ---- Workflow definition ------------------------------------------ #
+    def add_workflow(self, name: str, description: str,
+                     steps: list[WorkflowStep]) -> Workflow:
+        """Register a new workflow chain."""
+        wf = Workflow(name=name, description=description, steps=steps)
+        self._workflows[name] = wf
+        return wf
+
+    def get_workflows(self) -> list[Workflow]:
+        """List all registered workflows."""
+        return list(self._workflows.values())
+
+    def get_workflow(self, name: str) -> Workflow | None:
+        """Get a single workflow by name."""
+        return self._workflows.get(name)
+
+    def delete_workflow(self, name: str) -> bool:
+        """Delete a workflow by name."""
+        if name in self._workflows:
+            del self._workflows[name]
+            return True
+        return False
+
+    # ---- Workflow execution ------------------------------------------- #
+    def execute(self, name: str, input_text: str, ctx: dict) -> WorkflowRun:
+        """Execute a workflow chain, passing output between steps."""
+        import uuid
+        wf = self._workflows.get(name)
+        if wf is None:
+            raise ValueError(f"Workflow not found: {name}")
+
+        run_id = str(uuid.uuid4())[:8]
+        run = WorkflowRun(
+            id=run_id,
+            workflow_name=name,
+            input_text=input_text,
+            status="running",
+            results=[],
+            final_output=None,
+            started_at=time.time(),
+        )
+        self._runs[run_id] = run
+
+        prev_output = input_text
+        step_ctx = dict(ctx)
+        step_ctx["workflow_run_id"] = run_id
+
+        try:
+            for i, step in enumerate(wf.steps):
+                # Build step input from template
+                step_input = step.input_template.format(
+                    prev_output=prev_output,
+                    input=input_text,
+                    step_index=i,
+                )
+
+                # Route to the step's agent
+                agent = self.orchestrator.agents.get(
+                    step.agent, self.orchestrator.agents["general"]
+                )
+                result = agent.run(step_input, step_ctx)
+
+                run.results.append({
+                    "step_index": i,
+                    "agent": step.agent,
+                    "input": step_input,
+                    "output": result.text,
+                    "confidence": result.confidence,
+                    "reasoning": result.reasoning,
+                    "duration_ms": result.duration_ms,
+                })
+
+                prev_output = result.text
+                step_ctx["prev_output"] = result.text
+
+            wf.run_count += 1
+            run.status = "completed"
+            run.final_output = prev_output
+            run.completed_at = time.time()
+
+        except Exception as e:
+            run.status = "failed"
+            run.error = str(e)
+            run.completed_at = time.time()
+            run.final_output = None
+
+        # Trim run history
+        if len(self._runs) > self._max_runs:
+            oldest = min(self._runs, key=lambda k: self._runs[k].started_at)
+            del self._runs[oldest]
+
+        return run
+
+    def get_run(self, run_id: str) -> WorkflowRun | None:
+        """Get a specific workflow run by id."""
+        return self._runs.get(run_id)
+
+    def get_run_history(self, limit: int = 20) -> list[WorkflowRun]:
+        """Return recent workflow runs, newest first."""
+        runs = sorted(self._runs.values(), key=lambda r: r.started_at, reverse=True)
+        return runs[:limit]
+
+
+# Singleton workflow engine
+_workflow_engine: Optional[WorkflowEngine] = None
+
+
+def get_workflow_engine() -> WorkflowEngine:
+    global _workflow_engine
+    if _workflow_engine is None:
+        _workflow_engine = WorkflowEngine(get_orchestrator())
+    return _workflow_engine
+

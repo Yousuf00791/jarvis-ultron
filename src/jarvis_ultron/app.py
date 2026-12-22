@@ -12,7 +12,7 @@ from .modes import Mode, PERSONAS, parse_mode, strip_wake_word
 from .router import route
 from .services import ServiceRegistry, ServiceSpec
 from .dashboard import get_dashboard
-from .agents import get_orchestrator, AgentResult
+from .agents import get_orchestrator, AgentResult, get_workflow_engine, WorkflowStep
 from .voice import PrintTTS
 
 _APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
@@ -77,6 +77,10 @@ class Assistant:
         self._last_agent: str | None = None
         self._last_agent_confidence: float = 0.0
         self._agent_confidences: dict[str, float] = {}
+
+        # ---- Workflow Engine (V19 Phase 2) ----
+        self.workflow_engine = get_workflow_engine()
+        self._register_default_workflows()
 
     @property
     def persona(self):
@@ -488,6 +492,168 @@ class Assistant:
         if ok:
             return {"denied": True, "id": pending_id}
         return {"error": "pending tool not found"}, 404
+
+    # ---- Workflow Engine (V19 Phase 2) ----
+
+    def _register_default_workflows(self) -> None:
+        """Register built-in workflow chains."""
+        wf = self.workflow_engine
+
+        # Research → Code → Automation pipeline
+        wf.add_workflow(
+            name="research_code_automate",
+            description="Research a topic, write code, then schedule it",
+            steps=[
+                WorkflowStep(
+                    agent="research",
+                    input_template="Research this topic thoroughly: {input}",
+                    output_key="research_output",
+                ),
+                WorkflowStep(
+                    agent="code",
+                    input_template="Based on this research: {prev_output}\n\nWrite code to implement: {input}",
+                    output_key="code_output",
+                ),
+                WorkflowStep(
+                    agent="automation",
+                    input_template="Based on this code: {prev_output}\n\nCreate a scheduled job or reminder to: {input}",
+                    output_key="automation_output",
+                ),
+            ],
+        )
+
+        # Research → Code pipeline
+        wf.add_workflow(
+            name="research_code",
+            description="Research a topic, then write code based on findings",
+            steps=[
+                WorkflowStep(
+                    agent="research",
+                    input_template="Research this topic: {input}",
+                    output_key="research_output",
+                ),
+                WorkflowStep(
+                    agent="code",
+                    input_template="Using this research: {prev_output}\n\nImplement: {input}",
+                    output_key="code_output",
+                ),
+            ],
+        )
+
+        # Code → Automation pipeline
+        wf.add_workflow(
+            name="code_automate",
+            description="Write code, then schedule it to run automatically",
+            steps=[
+                WorkflowStep(
+                    agent="code",
+                    input_template="Write code to: {input}",
+                    output_key="code_output",
+                ),
+                WorkflowStep(
+                    agent="automation",
+                    input_template="Schedule this code to run: {prev_output}\n\nTask: {input}",
+                    output_key="automation_output",
+                ),
+            ],
+        )
+
+    def get_workflows(self) -> list[dict]:
+        """List all registered workflows."""
+        wfs = self.workflow_engine.get_workflows()
+        return [
+            {
+                "name": wf.name,
+                "description": wf.description,
+                "step_count": len(wf.steps),
+                "steps": [{"agent": s.agent, "input_template": s.input_template} for s in wf.steps],
+                "run_count": wf.run_count,
+                "created_at": wf.created_at,
+            }
+            for wf in wfs
+        ]
+
+    def execute_workflow(self, name: str, input_text: str) -> dict:
+        """Execute a workflow chain with the given input."""
+        ctx = {
+            "assistant": self,
+            "memory": self.memory,
+            "facts": "",
+            "mode": self.mode.value,
+        }
+        try:
+            run = self.workflow_engine.execute(name, input_text, ctx)
+            return {
+                "id": run.id,
+                "workflow_name": run.workflow_name,
+                "input_text": run.input_text,
+                "status": run.status,
+                "results": run.results,
+                "final_output": run.final_output,
+                "started_at": run.started_at,
+                "completed_at": run.completed_at,
+                "error": run.error,
+            }
+        except ValueError as e:
+            return {"error": str(e)}, 404
+
+    def get_workflow_run(self, run_id: str) -> dict | None:
+        """Get a specific workflow run by id."""
+        run = self.workflow_engine.get_run(run_id)
+        if run is None:
+            return None
+        return {
+            "id": run.id,
+            "workflow_name": run.workflow_name,
+            "input_text": run.input_text,
+            "status": run.status,
+            "results": run.results,
+            "final_output": run.final_output,
+            "started_at": run.started_at,
+            "completed_at": run.completed_at,
+            "error": run.error,
+        }
+
+    def get_workflow_history(self, limit: int = 20) -> list[dict]:
+        """Return recent workflow runs, newest first."""
+        runs = self.workflow_engine.get_run_history(limit)
+        return [
+            {
+                "id": run.id,
+                "workflow_name": run.workflow_name,
+                "input_text": run.input_text[:100],
+                "status": run.status,
+                "step_count": len(run.results),
+                "started_at": run.started_at,
+                "completed_at": run.completed_at,
+                "error": run.error,
+            }
+            for run in runs
+        ]
+
+    def add_workflow(self, name: str, description: str,
+                     steps: list[dict]) -> dict:
+        """Create a new workflow from step definitions."""
+        wf_steps = [
+            WorkflowStep(
+                agent=s["agent"],
+                input_template=s.get("input_template", "{prev_output}"),
+                output_key=s.get("output_key"),
+            )
+            for s in steps
+        ]
+        try:
+            self.workflow_engine.add_workflow(name, description, wf_steps)
+            return {"created": True, "name": name}
+        except Exception as e:
+            return {"error": str(e)}, 400
+
+    def delete_workflow(self, name: str) -> dict:
+        """Delete a workflow by name."""
+        ok = self.workflow_engine.delete_workflow(name)
+        if ok:
+            return {"deleted": True, "name": name}
+        return {"error": "workflow not found"}, 404
 
     def get_last_agent(self) -> str | None:
         """Return the name of the last agent that handled a query."""

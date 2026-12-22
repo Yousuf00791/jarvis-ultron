@@ -1272,6 +1272,45 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   background:color-mix(in srgb, var(--color-ultron) 8%, transparent); }
 .agt-pending-actions button.deny:hover { color:#04121a; background:var(--color-ultron); }
 
+/* ---- V19 Phase 2: Workflow drawer ---- */
+.wf-drawer-content { display:flex; flex-direction:column; gap:14px; overflow-y:auto; max-height:calc(100vh - 200px); }
+.wf-empty { font-size:11px; letter-spacing:.12em; color:var(--muted); text-align:center; padding:40px 0; }
+.wf-header { display:flex; align-items:center; gap:12px; padding-bottom:8px; border-bottom:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.wf-name { font-family:var(--font-display); font-size:13px; font-weight:700; letter-spacing:.2em; color:#eef9ff; flex:1; }
+.wf-desc { font-size:10px; color:var(--muted); font-style:italic; margin-bottom:8px; }
+.wf-steps { display:flex; flex-direction:column; gap:8px; overflow:hidden; max-height:260px; }
+.wf-step { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:4px;
+  border:1px solid color-mix(in srgb, var(--c) 14%, transparent); background:color-mix(in srgb, var(--c) 4%, transparent);
+  font-size:9px; }
+.wf-step-arrow { flex:0 0 auto; font-size:10px; color:var(--c); font-weight:700; }
+.wf-step-agent { flex:0 0 auto; font-family:var(--font-mono); font-weight:600; color:#eef9ff;
+  min-width:70px; }
+.wf-step-template { flex:1; font-size:9px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wf-step-status { flex:0 0 auto; font-size:8px; font-weight:600; color:var(--color-jarvis); }
+.wf-runs { display:flex; flex-direction:column; gap:6px; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.wf-run { display:flex; align-items:baseline; gap:10px; padding:6px 8px; border-radius:4px;
+  border:1px solid color-mix(in srgb, var(--c) 14%, transparent); background:color-mix(in srgb, var(--c) 4%, transparent);
+  font-size:9px; cursor:pointer; }
+.wf-run:hover { border-color:color-mix(in srgb, var(--c) 25%, transparent); }
+.wf-run-id { flex:0 0 auto; font-family:var(--font-mono); font-size:8px; color:var(--muted); min-width:30px; }
+.wf-run-status { flex:0 0 auto; font-size:8px; font-weight:600; padding:2px 6px; border-radius:3px;
+  border:1px solid currentColor; }
+.wf-run-status.completed { color:var(--color-jarvis); border-color:color-mix(in srgb, var(--color-jarvis) 40%, transparent); }
+.wf-run-status.failed { color:var(--color-ultron); border-color:color-mix(in srgb, var(--color-ultron) 40%, transparent); }
+.wf-run-status.running { color:var(--color-friday); border-color:color-mix(in srgb, var(--color-friday) 40%, transparent); }
+.wf-run-input { flex:1; font-size:9px; color:#eef9ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wf-run-time { flex:0 0 auto; font-size:7px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.wf-actions { display:flex; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.wf-actions .wf-btn { flex:1; font:inherit; font-size:9px; font-weight:600; letter-spacing:.18em;
+  text-transform:uppercase; border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  border-radius:4px; padding:6px 10px; cursor:pointer;
+  background:color-mix(in srgb, var(--c) 6%, transparent); color:var(--c);
+  transition:all .16s ease; }
+.wf-actions .wf-btn:hover,.wf-actions .wf-btn:focus-visible { color:#fff;
+  border-color:color-mix(in srgb, var(--c) 55%, transparent);
+  background:color-mix(in srgb, var(--c) 14%, transparent);
+  box-shadow:0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+
 /* ---- Event log console: the full rolling buffer, on demand ---- */
 .log-console-list { list-style:none; margin:0; padding:0; min-height:120px; max-height:min(52vh, 460px);
   overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent;

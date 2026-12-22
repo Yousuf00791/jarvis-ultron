@@ -378,6 +378,17 @@ _PAGE = """<!doctype html>
   </div>
 </aside>
 
+<!-- V19 Phase 2: Workflow drawer -->
+<aside id="workflowDrawer" class="mem-drawer" aria-label="Workflow detail" hidden>
+  <div class="mem-head">
+    <p class="rail-label" id="wfDrawerTitle">WORKFLOW DETAIL</p>
+    <button type="button" class="head-btn" id="wfDrawerClose">CLOSE</button>
+  </div>
+  <div id="wfDrawerContent" class="wf-drawer-content">
+    <div class="wf-empty">select a workflow</div>
+  </div>
+</aside>
+
 <script src="/static/gsap.min.js"></script>
 <script src="/static/sw.js"></script>
 <script type="module" src="/static/hud.js"></script>
@@ -593,6 +604,46 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json(result[0], result[1])
                 else:
                     self._json(result)
+            elif self.path == "/api/workflows":
+                try:
+                    workflows = assistant.get_workflows()
+                except Exception:
+                    workflows = []
+                self._json({"workflows": workflows})
+            elif self.path.startswith("/api/workflows/"):
+                rest = self.path[len("/api/workflows/"):]
+                if rest == "execute":
+                    length = int(self.headers.get("Content-Length") or 0)
+                    try:
+                        data = json.loads(self.rfile.read(length) or b"{}")
+                        name = str(data.get("name", "")).strip()
+                        input_text = str(data.get("input", "")).strip()
+                        if not name or not input_text:
+                            self._json({"error": "name and input required"}, 400)
+                            return
+                        result = assistant.execute_workflow(name, input_text)
+                        if isinstance(result, tuple):
+                            self._json(result[0], result[1])
+                        else:
+                            self._json(result)
+                    except (ValueError, json.JSONDecodeError):
+                        self._json({"error": "bad request"}, 400)
+                elif rest == "history":
+                    try:
+                        history = assistant.get_workflow_history()
+                    except Exception:
+                        history = []
+                    self._json({"history": history})
+                else:
+                    run_id = rest
+                    try:
+                        run = assistant.get_workflow_run(run_id)
+                    except Exception:
+                        run = None
+                    if run is None:
+                        self._json({"error": "workflow run not found"}, 404)
+                    else:
+                        self._json(run)
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()
@@ -883,6 +934,39 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json(result)
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/workflows":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    description = str(data.get("description", "")).strip()
+                    steps = data.get("steps", [])
+                    if not name or not steps:
+                        self._json({"error": "name and steps required"}, 400)
+                        return
+                    result = assistant.add_workflow(name, description, steps)
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/workflows/execute":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    input_text = str(data.get("input", "")).strip()
+                    if not name or not input_text:
+                        self._json({"error": "name and input required"}, 400)
+                        return
+                    result = assistant.execute_workflow(name, input_text)
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/audit/add":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -953,6 +1037,26 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 try:
                     name = self.path.split("/api/services/")[1]
                     result = assistant.service_action(name, "delete")
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/services/"):
+                try:
+                    name = self.path.split("/api/services/")[1]
+                    result = assistant.service_action(name, "delete")
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/workflows/"):
+                try:
+                    name = self.path.split("/api/workflows/")[1]
+                    result = assistant.delete_workflow(name)
                     if isinstance(result, tuple):
                         self._json(result[0], result[1])
                     else:
