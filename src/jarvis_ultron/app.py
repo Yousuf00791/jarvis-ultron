@@ -695,12 +695,70 @@ class Assistant:
     def _state_dashboard(self) -> dict:
         """Return a lightweight dashboard-state dict for the HUD widgets."""
         activity = getattr(self, "activity", "idle")
+
+        # Collect dependency health
+        deps: dict[str, dict] = {}
+
+        # Brain health (Ollama/OpenRouter/mock)
+        try:
+            brain_health = self.brain.health()
+            deps["brain"] = {
+                "online": brain_health.get("online", False),
+                "backend": brain_health.get("backend", "unknown"),
+                "model_available": brain_health.get("model_available", False),
+                "error": brain_health.get("error"),
+            }
+        except Exception as e:
+            deps["brain"] = {
+                "online": False,
+                "backend": "unknown",
+                "model_available": False,
+                "error": str(e),
+            }
+
+        # Memory store health
+        try:
+            facts = self.memory.all_facts()
+            deps["memory"] = {
+                "online": True,
+                "facts_count": len(facts),
+                "backend": "sqlite",
+            }
+        except Exception as e:
+            deps["memory"] = {
+                "online": False,
+                "facts_count": 0,
+                "backend": "sqlite",
+                "error": str(e),
+            }
+
+        # Tool registry health
+        try:
+            reg = getattr(self, "registry", None)
+            specs = list(reg.tools.values()) if reg is not None else []
+            deps["tools"] = {
+                "online": True,
+                "tools_count": len(specs),
+            }
+        except Exception as e:
+            deps["tools"] = {
+                "online": False,
+                "tools_count": 0,
+                "error": str(e),
+            }
+
+        # Overall health: all deps must be online
+        all_online = all(d.get("online", False) for d in deps.values())
+        overall_status = "healthy" if all_online else "degraded"
+
         return {
             "activity": activity,
             "mode": self.mode.value,
             "persona_color": self.persona.color,
             "persona_tagline": self.persona.tagline,
             "link_up": activity != "disconnected",
+            "dependencies": deps,
+            "overall_status": overall_status,
         }
 
     # ---- Option B: Plugin / Extension System ----

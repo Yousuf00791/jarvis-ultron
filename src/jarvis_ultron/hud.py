@@ -49,6 +49,111 @@ class RateLimiter:
 _rate_limiter_ip = RateLimiter()
 _rate_limiter_key = RateLimiter()
 
+
+# ---- V21 Phase 3: Metrics Collector ----
+class MetricsCollector:
+    """Prometheus-compatible metrics collector for the HUD server.
+
+    Tracks request counts, latency, error rates per endpoint, and system info.
+    Output is formatted as Prometheus text exposition format.
+    """
+
+    def __init__(self):
+        self._request_count: dict[str, int] = defaultdict(int)  # key: "method:endpoint:status"
+        self._request_latency_sum: dict[str, float] = defaultdict(float)  # key: "method:endpoint"
+        self._request_latency_count: dict[str, int] = defaultdict(int)  # key: "method:endpoint"
+        self._active_requests: dict[str, int] = defaultdict(int)  # key: "method:endpoint"
+        self._start_time: float = time.time()
+        self._lock = __import__("threading").RLock()
+
+    def record_request(self, method: str, endpoint: str, status: int, duration_ms: float):
+        """Record a completed HTTP request."""
+        with self._lock:
+            key = f"{method}:{endpoint}:{status}"
+            self._request_count[key] += 1
+            lat_key = f"{method}:{endpoint}"
+            self._request_latency_sum[lat_key] += duration_ms
+            self._request_latency_count[lat_key] += 1
+
+    def record_active_request(self, method: str, endpoint: str, delta: int):
+        """Track active/in-flight requests."""
+        with self._lock:
+            key = f"{method}:{endpoint}"
+            self._active_requests[key] += delta
+            if self._active_requests[key] < 0:
+                self._active_requests[key] = 0
+
+    def get_metrics_text(self) -> str:
+        """Return Prometheus-formatted text exposition format."""
+        lines: list[str] = []
+
+        with self._lock:
+            uptime = time.time() - self._start_time
+
+            # System info
+            lines.append("# HELP hud_uptime_seconds Uptime of the HUD server in seconds")
+            lines.append("# TYPE hud_uptime_seconds counter")
+            lines.append(f"hud_uptime_seconds {uptime:.6f}")
+            lines.append("")
+
+            # Request count by endpoint
+            lines.append("# HELP hud_http_requests_total Total number of HTTP requests")
+            lines.append("# TYPE hud_http_requests_total counter")
+            for key in sorted(self._request_count.keys()):
+                method, endpoint, status = key.split(":", 2)
+                count = self._request_count[key]
+                lines.append(
+                    f'hud_http_requests_total{{method="{method}",endpoint="{endpoint}",status="{status}"}} {count}'
+                )
+            lines.append("")
+
+            # Request latency
+            lines.append("# HELP hud_http_request_duration_seconds HTTP request latency in seconds")
+            lines.append("# TYPE hud_http_request_duration_seconds histogram")
+            for key in sorted(self._request_latency_sum.keys()):
+                method, endpoint = key.split(":", 1)
+                total = self._request_latency_sum[key]
+                count = self._request_latency_count[key]
+                avg = total / count if count > 0 else 0
+                lines.append(
+                    f'hud_http_request_duration_seconds_sum{{method="{method}",endpoint="{endpoint}"}} {total:.6f}'
+                )
+                lines.append(
+                    f'hud_http_request_duration_seconds_count{{method="{method}",endpoint="{endpoint}"}} {count}'
+                )
+                lines.append(
+                    f'hud_http_request_duration_seconds_avg{{method="{method}",endpoint="{endpoint}"}} {avg:.6f}'
+                )
+            lines.append("")
+
+            # Active requests
+            lines.append("# HELP hud_http_requests_active Number of active HTTP requests")
+            lines.append("# TYPE hud_http_requests_active gauge")
+            for key in sorted(self._active_requests.keys()):
+                method, endpoint = key.split(":", 1)
+                count = self._active_requests[key]
+                if count > 0:
+                    lines.append(
+                        f'hud_http_requests_active{{method="{method}",endpoint="{endpoint}"}} {count}'
+                    )
+            lines.append("")
+
+            # Python version info
+            import sys
+
+            lines.append("# HELP hud_build_info HUD build information")
+            lines.append("# TYPE hud_build_info gauge")
+            lines.append(
+                f'hud_build_info{{version="0.1.0",python="{sys.version.split()[0]}"}} 1'
+            )
+            lines.append("")
+
+        return "\n".join(lines) + "\n"
+
+
+# Singleton metrics collector
+_metrics = MetricsCollector()
+
 _PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -460,6 +565,7 @@ def make_server(
 
         def _json(self, payload: dict, status: int = 200):
             body = json.dumps(payload).encode()
+            start_time = getattr(self, "_request_start_time", None)
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -471,6 +577,11 @@ def make_server(
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # client aborted a pending request (e.g. MIC cancellation)
+            finally:
+                # Record metrics after response is sent (or failed)
+                if start_time is not None:
+                    duration_ms = (time.time() - start_time) * 1000
+                    _metrics.record_request(self.command, self.path, status, duration_ms)
 
         def _rate_limited(self):
             client = self.client_address[0] if self.client_address else "unknown"
@@ -554,6 +665,7 @@ def make_server(
             self.wfile.write(body)
 
         def do_GET(self):
+            self._request_start_time = time.time()
             if self._rate_limited():
                 return
             if self.path == "/api/state":
@@ -658,6 +770,16 @@ def make_server(
                 except Exception:
                     payload = {}
                 self._json(payload)
+            elif self.path == "/api/metrics":
+                metrics_text = _metrics.get_metrics_text()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+                self.send_header("Content-Length", str(len(metrics_text.encode())))
+                self.end_headers()
+                try:
+                    self.wfile.write(metrics_text.encode())
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass
             elif self.path.startswith("/api/services/"):
                 name = self.path.split("/api/services/")[1]
                 if not name:
@@ -793,6 +915,7 @@ def make_server(
                 self._json({"error": "not found"}, 404)
 
         def do_POST(self):
+            self._request_start_time = time.time()
             if self._rate_limited():
                 return
             length = int(self.headers.get("Content-Length") or 0)
@@ -1196,6 +1319,7 @@ def make_server(
                 self._json({"error": "not found"}, 404)
 
         def do_DELETE(self):
+            self._request_start_time = time.time()
             if self._rate_limited():
                 return
             key, err = self._auth_required()
@@ -1270,6 +1394,7 @@ def make_server(
                 self._json({"error": "not found"}, 404)
 
         def do_PATCH(self):
+            self._request_start_time = time.time()
             if self._rate_limited():
                 return
             length = int(self.headers.get("Content-Length") or 0)
@@ -1376,6 +1501,7 @@ def make_server(
                 pass
 
         def do_OPTIONS(self):
+            self._request_start_time = time.time()
             """Handle CORS preflight requests."""
             try:
                 self.send_response(204)
