@@ -1,28 +1,28 @@
-# V15 Findings
+# V16 Findings
 
 ## Context
-Building on V14 (command palette, reminder DONE, /remind slash) shipped at commit 8fd558f.
-All V6–V13 locked markers must be preserved.
-V14 verified: 60 unit tests OK, axe 0 on all views, probe 29/30 pass (1 race on /remind polling, disproven via direct API).
+Building on V15 (commit 7da6433) which added 18 features: quick-action chips, system health quadrant, notification center, saved macros, tool invocation from palette, /macro slash, /history slash, reminder cancel, CRT toggle, holographic hover scans, VU meter canvas, loading overlay, persona themes, glassmorphism.
+69 unit tests pass. design_pass: axe 0 (1 label mismatch fixed).
 
-## Design Direction (from ui-ux-pro-max + frontend-design-direction)
-- Purpose: command center / operations dashboard, dense and scannable
-- Tone: industrial holographic, premium sci-fi, not generic
-- Audience: operator repeating directive workflows; needs to scan health, tools, notifications at a glance
-- Memorable detail: system health quadrant + quick-action chips + notification bell
-- Constraints: no new dependencies, local-first, axe 0 WCAG 2.2 AA, reduced-motion/MOTION pause, mobile-responsive
+## V15 Shipped Surface (to preserve & refine)
+- head-tools: PALETTE, NOTIF, MEMORY, EXPORT, FOCUS, TOOLS, LOGS, KEYS
+- quick-chips: STATUS, SCAN, CLEAR, PERSONA, MUTE, MOTION, CRT, PALETTE
+- health-quadrant: LINK, TOOLS, VOICE, UPTIME, JOBS, REMINDERS
+- notifyDrawer: NOTIFICATION CENTER with filter chips (ALL/SYSTEM/ALERTS/COMMANDS)
+- palette: DIRECTIVES, PERSONAS, RECENT, MACROS, TOOLS groups + tool confirm modal
+- /macro save|delete, /history <search>, /remind conversion
+- VU meter canvas (#vuMeter), loadingOverlay, body.crt mode, body.state-* themes
 
-## Decisions
-- Macros stored as MemoryStore facts with "macro:" prefix (no new table, no migration)
-- Session save/load as JSON snapshots stored in memory db (file-based would need fs access; keep in-memory for now, persist via /api/remember facts)
-- Notification center as new drawer in head-tools (bell icon)
-- System health quadrant as fixed panel top-left, below head
-- Quick-action chips as a row below conversation-head
-- Persona themes: CSS variables per persona applied to body.state-jarvis/friday/ultron
+## Decisions for V16
+- No new dependencies (local-first constraint preserved)
+- Sound via Web Audio API (oscillator/gain), no audio files
+- Keyboard customizer stores remaps in MemoryStore facts ("keybind:" prefix)
+- Scheduler UI renders in memory drawer pending section (due-time sorted)
+- Session save/load as palette group + head dropdown
 
-## Locked Markers to Preserve (V6–V14)
+## Locked Markers (V6–V15) to Preserve
 - t.closest('.mem-drawer,.keys-overlay') exact in hotkey handler
-- document.querySelectorAll('.hint').forEach + input.value = h.dataset.hint
+- input.value = h.dataset.hint intact
 - logEvent('CMD ' + name, 'cmd'), LOG_CAP = 200
 - logUnread = 0; paintLogBadge() after boot
 - logLiveAt = performance.now() + 2500 gate
@@ -30,5 +30,10 @@ V14 verified: 60 unit tests OK, axe 0 on all views, probe 29/30 pass (1 race on 
 - .core-ring dual counter-rotating arcs
 - .mobile-instruments strip (#mTurns, #mLatency, #mUptime)
 - #sLog rail hidden, #logDrawer console LOG_CAP=200
-- COMMANDS entries, /remind, /palette, /remind conversion
 - Palette: Ctrl/Meta+K, focus trap/return, backdrop click, blur panel, ARIA listbox/combobox
+- V15 additions: quick-chips, health-quadrant, notifyDrawer, /macro, /history, reminder cancel, CRT, VU meter, loadingOverlay
+
+## Open Questions (to resolve with user)
+- Does V16 need a "command log" visual (history of executed commands with timestamps)?
+- Should the health quadrant be collapsible / draggable?
+- Any specific sound aesthetic (retro terminal, sci-fi chimes, minimal clicks)?

@@ -276,6 +276,33 @@ class MemoryStore:
         self._conn.commit()
         return cur.rowcount > 0
 
+    def update_reminder(self, reminder_id: int, due_at: datetime) -> bool:
+        cur = self._conn.execute(
+            "UPDATE reminders SET due_at = ? WHERE id = ? AND done = 0",
+            (due_at.isoformat(), reminder_id),
+        )
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    # ---- Custom keybindings (stored as facts with "keybind:" prefix) ----
+    KEYBIND_PREFIX = "keybind:"
+
+    def get_keybinds(self) -> dict:
+        out = {}
+        for key, value in self.all_facts():
+            if key.startswith(self.KEYBIND_PREFIX):
+                out[key[len(self.KEYBIND_PREFIX):]] = value
+        return out
+
+    def set_keybind(self, key: str, value: str) -> None:
+        key = key.strip().lower()
+        if not key:
+            raise ValueError("key required")
+        self.remember(self.KEYBIND_PREFIX + key, value.strip())
+
+    def delete_keybind(self, key: str) -> bool:
+        return self.forget(self.KEYBIND_PREFIX + key.strip().lower())
+
     def log(self, role: str, content: str, mode: str) -> None:
         self._conn.execute(
             "INSERT INTO messages(role, content, mode, created_at) VALUES (?, ?, ?, ?)",

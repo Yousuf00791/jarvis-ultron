@@ -1017,7 +1017,28 @@ async function refreshReminders() {
 async function refreshMacros() {
   const d = await fetchJson('/api/macros', {}, 5000).catch(() => ({ macros: [] }));
   macroCache = d.macros || [];
+  renderMacroChips();
   return macroCache;
+}
+
+function renderMacroChips() {
+  const container = document.getElementById('macro-chips');
+  if (!container) return;
+  container.replaceChildren();
+  if (!macroCache.length) { container.hidden = true; return; }
+  container.hidden = false;
+  macroCache.forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'macro-chip';
+    btn.title = 'Run macro: ' + m.text;
+    btn.textContent = m.name;
+    btn.onclick = () => {
+      const input = document.getElementById('msg');
+      if (input) { input.value = m.text; sendChat(); }
+    };
+    container.append(btn);
+  });
 }
 
 async function refreshTools() {
@@ -1301,6 +1322,7 @@ document.getElementById('mic').onclick = listenOnce;
 const soundBtn = document.getElementById('sound');
 if (soundBtn) soundBtn.onclick = () => {
   speakEnabled = !speakEnabled;
+  soundEnabled = speakEnabled;
   soundBtn.setAttribute('aria-pressed', String(speakEnabled));
   soundBtn.setAttribute('aria-label', speakEnabled ? 'VOL — voice output on' : 'MUTE — voice output off');
   soundBtn.textContent = speakEnabled ? 'VOL' : 'MUTE';
@@ -1404,6 +1426,14 @@ async function renderMemory() {
     cancel.textContent = 'CANCEL';
     cancel.setAttribute('aria-label', 'Cancel reminder: ' + String(r.text || ''));
     li.append(cancel);
+    const resched = document.createElement('button');
+    resched.type = 'button';
+    resched.className = 'mem-resched';
+    resched.dataset.id = String(r.id);
+    resched.textContent = 'RESCHEDULE';
+    resched.setAttribute('aria-label', 'Reschedule reminder: ' + String(r.text || ''));
+    li.append(resched);
+    resched.onclick = () => rescheduleReminder(r, li);
   });
   if (!facts.length && !pending.length) {
     const li = document.createElement('li');
@@ -1437,7 +1467,7 @@ function focusPanel(id) {
 
 function setMemory(open) {
   if (!memDrawer || !memBtn) return;
-  if (open) { setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(memBtn); }
+  if (open) { setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(memBtn); playToggle(); }
   const was = memDrawer.classList.contains('open');
   memDrawer.classList.toggle('open', open);
   memBtn.setAttribute('aria-expanded', String(open));
@@ -1491,17 +1521,118 @@ memList && memList.addEventListener('click', async e => {
   renderMemory();
 });
 
+/* ---- Reminder reschedule: inline datetime picker for pending reminders ---- */
+function rescheduleReminder(r, li) {
+  const id = Number(r.id);
+  const existing = li.querySelector('.resched-wrap');
+  if (existing) { existing.remove(); return; }
+  const wrap = document.createElement('div');
+  wrap.className = 'resched-wrap';
+  wrap.innerHTML = `
+    <input type="datetime-local" class="resched-input" value="${String(r.due_at || '').replace(' ', 'T').slice(0, 16)}">
+    <button type="button" class="resched-save">SET</button>
+    <button type="button" class="resched-abort">CANCEL</button>
+  `;
+  li.append(wrap);
+  const input = wrap.querySelector('.resched-input');
+  const saveBtn = wrap.querySelector('.resched-save');
+  const abortBtn = wrap.querySelector('.resched-abort');
+  const doSave = async () => {
+    const val = input.value;
+    if (!val) return;
+    const dueAt = new Date(val + 'Z').toISOString();
+    const resp = await fetchJson('/api/reminders/' + id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ due_at: dueAt }),
+    }, 6000).catch(() => null);
+    if (resp && resp.updated) {
+      logEvent('REMINDER RESCHEDULED');
+      wrap.remove();
+      await renderMemory();
+      refreshReminders();
+    } else notice('RESCHEDULE FAILED - retry.', 'Reschedule failed.');
+  };
+  saveBtn.onclick = doSave;
+  abortBtn.onclick = () => wrap.remove();
+  input.onkeydown = e => { if (e.key === 'Enter') doSave(); if (e.key === 'Escape') wrap.remove(); };
+  input.focus();
+}
+
 function setLegend(open) {
   if (!keysOverlay || !keysBtn) return;
   if (open) { setMemory(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(keysBtn); }
   const was = keysOverlay.classList.contains('open');
   keysOverlay.classList.toggle('open', open);
   keysBtn.setAttribute('aria-expanded', String(open));
-  if (open) focusPanel('keysClose');
-  else if (was) {
+  if (open) {
+    focusPanel('keysClose');
+    loadKeybinds();
+  } else if (was) {
     if (keysOverlay.contains(document.activeElement)) returnFocus();
     else drawerOpener = null;
   }
+}
+
+let bindMode = null; // key being remapped
+
+async function loadKeybinds() {
+  const el = document.getElementById('keybind-list-items');
+  if (!el) return;
+  const d = await fetchJson('/api/keybinds', {}, 5000).catch(() => ({ keybinds: {} }));
+  const binds = d.keybinds || {};
+  el.replaceChildren();
+  const keys = Object.keys(binds).sort();
+  if (!keys.length) {
+    el.textContent = 'no custom keybindings';
+    return;
+  }
+  keys.forEach(k => {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.gap = '6px';
+    const kbtn = document.createElement('button');
+    kbtn.type = 'button';
+    kbtn.className = 'keys-bind-btn';
+    kbtn.textContent = k.toUpperCase();
+    kbtn.title = 'click to remap';
+    kbtn.onclick = () => enterBindMode(k);
+    const val = document.createElement('span');
+    val.textContent = '→ ' + binds[k];
+    val.style.color = 'var(--muted)';
+    val.style.fontSize = '11px';
+    row.append(kbtn, val);
+    el.append(row);
+  });
+}
+
+function enterBindMode(key) {
+  bindMode = key;
+  const btn = document.querySelector('.keys-bind-btn.bind-mode');
+  if (btn) btn.classList.remove('bind-mode');
+  // highlight the button being remapped
+  const allBtns = document.querySelectorAll('.keys-bind-btn');
+  allBtns.forEach(b => { if (b.textContent.toUpperCase() === key.toUpperCase()) b.classList.add('bind-mode'); });
+  notice('PRESS A KEY TO BIND "' + key.toUpperCase() + '" (ESC TO CANCEL)', 'Waiting for key press…');
+  document.addEventListener('keydown', onBindKey, { once: true });
+}
+
+function onBindKey(e) {
+  if (e.key === 'Escape') { bindMode = null; notice('KEYBIND CANCELLED'); return; }
+  if (!bindMode) return;
+  e.preventDefault();
+  const newKey = e.key.toLowerCase();
+  fetchJson('/api/keybinds', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: bindMode, value: newKey }),
+  }, 6000).then(r => {
+    if (r && r.set) {
+      logEvent('KEYBOUND ' + bindMode.toUpperCase() + ' → ' + newKey.toUpperCase());
+      bindMode = null;
+      loadKeybinds();
+      notice('KEYBOUND: ' + bindMode.toUpperCase() + ' → ' + newKey.toUpperCase(), 'Key bound.');
+    } else notice('KEYBIND FAILED - retry.', 'Key bind failed.');
+  }).catch(() => notice('KEYBIND FAILED - retry.', 'Key bind failed.'));
 }
 
 function setFocus(on) {
@@ -1610,7 +1741,7 @@ async function renderTools() {
 
 function setTools(open) {
   if (!toolsDrawer || !toolsBtn) return;
-  if (open) { setMemory(false); setLegend(false); setLogs(false); setPalette(false); rememberOpener(toolsBtn); }
+  if (open) { setMemory(false); setLegend(false); setLogs(false); setPalette(false); rememberOpener(toolsBtn); playToggle(); }
   const was = toolsDrawer.classList.contains('open');
   toolsDrawer.classList.toggle('open', open);
   toolsBtn.setAttribute('aria-expanded', String(open));
@@ -1694,7 +1825,7 @@ function renderLogs() {
 
 function setLogs(open, opener) {
   if (!logDrawer || !logBtn) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); rememberOpener(opener || logBtn); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); rememberOpener(opener || logBtn); playToggle(); }
   const was = logDrawer.classList.contains('open');
   logDrawer.classList.toggle('open', open);
   logBtn.setAttribute('aria-expanded', String(open));
@@ -1717,6 +1848,7 @@ function notify(text, kind) {
   paintNotifyBadge();
   renderNotifications();
   logEvent('NOTIFY ' + kind.toUpperCase(), 'sys');
+  playNotify();
   if (kind === 'alert') notice(text, text);
   return entry.id;
 }
@@ -1783,7 +1915,7 @@ function renderNotifications() {
 
 function setNotify(open) {
   if (!notifyDrawer || !notifyBtn) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(notifyBtn); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(notifyBtn); playToggle(); }
   const was = notifyDrawer.classList.contains('open');
   notifyDrawer.classList.toggle('open', open);
   notifyBtn.setAttribute('aria-expanded', String(open));
@@ -2325,6 +2457,11 @@ function renderPalette(query) {
     type: 'tool', tag: t.risk.toUpperCase(), title: t.name, desc: t.description || 'registered tool',
     text: t.name, key: '\u21B5', hay: t.name + ' ' + t.description,
   })) });
+  const sessionCache = window.__sessionCache || [];
+  if (sessionCache.length) groups.push({ label: 'SESSIONS', items: sessionCache.map(s => ({
+    type: 'session', tag: 'SESS', title: s.name, desc: 'session snapshot',
+    text: s.name, key: '\u21B5', hay: s.name,
+  })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
   palItems = [];
@@ -2419,7 +2556,49 @@ function execPaletteItem(item) {
       if (input) input.value = item.text;
       sendChat();
     }
+  } else if (item.type === 'session') {
+    loadSession(item.text);
   }
+}
+
+/* ---- Session load: restore a saved session snapshot ---- */
+async function loadSession(name) {
+  const d = await fetchJson('/api/session/load', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  }, 6000).catch(() => null);
+  if (d && d.snapshot) {
+    const s = d.snapshot;
+    if (s.recent) {
+      recentCmds = s.recent.slice();
+      renderRecent();
+    }
+    if (s.facts) {
+      s.facts.forEach(f => {
+        fetchJson('/api/remember', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: f[0], value: f[1] }),
+        }, 6000).catch(() => {});
+      });
+    }
+    if (s.reminders) {
+      s.reminders.forEach(r => {
+        fetchJson('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: 'remind me to ' + r.text + ' in 1 hour' }),
+        }, 10000).catch(() => {});
+      });
+    }
+    logEvent('SESSION LOADED: ' + name);
+    setPalette(false);
+    notice('SESSION LOADED: ' + name, 'Session restored.');
+  } else notice('SESSION LOAD FAILED - not found.', 'Session not found.');
+}
+
+/* ---- Load sessions list for palette ---- */
+async function loadSessions() {
+  const d = await fetchJson('/api/sessions', {}, 5000).catch(() => ({ sessions: [] }));
+  window.__sessionCache = d.sessions || [];
 }
 
 /* ---- Tool confirmation modal: required for dangerous tools ---- */
@@ -2493,6 +2672,8 @@ function setPalette(open) {
   if (open) {
     refreshMacros();
     refreshTools();
+    loadSessions();
+    playPaletteOpen();
     paletteOverlay.hidden = false;
     paletteOverlay.classList.add('open');
     if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'true');
@@ -2501,6 +2682,8 @@ function setPalette(open) {
     renderPalette('');
     paletteInput.focus({ preventScroll: true });
   } else if (was) {
+    playPaletteClose();
+    paletteOverlay.classList.remove('open');
     paletteOverlay.classList.remove('open');
     paletteOverlay.hidden = true;
     if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'false');
@@ -2556,6 +2739,7 @@ const chipPalette = document.getElementById('chipPalette');
 
 async function quickAction(name) {
   logEvent('CHIP ' + name.toUpperCase(), 'cmd');
+  playToggle();
   if (name === 'status') { execSlash('/status'); return; }
   if (name === 'scan') { execSlash('/scan'); return; }
   if (name === 'clear') { execSlash('/clear'); return; }
@@ -2871,6 +3055,84 @@ function animate() {
   });
 }
 
+/* ---- Sound design: procedural UI audio via Web Audio API (no new deps) ----
+   Sounds respect the MUTE/sound button and MOTION pause. AudioContext is
+   created lazily on first user gesture (browsers require it). ---- */
+let soundCtx = null;
+let soundGain = null;
+let soundEnabled = true;
+
+function ensureAudio() {
+  if (soundCtx) return soundCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  soundCtx = new Ctx();
+  soundGain = soundCtx.createGain();
+  soundGain.gain.value = 0.15;
+  soundGain.connect(soundCtx.destination);
+  return soundCtx;
+}
+
+function tone(freq, dur, type = 'sine', vol = 0.1, when = 0) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = when ? ctx.currentTime + when : ctx.currentTime;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g);
+  g.connect(soundGain);
+  o.start(t);
+  o.stop(t + dur);
+}
+
+function playClick() {
+  if (!soundEnabled || motionOff()) return;
+  tone(800, 0.05, 'square', 0.08);
+}
+
+function playToggle() {
+  if (!soundEnabled || motionOff()) return;
+  tone(600, 0.06, 'square', 0.1);
+  setTimeout(() => tone(900, 0.06, 'square', 0.1), 60);
+}
+
+function playPaletteOpen() {
+  if (!soundEnabled || motionOff()) return;
+  tone(400, 0.1, 'sine', 0.1);
+  setTimeout(() => tone(600, 0.1, 'sine', 0.1), 80);
+  setTimeout(() => tone(800, 0.15, 'sine', 0.15), 160);
+}
+
+function playPaletteClose() {
+  if (!soundEnabled || motionOff()) return;
+  tone(800, 0.1, 'sine', 0.1);
+  setTimeout(() => tone(600, 0.1, 'sine', 0.1), 80);
+  setTimeout(() => tone(400, 0.15, 'sine', 0.15), 160);
+}
+
+function playNotify() {
+  if (!soundEnabled || motionOff()) return;
+  tone(1000, 0.1, 'sine', 0.1);
+  setTimeout(() => tone(1200, 0.1, 'sine', 0.1), 100);
+}
+
+function playError() {
+  if (!soundEnabled || motionOff()) return;
+  tone(150, 0.2, 'sawtooth', 0.15);
+  setTimeout(() => tone(100, 0.3, 'sawtooth', 0.15), 220);
+}
+
+function playSuccess() {
+  if (!soundEnabled || motionOff()) return;
+  tone(500, 0.1, 'sine', 0.1);
+  setTimeout(() => tone(700, 0.1, 'sine', 0.1), 80);
+  setTimeout(() => tone(1000, 0.2, 'sine', 0.15), 160);
+}
+
 function boot() {
   const overlay = document.getElementById('boot');
   if (!motionOff() && holo) {
@@ -2928,3 +3190,20 @@ refresh();
 updateTelemetry();
 setInterval(refresh, 2200);
 setInterval(updateTelemetry, 6000);
+
+/* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
+async function autoSaveSession() {
+  const facts = (await fetchJson('/api/memory', {}, 5000).catch(() => null))?.facts || [];
+  const reminders = (await fetchJson('/api/reminders', {}, 5000).catch(() => null))?.pending || [];
+  const snapshot = {
+    facts,
+    reminders,
+    recent: recentCmds.slice(),
+    timestamp: Date.now(),
+  };
+  await fetchJson('/api/session/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'autosave', snapshot }),
+  }, 6000).catch(() => {});
+}
+setInterval(autoSaveSession, 300000);

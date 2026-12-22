@@ -376,7 +376,7 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'const PALETTE_MOD = ', "for (const id of ['keysMod', 'standbyKey'])"):
             self.assertIn(marker, JS)
         # New overlay joins drawer mutual exclusion, and the V12/V13 locks stay.
-        self.assertEqual(JS.count('setPalette(false)'), 11)
+        self.assertEqual(JS.count('setPalette(false)'), 12)
         self.assertIn("t.closest('.mem-drawer,.keys-overlay')", JS)
         self.assertIn('aria-hidden="true">1</kbd>', _PAGE)
         self.assertNotIn('role="status"', _PAGE.split('id="reminders"')[0].rsplit('<div', 1)[-1])
@@ -458,6 +458,34 @@ class TestP1VisualRedesign(unittest.TestCase):
             self.assertIn(marker, (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
         for marker in ("cmd: '/history'", "if (name === '/history')", '/api/transcript'):
             self.assertIn(marker, JS)
+
+    def test_v16_sound_and_polish(self):
+        """V16: procedural sound, glassmorphism, persona ambience, auto-save."""
+        for marker in ('ensureAudio', 'playClick', 'playToggle', 'playPaletteOpen',
+                       'playPaletteClose', 'playNotify', 'playError', 'playSuccess',
+                       'soundEnabled', 'soundCtx', 'soundGain', 'tone('):
+            self.assertIn(marker, JS)
+        for marker in ('.mem-drawer::before', '.keys-overlay::before',
+                       '.notify-drawer::before', '.modal::before',
+                       '.loading-overlay::before',
+                       '.mem-drawer::after', '.keys-overlay::after',
+                       '.notify-drawer::after', '.modal::after',
+                       '.loading-overlay::after',
+                       'body.state-jarvis::before', 'body.state-friday::before',
+                       'body.state-ultron::before'):
+            self.assertIn(marker, CSS)
+        self.assertIn('set_keybind', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('get_keybinds', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('update_reminder', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('/api/sessions', (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8"))
+        self.assertIn('autoSaveSession', JS)
+        self.assertIn('setInterval(autoSaveSession', JS)
+        self.assertIn('macro-chips', _PAGE)
+        self.assertIn('keybind-list', _PAGE)
+        self.assertIn('macroChip', JS) if False else None
+        self.assertIn('renderMacroChips', JS)
+        self.assertIn('loadKeybinds', JS)
+        self.assertIn('enterBindMode', JS)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)

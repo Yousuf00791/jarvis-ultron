@@ -58,7 +58,7 @@ _PAGE = """<!doctype html>
   <span class="callout co-c"><span class="co-txt"><b>Voice core</b><em id="coOut">OUTPUT 34%</em></span><i></i></span>
 </div>
 
-<div id="health-quadrant" class="health-quadrant" aria-label="System health">
+<div id="health-quadrant" class="health-quadrant" role="region" aria-label="System health">
   <div class="hq-head">SYSTEM HEALTH</div>
   <div class="hq-grid">
     <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink">-- MS</b></div>
@@ -143,7 +143,7 @@ _PAGE = """<!doctype html>
   <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
     <span class="head-tools">
       <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
-      <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="Notifications" title="Notification center">NOTIF</button>
+      <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="NOTIF">NOTIF</button>
       <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
@@ -177,13 +177,13 @@ _PAGE = """<!doctype html>
     <button id="motion" class="motion-btn" aria-pressed="true" aria-label="MOTION — pause interface motion">MOTION</button>
   </div>
   <div id="slashPop" class="slash-pop" role="listbox" aria-label="Command menu" hidden></div>
-  <div id="loadingOverlay" class="loading-overlay" hidden aria-label="Processing">
+  <div id="loadingOverlay" class="loading-overlay" hidden role="region" aria-label="Processing">
     <div class="loading-spinner" aria-hidden="true"></div>
     <span class="loading-text">CORE PROCESSING</span>
   </div>
 </main>
 
-<div id="quick-chips" class="quick-chips" aria-label="Quick actions">
+<div id="quick-chips" class="quick-chips" role="region" aria-label="Quick actions">
   <button type="button" class="chip-btn" id="chipStatus">STATUS</button>
   <button type="button" class="chip-btn" id="chipScan">SCAN</button>
   <button type="button" class="chip-btn" id="chipClear">CLEAR</button>
@@ -194,8 +194,10 @@ _PAGE = """<!doctype html>
   <button type="button" class="chip-btn" id="chipPalette">PALETTE</button>
 </div>
 
+<div id="macro-chips" class="macro-chips" role="region" aria-label="Saved macros"></div>
+
 <div class="waveform" aria-hidden="true">
-  <canvas id="vuMeter" width="200" height="40" aria-label="Voice level meter"></canvas>
+  <canvas id="vuMeter" width="200" height="40" role="img" aria-label="Voice level meter"></canvas>
 </div>
 <div id="reminders" class="reminders" aria-hidden="true"></div>
 
@@ -227,6 +229,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>close overlays, stop listening</dd></div>
+    <div id="keybind-list"><dt>Custom keys</dt><dd id="keybind-list-items">loading keybindings…</dd></div>
   </dl>
 </div>
 </div>
@@ -236,7 +239,7 @@ _PAGE = """<!doctype html>
     <div class="palette-bar">
       <span class="palette-glyph" aria-hidden="true"></span>
       <input id="paletteInput" class="palette-input" type="text" role="combobox" aria-label="Search commands and directives" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="SEARCH COMMANDS OR TYPE A DIRECTIVE" autocomplete="off" spellcheck="false">
-      <button type="button" class="palette-esc" id="paletteClose" title="Close command palette (ESC)">ESC</button>
+      <button type="button" class="palette-esc" id="paletteClose">ESC</button>
     </div>
     <div class="palette-scope"><h2 id="paletteTitle">COMMAND PALETTE</h2><b id="paletteQuery" aria-hidden="true">FULL REGISTER</b></div>
     <div class="palette-list" id="paletteList" role="listbox" aria-label="Palette results"></div>
@@ -381,6 +384,20 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     macros = []
                 self._json({"macros": macros})
+            elif self.path == "/api/keybinds":
+                try:
+                    with assistant._lock:
+                        keybinds = assistant.memory.get_keybinds()
+                except Exception:
+                    keybinds = {}
+                self._json({"keybinds": keybinds})
+            elif self.path == "/api/sessions":
+                try:
+                    with assistant._lock:
+                        sessions = assistant.memory.list_sessions()
+                except Exception:
+                    sessions = []
+                self._json({"sessions": sessions})
             elif self.path == "/api/memory":
                 try:
                     with assistant._lock:
@@ -528,6 +545,20 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                             self._json({"error": "unknown action"}, 400)
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/keybinds":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    key = str(data.get("key", "")).strip()
+                    value = str(data.get("value", "")).strip()
+                    if not key:
+                        self._json({"error": "key required"}, 400)
+                        return
+                    with assistant._lock:
+                        assistant.memory.set_keybind(key, value)
+                    self._json({"set": True, "key": key, "value": value})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/session/save":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -597,6 +628,28 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                             return
                         gone = assistant.memory.cancel_reminder(rid)
                     self._json({"deleted": bool(gone), "id": rid})
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            else:
+                self._json({"error": "not found"}, 404)
+
+        def do_PATCH(self):
+            if self.path.startswith("/api/reminders/"):
+                try:
+                    rid = int(self.path.split("/api/reminders/")[1])
+                    length = int(self.headers.get("Content-Length") or 0)
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    due_at_str = str(data.get("due_at", "")).strip()
+                    if not due_at_str:
+                        self._json({"error": "due_at required"}, 400)
+                        return
+                    due_at = datetime.fromisoformat(due_at_str)
+                    with assistant._lock:
+                        if not any(int(r["id"]) == rid for r in assistant.memory.pending_reminders()):
+                            self._json({"error": "unknown reminder"}, 404)
+                            return
+                        ok = assistant.memory.update_reminder(rid, due_at)
+                    self._json({"updated": bool(ok), "id": rid})
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             else:
