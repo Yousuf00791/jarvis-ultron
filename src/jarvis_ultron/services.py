@@ -1,0 +1,222 @@
+"""Service Registry — manages registered services with health polling.
+
+Services are lightweight wrappers around shell commands or Python callables
+that the HUD can poll for health and control (start/stop/restart). This turns
+the HUD from a passive display into an active command center that can observe
+and act on running systems.
+"""
+from __future__ import annotations
+
+import subprocess
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Callable, Optional
+
+
+@dataclass
+class ServiceSpec:
+    """A single managed service."""
+    name: str
+    command: str                      # shell command to run the service
+    interval: int = 30                # health-check interval in seconds
+    risk: str = "confirm"             # safe | confirm | dangerous
+    description: str = ""
+    enabled: bool = True
+    auto_restart: bool = False        # auto-restart if health check fails
+
+    # Runtime state (updated by poller)
+    status: str = "unknown"           # online | offline | starting | stopping | error
+    last_check: Optional[float] = None
+    last_output: str = ""
+    pid: Optional[int] = None
+    restart_count: int = 0
+    error_message: Optional[str] = None
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "command": self.command,
+            "interval": self.interval,
+            "risk": self.risk,
+            "description": self.description,
+            "enabled": self.enabled,
+            "auto_restart": self.auto_restart,
+            "status": self.status,
+            "last_check": self.last_check,
+            "last_output": self.last_output,
+            "pid": self.pid,
+            "restart_count": self.restart_count,
+            "error_message": self.error_message,
+        }
+
+
+class ServiceRegistry:
+    """Thread-safe registry of managed services with periodic health polling."""
+
+    def __init__(self, poll_interval: float = 10.0):
+        self._services: dict[str, ServiceSpec] = {}
+        self._lock = threading.RLock()
+        self._poll_interval = poll_interval
+        self._poller_thread: Optional[threading.Thread] = None
+        self._poller_stop = threading.Event()
+        self._processes: dict[str, subprocess.Popen] = {}
+
+    # ------------------------------------------------------------------ #
+    # Registration
+    # ------------------------------------------------------------------ #
+    def register(self, spec: ServiceSpec) -> None:
+        with self._lock:
+            self._services[spec.name] = spec
+
+    def unregister(self, name: str) -> bool:
+        with self._lock:
+            if name not in self._services:
+                return False
+            self.stop(name)
+            del self._services[name]
+            return True
+
+    def list_services(self) -> list[dict]:
+        with self._lock:
+            return [s.to_dict() for s in self._services.values()]
+
+    def get(self, name: str) -> ServiceSpec | None:
+        with self._lock:
+            return self._services.get(name)
+
+    # ------------------------------------------------------------------ #
+    # Lifecycle
+    # ------------------------------------------------------------------ #
+    def start(self, name: str) -> dict:
+        """Start a service process."""
+        with self._lock:
+            spec = self._services.get(name)
+            if spec is None:
+                return {"error": f"service not found: {name}"}
+            if spec.status == "online":
+                return {"started": False, "name": name, "reason": "already running"}
+
+            try:
+                spec.status = "starting"
+                spec.last_check = time.time()
+                proc = subprocess.Popen(
+                    spec.command,
+                    shell=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+                spec.pid = proc.pid
+                self._processes[name] = proc
+                spec.status = "online"
+                spec.restart_count += 1
+                spec.error_message = None
+                return {"started": True, "name": name, "pid": proc.pid}
+            except Exception as e:
+                spec.status = "error"
+                spec.error_message = str(e)
+                return {"error": str(e), "name": name}
+
+    def stop(self, name: str) -> dict:
+        """Stop a service process."""
+        with self._lock:
+            spec = self._services.get(name)
+            if spec is None:
+                return {"error": f"service not found: {name}"}
+            proc = self._processes.pop(name, None)
+            if proc is None:
+                spec.status = "offline"
+                return {"stopped": False, "name": name, "reason": "not running"}
+
+            try:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                spec.status = "offline"
+                spec.pid = None
+                spec.error_message = None
+                return {"stopped": True, "name": name}
+            except Exception as e:
+                spec.status = "error"
+                spec.error_message = str(e)
+                return {"error": str(e), "name": name}
+
+    def restart(self, name: str) -> dict:
+        """Restart a service (stop then start)."""
+        self.stop(name)
+        time.sleep(0.5)
+        return self.start(name)
+
+    # ------------------------------------------------------------------ #
+    # Health polling
+    # ------------------------------------------------------------------ #
+    def poll_service(self, name: str) -> dict:
+        """Run a single health check on a service."""
+        with self._lock:
+            spec = self._services.get(name)
+            if spec is None:
+                return {"error": f"service not found: {name}"}
+            if not spec.enabled:
+                return {"skipped": True, "name": name, "reason": "disabled"}
+
+            spec.last_check = time.time()
+
+            # A service is "online" if its process is still alive
+            proc = self._processes.get(name)
+            if proc is None:
+                spec.status = "offline"
+                spec.error_message = "process not running"
+                if spec.auto_restart:
+                    return self.start(name)
+                return {"status": "offline", "name": name, "error": spec.error_message}
+
+            if proc.poll() is not None:
+                # Process has exited
+                spec.status = "offline"
+                spec.pid = None
+                del self._processes[name]
+                spec.error_message = f"process exited with code {proc.returncode}"
+                if spec.auto_restart:
+                    return self.start(name)
+                return {"status": "offline", "name": name, "error": spec.error_message}
+
+            spec.status = "online"
+            return {"status": "online", "name": name}
+
+    def poll_all(self) -> dict[str, dict]:
+        """Poll all enabled services."""
+        results: dict[str, dict] = {}
+        with self._lock:
+            names = list(self._services.keys())
+        for name in names:
+            results[name] = self.poll_service(name)
+        return results
+
+    def start_poller(self) -> None:
+        """Start the background poller thread."""
+        if self._poller_thread is not None and self._poller_thread.is_alive():
+            return
+        self._poller_stop.clear()
+        self._poller_thread = threading.Thread(target=self._poller_loop, daemon=True)
+        self._poller_thread.start()
+
+    def stop_poller(self) -> None:
+        """Stop the background poller thread."""
+        self._poller_stop.set()
+        if self._poller_thread is not None:
+            self._poller_thread.join(timeout=5)
+            self._poller_thread = None
+
+    def _poller_loop(self) -> None:
+        while not self._poller_stop.is_set():
+            try:
+                self.poll_all()
+            except Exception:
+                # Poller errors are non-critical; log and continue
+                pass
+            self._poller_stop.wait(self._poll_interval)

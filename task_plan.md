@@ -1,51 +1,33 @@
-# V17: Command Center Operations — AI, Plugins, Mobile & Observability
+# V18: Command Center Operations — Service Registry & Health Dashboard
 
 ## Goal
-Complete V17 across all four directions:
-- **A: AI/Brain Integration Depth** — Ollama model switching, conversation memory window, embedding provider toggle, tool approval workflow UI
-- **B: Plugin/Extension System** — plugin registry UI, custom slash commands, webhook outputs
-- **C: Mobile-First Refinement** — touch-optimized palette, PWA manifest + service worker, haptic feedback
-- **D: Observability/Ops** — job scheduler UI, audit log export, health dashboard sparkline history
+Transform the HUD from a command line into a true command center by adding a live service registry with health polling, interactive health dashboard widgets, and service control from the palette/head tools.
 
 ## Phases
 
-### Phase 1: Plan & Review Current Code
+### Phase 1: Service Registry Backend
 **Status:** complete
-- Review current hud.py, memory.py, app.py, router.py, actions.py structure
-- Identify insertion points for each V17 feature
-- Confirm test infrastructure
+- Create `src/jarvis_ultron/services.py` — ServiceRegistry class with health polling, start/stop/restart/delete
+- Add service endpoints to `app.py` (GET /api/services, POST /api/services/{name}/{action})
+- Add service endpoints to `hud.py` (GET /api/services, POST /api/services, DELETE /api/services/{name})
+- Add service health polling to `refreshServices()` + `paintServiceHealth()` in `hud.js`
 
-### Phase 2: Option A — AI/Brain Integration Depth
-**Status:** pending
-- Ollama model list endpoint + model switching from palette
-- Conversation memory window controls (summarize/pin)
-- Embedding provider toggle (hash ↔ ollama)
-- Tool approval workflow UI (approve/deny pending calls from palette)
+### Phase 2: Service Dashboard UI
+**Status:** complete
+- Add service health grid to health quadrant (SERVICES tile with live status dots)
+- Add SERVICES group to command palette (Ctrl+K)
+- Add service restart/stop/start actions via serviceAction() from palette/tiles
+- CSS: .hq-service-grid, .hq-service, .hq-chip-dot ok/warn/alert states
+- Add service status chips to head-tools or quick-chips
+- Add service list to palette (SERVICES group)
+- Add service restart/stop/start actions from palette
+- Add service health gauges to health quadrant or new dashboard panel
 
-### Phase 3: Option B — Plugin/Extension System
-**Status:** pending
-- Plugin registry: list/enable/disable plugins
-- Custom slash commands defined from HUD
-- Webhook output configuration
-
-### Phase 4: Option C — Mobile-First Refinement
-**Status:** pending
-- Touch-optimized palette (larger hit targets, swipe gestures)
-- PWA manifest + service worker for offline command queuing
-- Haptic feedback integration
-
-### Phase 5: Option D — Observability/Ops
-**Status:** pending
-- Job scheduler UI (view/edit scheduled jobs)
-- Audit log export (full session trail download)
-- Health dashboard sparkline history (CPU/mem/disk trends)
-
-### Phase 6: Testing, Verification, Commit
-**Status:** pending
-- Add test_v17_* assertions
-- Run design_pass.py (axe 0) + regression probes
-- Desktop + mobile screenshots
-- Reset HUD to JARVIS idle, commit and push
+### Phase 3: Testing & Verification
+**Status:** complete
+- All 71 unit tests pass
+- Service endpoints verified: GET /api/services, POST /api/services (start/stop/restart/poll/delete), DELETE /api/services/{name}
+- HUD running on port 8765 with V18 code
 
 ## Next Step
-Add frontend JS/CSS for all V17 features (palette groups, mobile touch, PWA, haptic, job scheduler UI, audit export, health sparkline).
+Create services.py ServiceRegistry class

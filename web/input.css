@@ -773,6 +773,20 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 .hq-value.warn { color:var(--color-friday); }
 .hq-value.alert { color:var(--color-ultron); }
 .hq-value.ok { color:var(--color-jarvis); }
+.hq-service-grid { display:flex; flex-direction:column; gap:4px; min-width:60px; }
+.hq-service { display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:4px;
+  border:1px solid transparent; background:color-mix(in srgb, var(--c) 6%, transparent);
+  cursor:pointer; font-size:9px; transition:all .15s; }
+.hq-service:hover { border-color:color-mix(in srgb, var(--c) 25%, transparent);
+  background:color-mix(in srgb, var(--c) 12%, transparent); }
+.hq-chip-dot { width:6px; height:6px; border-radius:50%; flex:0 0 auto; }
+.hq-chip-dot.ok { background:var(--color-jarvis); box-shadow:0 0 6px var(--color-jarvis); }
+.hq-chip-dot.warn { background:var(--color-friday); box-shadow:0 0 6px var(--color-friday); }
+.hq-chip-dot.alert { background:var(--color-ultron); box-shadow:0 0 6px var(--color-ultron); }
+.hq-chip-name { font-family:var(--font-mono); font-size:8px; font-weight:600; color:#eef9ff;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:ch(4); }
+.hq-chip-status { font-family:var(--font-mono); font-size:7px; color:var(--muted); flex:0 0 auto; }
+.hq-chip-empty { font-size:8px; color:var(--muted); padding:4px 6px; font-style:italic; }
 
 /* ---- Quick-action chips: one-tap command surface ---- */
 .quick-chips { position:fixed; z-index:11; left:50%; top:104px; transform:translateX(-50%);

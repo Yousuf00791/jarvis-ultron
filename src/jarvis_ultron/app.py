@@ -9,6 +9,7 @@ from .config import Settings
 from .memory import MemoryStore
 from .modes import Mode, PERSONAS, parse_mode, strip_wake_word
 from .router import route
+from .services import ServiceRegistry, ServiceSpec
 from .voice import PrintTTS
 
 _APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
@@ -61,6 +62,11 @@ class Assistant:
                               workspace=workspace or self.settings.workspace,
                               command_runner=command_runner)
             self.registry = build_registry(ctx, mcp_clients=mcp_clients)
+
+        # ---- Service Registry (V18) ----
+        self.service_registry = ServiceRegistry()
+        self._register_default_services()
+        self.service_registry.start_poller()
 
     @property
     def persona(self):
@@ -339,6 +345,57 @@ class Assistant:
             return self.memory.get_audit_log()
         except Exception:
             return []
+
+    # ---- Option D (V18): Service Registry ----
+
+    def _register_default_services(self) -> None:
+        """Register built-in services that the HUD can monitor and control."""
+        services = [
+            ServiceSpec(
+                name="jarvis-brain",
+                command="python -m jarvis_ultron.cli --brain mock --hud 8765 --db data/live.db",
+                interval=30,
+                risk="safe",
+                description="JARVIS brain process (HUD server)",
+                enabled=True,
+                auto_restart=False,
+            ),
+            ServiceSpec(
+                name="reminder-checker",
+                command="python -c \"from jarvis_ultron.memory import MemoryStore; m=MemoryStore('data/live.db'); print(len(m.pending_reminders()), 'pending')\"",
+                interval=60,
+                risk="safe",
+                description="Checks for due reminders every minute",
+                enabled=True,
+                auto_restart=False,
+            ),
+        ]
+        for spec in services:
+            self.service_registry.register(spec)
+
+    def list_services(self) -> list[dict]:
+        """List all registered services with their current health status."""
+        # Run a poll first to get fresh data
+        self.service_registry.poll_all()
+        return self.service_registry.list_services()
+
+    def service_action(self, name: str, action: str) -> dict:
+        """Perform an action on a service: start, stop, restart, poll, or delete."""
+        if action == "start":
+            return self.service_registry.start(name)
+        elif action == "stop":
+            return self.service_registry.stop(name)
+        elif action == "restart":
+            return self.service_registry.restart(name)
+        elif action == "poll":
+            return self.service_registry.poll_service(name)
+        elif action == "delete":
+            ok = self.service_registry.unregister(name)
+            if ok:
+                return {"deleted": True, "name": name}
+            return {"error": f"service not found: {name}"}, 404
+        else:
+            return {"error": f"unknown action: {action}"}, 400
 
     # ---- Option B: Plugin / Extension System ----
 

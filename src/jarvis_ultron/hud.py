@@ -68,6 +68,7 @@ _PAGE = """<!doctype html>
     <div class="hq-tile"><span class="hq-label">UPTIME</span><b class="hq-value" id="hqUptime">00:00</b></div>
     <div class="hq-tile"><span class="hq-label">JOBS</span><b class="hq-value" id="hqJobs">0</b></div>
     <div class="hq-tile"><span class="hq-label">REMINDERS</span><b class="hq-value" id="hqReminders">0</b></div>
+    <div class="hq-tile hq-tile-services"><span class="hq-label">SERVICES</span><div id="serviceHealth" class="hq-service-grid">--</div></div>
   </div>
 </div>
 
@@ -441,12 +442,17 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     jobs = []
                 self._json({"jobs": jobs})
+            elif self.path == "/api/services":
+                try:
+                    services = assistant.list_services()
+                except Exception:
+                    services = []
+                self._json({"services": services})
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()
                 except Exception:
                     audit = []
-                self._json({"audit": audit})
             elif self.path == "/api/audit/export":
                 try:
                     audit = assistant.export_audit()
@@ -648,6 +654,22 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     tools = []
                 self._json({"tools": tools})
+            elif self.path == "/api/services":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    action = str(data.get("action", "")).strip()
+                    name = str(data.get("name", "")).strip()
+                    if not name or not action:
+                        self._json({"error": "name and action required"}, 400)
+                        return
+                    result = assistant.service_action(name, action)
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/macros":
                 try:
                     with assistant._lock:
@@ -780,6 +802,16 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     with assistant._lock:
                         gone = assistant.memory.delete_job(jid)
                     self._json({"deleted": bool(gone), "id": jid})
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/services/"):
+                try:
+                    name = self.path.split("/api/services/")[1]
+                    result = assistant.service_action(name, "delete")
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             else:

@@ -1085,6 +1085,57 @@ async function paintHealthQuadrant() {
   } catch (e) { /* non-critical */ }
 }
 
+window.serviceAction = async function(name, action) {
+  const btn = document.querySelector('[data-name="' + name.replace(/'/g, "\\'") + '"]');
+  if (btn) {
+    const dot = btn.querySelector('.hq-chip-dot');
+    const orig = dot ? dot.className : '';
+    if (dot) dot.className = 'hq-chip-dot warn';
+    btn.querySelector('.hq-chip-status').textContent = 'acting…';
+  }
+  try {
+    const d = await fetchJson('/api/services', {
+      method: 'POST',
+      body: JSON.stringify({ name: name, action: action }),
+    }, 8000);
+    await refreshServices();
+    if (d.error) {
+      console.error('service action failed:', d.error);
+    }
+  } catch (e) {
+    console.error('service action error:', e);
+  } finally {
+    await refreshServices();
+  }
+};
+
+async function refreshServices() {
+  const d = await fetchJson('/api/services', {}, 5000).catch(() => ({ services: [] }));
+  serviceCache = d.services || [];
+  paintServiceHealth();
+}
+
+function paintServiceHealth() {
+  const container = document.getElementById('serviceHealth');
+  if (!container) return;
+  if (!serviceCache.length) {
+    container.innerHTML = '<div class="hq-chip hq-chip-empty">no services registered</div>';
+    return;
+  }
+  let html = '';
+  serviceCache.forEach(s => {
+    const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'alert' : 'warn';
+    html += '<div class="hq-chip hq-service" data-name="' + s.name + '" ' +
+      'onclick="serviceAction(\'' + s.name.replace(/'/g, "\\'") + '\', \'restart\')" ' +
+      'title="' + (s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
+      '<span class="hq-chip-dot ' + cls + '"></span>' +
+      '<span class="hq-chip-name">' + s.name + '</span>' +
+      '<span class="hq-chip-status">' + s.status + '</span>' +
+      '</div>';
+  });
+  container.innerHTML = html;
+}
+
 async function updateTelemetry() {
   try {
     const d = await fetchJson('/api/telemetry', {}, 5000);
@@ -1108,6 +1159,7 @@ async function updateTelemetry() {
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
     await refreshReminders();
+    await refreshServices();
   } catch (e) { /* non-critical */ }
 }
 
@@ -1681,6 +1733,7 @@ const toolsList = document.getElementById('toolsList');
 const toolsCount = document.getElementById('toolsCount');
 
 let toolCache = [];
+let serviceCache = [];
 let toolFilter = 'all';
 const toolsFilter = document.getElementById('toolsFilter');
 
@@ -2478,6 +2531,10 @@ function renderPalette(query) {
   if (jobCache.length) groups.push({ label: 'JOBS', items: jobCache.map(j => ({
     type: 'job', tag: 'JOB', title: j.name, desc: j.query + ' every ' + j.interval_minutes + 'm',
     text: j.name, key: '\u21B5', hay: j.name + ' ' + j.query,
+  })) });
+  if (serviceCache.length) groups.push({ label: 'SERVICES', items: serviceCache.map(s => ({
+    type: 'service', tag: s.status.toUpperCase(), title: s.name, desc: s.description || 'managed service',
+    text: s.name, key: '\u21B5', hay: s.name + ' ' + s.status,
   })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
@@ -3416,6 +3473,7 @@ refresh();
 updateTelemetry();
 setInterval(refresh, 2200);
 setInterval(updateTelemetry, 6000);
+setInterval(refreshServices, 10000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {
