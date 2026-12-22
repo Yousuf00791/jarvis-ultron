@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import time
+from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,6 +12,40 @@ from .app import Assistant
 from .modes import PERSONAS
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+_MAX_BODY_BYTES = 65536  # 64 KB max request body
+
+
+class RateLimiter:
+    """Token-bucket rate limiter per client IP.
+
+    Default: 60 requests per minute, burst of 10.
+    """
+
+    def __init__(self, rate_per_min: int = 60, burst: int = 10):
+        self.rate_per_min = rate_per_min
+        self.burst = burst
+        self._buckets: dict[str, deque] = defaultdict(deque)
+
+    def allow(self, ip: str) -> bool:
+        now = time.time()
+        window = self._buckets[ip]
+        # Remove timestamps older than 1 minute
+        while window and window[0] < now - 60:
+            window.popleft()
+        if len(window) >= self.rate_per_min:
+            return False
+        # Burst check: last burst requests must fit in burst window
+        if len(window) >= self.burst:
+            burst_window = now - (60 * self.burst / self.rate_per_min)
+            if window and window[0] < burst_window:
+                return False
+        window.append(now)
+        return True
+
+
+# Shared rate limiter instance
+_rate_limiter = RateLimiter()
 
 _PAGE = """<!doctype html>
 <html lang="en"><head>
@@ -420,10 +456,32 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # client aborted a pending request (e.g. MIC cancellation)
+
+        def _rate_limited(self):
+            client = self.client_address[0] if self.client_address else "unknown"
+            if not _rate_limiter.allow(client):
+                self._json({"error": "rate limited", "retry_after": 60}, 429)
+                return True
+            return False
+
+        def _options(self):
+            """Handle CORS preflight."""
+            try:
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+                self.send_header("Access-Control-Max-Age", "86400")
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
 
         def _static(self, rel: str):
             try:
@@ -449,6 +507,8 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             self.wfile.write(body)
 
         def do_GET(self):
+            if self._rate_limited():
+                return
             if self.path == "/api/state":
                 self._json(_state(assistant))
             elif self.path == "/api/partial":
@@ -680,8 +740,17 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self._json({"error": "not found"}, 404)
 
         def do_POST(self):
+            if self._rate_limited():
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > _MAX_BODY_BYTES:
+                self._json({"error": "request body too large"}, 413)
+                return
             if self.path in ("/api/chat", "/api/trigger"):
                 length = int(self.headers.get("Content-Length") or 0)
+                if length > _MAX_BODY_BYTES:
+                    self._json({"error": "request body too large"}, 413)
+                    return
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text") or data.get("query") or "").strip()
@@ -728,6 +797,19 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         self.wfile.write(wav)
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                         pass
+                except Exception as e:
+                    self._json({"error": str(e)}, 503)
+            elif self.path == "/api/stt":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > _MAX_BODY_BYTES:
+                    self._json({"error": "request body too large"}, 413)
+                    return
+                audio_bytes = self.rfile.read(length)
+                try:
+                    from .voice import FasterWhisperSTT
+                    stt = FasterWhisperSTT(model_size="tiny")
+                    text = stt.transcribe(audio_bytes)
+                    self._json({"text": text})
                 except Exception as e:
                     self._json({"error": str(e)}, 503)
             elif self.path == "/api/mode":
@@ -1037,6 +1119,8 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self._json({"error": "not found"}, 404)
 
         def do_DELETE(self):
+            if self._rate_limited():
+                return
             if self.path.startswith("/api/reminders/"):
                 try:
                     rid = int(self.path.split("/api/reminders/")[1])
@@ -1090,6 +1174,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 self._json({"error": "not found"}, 404)
 
         def do_PATCH(self):
+            if self._rate_limited():
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > _MAX_BODY_BYTES:
+                self._json({"error": "request body too large"}, 413)
+                return
             if self.path.startswith("/api/reminders/"):
                 try:
                     rid = int(self.path.split("/api/reminders/")[1])
@@ -1158,6 +1248,18 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self.end_headers()
                     data = json.dumps({"chunk": reply, "done": True})
                     self.wfile.write(f"data: {data}\n\n".encode())
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+        def do_OPTIONS(self):
+            """Handle CORS preflight requests."""
+            try:
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+                self.send_header("Access-Control-Max-Age", "86400")
+                self.end_headers()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 

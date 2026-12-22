@@ -2038,7 +2038,128 @@ document.getElementById('msg').addEventListener('keydown', e => {
     e.target.value = histCaret >= cmdHistory.length ? histDraft : cmdHistory[histCaret];
   }
 });
-document.getElementById('mic').onclick = listenOnce;
+/* ---- Browser-based voice: MediaRecorder -> STT -> chat -> TTS playback ----
+   Works in HUD-only mode (no --listen flag). Captures microphone audio in the
+   browser, sends to /api/stt, then /api/chat, then plays /api/tts audio. */
+let mediaRecorder = null;
+let recordedChunks = [];
+
+async function listenOnceBrowser() {
+  if (micBusy) {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      mediaRecorder.stream.getTracks().forEach(t => t.stop());
+    }
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+    recordedChunks = [];
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.start();
+
+    micBusy = true;
+    const seq = ++micSeq;
+    mic.classList.add('active');
+    mic.setAttribute('aria-pressed', 'true');
+    mic.setAttribute('aria-label', 'MIC — listening, activate to stop');
+    document.getElementById('partial').textContent = 'listening...';
+    logEvent('MIC OPEN (browser)');
+    setState('listening');
+
+    const stopPromise = new Promise(resolve => {
+      const checkStop = () => {
+        if (!micBusy) { resolve(); return; }
+        if (seq !== micSeq) { resolve(); return; }
+        requestAnimationFrame(checkStop);
+      };
+      checkStop();
+    });
+
+    await stopPromise;
+
+    if (seq !== micSeq) return;
+
+    mediaRecorder.stop();
+    stream.getTracks().forEach(t => t.stop());
+    mediaRecorder = null;
+
+    const audioBlob = new Blob(recordedChunks, { type: 'audio/webm' });
+    recordedChunks = [];
+
+    const sttResp = await fetch('/api/stt', {
+      method: 'POST',
+      body: audioBlob,
+    });
+    if (!sttResp.ok) throw new Error('STT failed: ' + sttResp.status);
+    const sttData = await sttResp.json();
+    const transcript = sttData.text || '';
+
+    document.getElementById('partial').textContent = '';
+    if (transcript) {
+      line(transcript, 'YOU', 'you');
+      logEvent('MIC TRANSCRIPT: ' + transcript);
+    } else {
+      notice('No speech detected.');
+      setState('idle');
+      micBusy = false;
+      mic.classList.remove('active');
+      mic.setAttribute('aria-pressed', 'false');
+      mic.setAttribute('aria-label', 'MIC — activate to listen');
+      logEvent('MIC CLOSED (browser)');
+      return;
+    }
+
+    const chatResp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: transcript }),
+    });
+    if (!chatResp.ok) throw new Error('Chat failed: ' + chatResp.status);
+    const chatData = await chatResp.json();
+    const reply = chatData.reply || '';
+
+    if (reply) {
+      line(reply, state.display, 'ai');
+      const ttsResp = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: reply }),
+      });
+      if (ttsResp.ok) {
+        const arrayBuffer = await ttsResp.arrayBuffer();
+        const audio = new Audio(URL.createObjectURL(new Blob([arrayBuffer], { type: 'audio/wav' })));
+        audio.play().catch(() => {});
+      }
+      speak(reply);
+    }
+
+    setState('idle');
+  } catch (e) {
+    notice('MIC FAILED - ' + (e.message || 'browser voice error'), 'Browser voice failed.');
+    setState('idle');
+  } finally {
+    micBusy = false;
+    micController = null;
+    mic.classList.remove('active');
+    mic.setAttribute('aria-pressed', 'false');
+    mic.setAttribute('aria-label', 'MIC — activate to listen');
+    document.getElementById('partial').textContent = '';
+    logEvent('MIC CLOSED (browser)');
+    if (activity !== 'idle') scheduleIdle(900);
+  }
+};
+
+document.getElementById('mic').onclick = async () => {
+  try {
+    await listenOnceBrowser();
+  } catch (e) {
+    listenOnce();
+  }
+};
+
 const soundBtn = document.getElementById('sound');
 if (soundBtn) soundBtn.onclick = () => {
   speakEnabled = !speakEnabled;
