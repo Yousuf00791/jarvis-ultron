@@ -326,6 +326,9 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .tm-meter u { display:block; height:100%; width:0%; text-decoration:none; background:var(--c);
   box-shadow:0 0 6px var(--c); transition:width .6s ease; }
 .mobile-core { display:none; }
+/* Mobile instrument strip: the rail is hidden on phones, so turns, response
+   and uptime ride under the core caption instead of disappearing. */
+.mobile-instruments { display:none; }
 
 .mode-rail { position:fixed; z-index:8; left:38px; top:124px; width:128px;
   display:flex; flex-direction:column; gap:4px; padding:6px 0; }
@@ -385,6 +388,21 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .log-wrap .rail-label::after { order:1; }
 .log-count { order:2; margin-left:6px; font-weight:500; font-size:9px; letter-spacing:.1em;
   color:color-mix(in srgb, var(--c) 55%, var(--muted)); font-variant-numeric:tabular-nums; }
+/* The stream itself is captured but hidden until asked for; the rail offers a
+   single console trigger instead of a permanently scrolling log. */
+.log-wrap[hidden] { display:none; }
+.log-trigger { display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px 6px 10px;
+  font:inherit; font-size:9px; letter-spacing:.2em; color:var(--muted); text-align:left;
+  background:none; border:0; border-left:2px solid transparent; min-height:30px; cursor:pointer;
+  transition:color .18s, border-color .18s, background .18s; }
+.log-trigger::before { content:"\25B8"; color:var(--c); font-size:9px; line-height:1; }
+.log-trigger:hover, .log-trigger:focus-visible { color:var(--text); border-left-color:var(--line);
+  background:color-mix(in srgb, var(--c) 6%, transparent); }
+.log-trigger[aria-expanded="true"] { color:var(--text); border-left-color:var(--c);
+  background:color-mix(in srgb, var(--c) 12%, transparent); }
+.log-trigger b { margin-left:auto; font-weight:500; font-size:9px; letter-spacing:.1em;
+  color:color-mix(in srgb, var(--c) 62%, var(--muted)); font-variant-numeric:tabular-nums; }
+.log-trigger[aria-expanded="true"] b { color:var(--c); }
 /* Recent directives: what you last asked for, one click to run it again. */
 .recent-wrap { display:flex; flex-direction:column; gap:2px; }
 .recent-wrap[hidden] { display:none; }
@@ -492,6 +510,24 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   -webkit-mask-image:radial-gradient(circle closest-side,#000 92%,transparent 100%);
   mask-image:radial-gradient(circle closest-side,#000 92%,transparent 100%);
   transition:width .5s cubic-bezier(.2,.7,.2,1), height .5s cubic-bezier(.2,.7,.2,1), top .5s cubic-bezier(.2,.7,.2,1); }
+/* Orb gyro rings: two counter-rotating arcs frame the core and speed up with it. */
+.core-ring { position:fixed; z-index:5; left:50%; top:var(--orb-top);
+  width:calc(var(--orb-size) * 1.2); height:calc(var(--orb-size) * 1.2);
+  transform:translate(-50%,-50%); pointer-events:none;
+  transition:width .5s cubic-bezier(.2,.7,.2,1), height .5s cubic-bezier(.2,.7,.2,1), top .5s cubic-bezier(.2,.7,.2,1); }
+.core-ring i { position:absolute; border-radius:50%; }
+.core-ring i:first-child { inset:0; border:1px solid transparent;
+  border-top-color:color-mix(in srgb, var(--c) 58%, transparent);
+  border-bottom-color:color-mix(in srgb, var(--c) 58%, transparent);
+  filter:drop-shadow(0 0 6px color-mix(in srgb, var(--c) 45%, transparent));
+  animation:coreRingSpin 26s linear infinite; }
+.core-ring i:last-child { inset:-6%; border:1px dashed color-mix(in srgb, var(--c) 24%, transparent);
+  animation:coreRingSpin 52s linear infinite reverse; }
+@keyframes coreRingSpin { to { transform:rotate(360deg); } }
+body.has-lines .core-ring i:first-child { animation-duration:18s; }
+body.state-listening .core-ring i:first-child { animation-duration:9s; }
+body.state-speaking .core-ring i:first-child { animation-duration:11s; }
+body.state-thinking .core-ring i:last-child { animation-duration:18s; }
 .orbit-caption { position:fixed; z-index:6; left:50%; top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 8px);
   transform:translateX(-50%); width:min(92vw,680px); text-align:center; pointer-events:none; }
 .orbit-caption::before { content:""; display:block; width:64px; height:1px; margin:0 auto 11px;
@@ -528,6 +564,11 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   background:color-mix(in srgb, var(--c) 16%, transparent); }
 .head-btn[aria-pressed="true"],.head-btn[aria-expanded="true"] { color:#04121a; background:var(--c);
   border-color:var(--c); box-shadow:0 0 16px color-mix(in srgb, var(--c) 45%, transparent); }
+/* Unread-event badge: logs stay hidden, but new events leave a quiet count. */
+.log-badge { display:inline-block; margin-left:5px; padding:1px 4px; border-radius:999px;
+  font-size:8px; font-weight:600; letter-spacing:0; line-height:1.2; color:var(--bg);
+  background:var(--c); box-shadow:0 0 8px color-mix(in srgb, var(--c) 55%, transparent); vertical-align:1px; }
+.log-badge[hidden] { display:none; }
 
 .mem-drawer,.keys-overlay { position:fixed; z-index:12; display:none; flex-direction:column; gap:10px;
   padding:14px 16px 16px; border-radius:8px;
@@ -537,6 +578,8 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
 .mem-drawer { top:78px; right:38px; width:min(368px, calc(100vw - 48px));
   max-height:calc(100vh - 176px); }
+/* The log console needs more line length than a key/value store. */
+.log-drawer { width:min(438px, calc(100vw - 48px)); }
 .keys-overlay { top:78px; left:50%; width:min(452px, calc(100vw - 40px)); transform:translateX(-50%); }
 .mem-drawer.open,.keys-overlay.open { display:flex; animation:drawerIn .26s cubic-bezier(.2,.8,.2,1) both; }
 .keys-overlay.open { animation:keysIn .18s ease-out both; }
@@ -573,7 +616,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 /* Focus mode: strip the instrumentation so the orb and the log are all that's left. */
 body.focus-mode .mode-rail,body.focus-mode .session-rail,body.focus-mode .side-instrument,
 body.focus-mode .status-chips,body.focus-mode .constellation,body.focus-mode .reminders,
-body.focus-mode .head-meta { display:none !important; }
+body.focus-mode .head-meta,body.focus-mode .core-ring,body.focus-mode .mobile-instruments { display:none !important; }
 body.focus-mode { --orb-size:min(64vh,660px,86vw); --orb-top:35%; }
 body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 
@@ -647,6 +690,26 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 .filter-chip[aria-pressed="true"] { color:#04121a; background:var(--c); border-color:var(--c);
   box-shadow:0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
 
+
+/* ---- Event log console: the full rolling buffer, on demand ---- */
+.log-console-list { list-style:none; margin:0; padding:0; min-height:120px; max-height:min(52vh, 460px);
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
+  border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.log-console-list li { display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:baseline; gap:9px;
+  padding:7px 4px 7px 2px; border-bottom:1px solid color-mix(in srgb, var(--c) 9%, transparent);
+  animation:logIn .3s ease-out both; }
+.log-console-list li:hover { background:color-mix(in srgb, var(--c) 6%, transparent); }
+.log-time { font-size:9px; letter-spacing:.1em; color:var(--muted); font-variant-numeric:tabular-nums; }
+.log-kind { font-size:7.5px; font-weight:600; letter-spacing:.14em; padding:1px 5px; border-radius:3px;
+  border:1px solid currentColor; color:color-mix(in srgb, var(--c) 70%, var(--muted)); }
+.log-console-list li.k-cmd .log-kind { color:#FFD27C; }
+.log-console-list li.k-alert .log-kind { color:var(--color-ultron); }
+.log-msg { font-size:11px; line-height:1.45; letter-spacing:.05em; color:#e9fbff; overflow-wrap:anywhere; }
+.log-console-list li.k-alert .log-msg { color:var(--color-ultron); }
+.log-console-list li.log-empty { display:block; border-bottom:0; padding:18px 2px; font-size:11px;
+  letter-spacing:.14em; color:var(--muted); animation:none; }
+.log-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.log-hint { font-size:8px; letter-spacing:.18em; color:var(--muted); white-space:nowrap; }
 
 /* Idle directive prompts sit in the deck flow, never as a second hero. */
 .standby { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; padding:12px 4px 2px; }
@@ -730,6 +793,15 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .head-tools{gap:4px}
   .head-btn{padding:4px 6px;letter-spacing:.1em}
   .head-tools #exportBtn,.head-tools #focusBtn{display:none}
+  .mobile-instruments{display:flex;position:fixed;z-index:6;left:12px;right:12px;
+    top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 70px);justify-content:center;
+    font-size:8px;letter-spacing:.16em;color:var(--muted);pointer-events:none}
+  .mobile-instruments span{display:inline-flex;align-items:baseline;gap:5px;padding:0 10px;
+    border-left:1px solid color-mix(in srgb,var(--c) 20%,transparent)}
+  .mobile-instruments span:first-child{border-left:0;padding-left:0}
+  .mobile-instruments span:last-child{padding-right:0}
+  .mobile-instruments b{color:var(--c);font-weight:600;font-variant-numeric:tabular-nums}
+  .mobile-instruments small{font-size:7px;color:var(--muted)}
   .mem-drawer{top:100px;right:12px;left:12px;width:auto;max-height:calc(100vh - 210px);
     background:color-mix(in srgb, var(--bg) 97%, transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
   .keys-overlay{top:100px}
@@ -787,6 +859,7 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .orbit-caption small{display:none}
   .reminders{display:none}
   .head-tools{display:none}
+  .mobile-instruments{display:none}
 }
 body.motion-paused .holo-stage { transform:none !important; transition:none !important; }
 body.motion-paused .holo-glass::before,body.motion-paused .mic-btn,
@@ -799,13 +872,15 @@ body.motion-paused .radar::before,body.motion-paused .radar::after,
 body.motion-paused .constellation { animation-play-state:paused !important; }
 body.motion-paused .motes i,body.motion-paused .link-bars i,body.motion-paused .session-log li,
 body.motion-paused .si-sweep,body.motion-paused .boot-reticle i,
-body.motion-paused .floor-rings::after,body.motion-paused .si-meter b { animation-play-state:paused !important; }
+body.motion-paused .floor-rings::after,body.motion-paused .si-meter b,
+body.motion-paused .core-ring i,body.motion-paused .log-console-list li { animation-play-state:paused !important; }
 /* A sweep frozen mid-arc reads as a stray wedge, so motion-off drops it outright. */
 body.motion-paused .floor-rings::after { display:none !important; }
 body.motion-paused .radar { transform:translate(-50%,-50%) !important; }
 /* Deck tools: a drawer frozen at frame 0 is an invisible drawer, so motion-off drops the entrance. */
 body.motion-paused .mem-drawer.open,body.motion-paused .keys-overlay.open,
-body.motion-paused .mem-list li,body.motion-paused .session-log li { animation:none !important; }
+body.motion-paused .mem-list li,body.motion-paused .session-log li,
+body.motion-paused .log-console-list li { animation:none !important; }
 /* Callouts are annotations, not motion: they simply render at rest. */
 body.motion-paused .callout { animation:none !important; opacity:1 !important; transform:none !important; }
 
@@ -815,7 +890,7 @@ body.motion-paused .callout { animation:none !important; opacity:1 !important; t
   .cosmos,.radar::before,.constellation { animation:none !important; }
   .cosmos::before,.cosmos::after,.radar::after { display:none !important; }
   .motes i,.link-bars i,.session-log li,.si-sweep,.boot-reticle i,
-  .floor-rings::after,.si-meter b { animation:none !important; }
+  .floor-rings::after,.si-meter b,.core-ring i,.log-console-list li { animation:none !important; }
   .mem-drawer.open,.keys-overlay.open,.mem-list li { animation:none !important; }
   .callout { animation:none !important; opacity:1 !important; transform:none !important; }
   .floor-rings::after { display:none !important; }
@@ -847,6 +922,9 @@ body.motion-paused .callout { animation:none !important; opacity:1 !important; t
   body.motion-allowed .motes i { animation:moteRise var(--d) linear var(--delay) infinite !important; }
   body.motion-allowed .link-bars i { animation:linkPulse var(--d,2.2s) ease-in-out var(--delay,0s) infinite alternate !important; }
   body.motion-allowed .session-log li { animation:logIn .35s ease-out !important; }
+  body.motion-allowed .core-ring i:first-child { animation:coreRingSpin 26s linear infinite !important; }
+  body.motion-allowed .core-ring i:last-child { animation:coreRingSpin 52s linear infinite reverse !important; }
+  body.motion-allowed .log-console-list li { animation:logIn .3s ease-out both !important; }
   body.motion-allowed .state-thinking .si-sweep { opacity:.95 !important; animation:siSweep 1.25s ease-in-out infinite !important; }
   body.motion-allowed .floor-rings::after { display:block !important; animation:floorSweep 11s linear infinite !important; }
   body.motion-allowed .si-meter b { animation:siMeter 1.1s ease-in-out infinite alternate !important; }

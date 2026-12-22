@@ -479,6 +479,9 @@ let fpsLast = 0;
 const fpsEl = document.getElementById('fps');
 const clockEl = document.getElementById('clock');
 const clockDateEl = document.getElementById('clockDate');
+const mTurns = document.getElementById('mTurns');
+const mLatency = document.getElementById('mLatency');
+const mUptime = document.getElementById('mUptime');
 const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
@@ -519,8 +522,18 @@ const sessionStart = Date.now();
 function paintSession() {
   const label = String(turns).padStart(2, '0');
   if (sTurns) sTurns.textContent = label;
+  if (mTurns) mTurns.textContent = label;
   if (turnMeta) turnMeta.textContent = label;
-  if (sLatency) sLatency.textContent = latencyMs == null ? '--' : String(latencyMs);
+  const lat = latencyMs == null ? '--' : String(latencyMs);
+  if (sLatency) sLatency.textContent = lat;
+  if (mLatency) mLatency.textContent = lat;
+}
+/* Event kinds for the console: directives, link alerts and system events. */
+function logKindOf(kind) {
+  return kind === 'cmd' || kind === 'alert' ? kind : 'sys';
+}
+function logMatches(kind) {
+  return logFilter === 'all' || logFilter === kind;
 }
 /* Compact rail labels for the activity stream. */
 const ACTIVITY_TAG = {
@@ -530,25 +543,43 @@ function logEvent(text, kind) {
   if (!sLog) return;
   const d = new Date();
   const stamp = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const precise = stamp + ':' + String(d.getSeconds()).padStart(2, '0');
   const top = sLog.firstElementChild;
   const topText = top && top.lastElementChild;
   /* The rail is a live stream, not a tally: a repeated event re-stamps the
      current entry instead of flooding the list with duplicates. */
-  if (topText && topText.textContent === text) {
+  const dup = !!(topText && topText.textContent === text);
+  if (dup) {
     const live = top.firstElementChild;
     if (live) live.textContent = stamp;
-    return;
+  } else {
+    const li = document.createElement('li');
+    if (kind) li.className = 'k-' + kind;
+    const b = document.createElement('b'); b.textContent = stamp;
+    const sp = document.createElement('span'); sp.textContent = text;
+    li.title = text;
+    li.append(b, sp);
+    sLog.prepend(li);
+    while (sLog.children.length > 6) sLog.removeChild(sLog.lastChild);
+    logCount++;
+    if (sLogCount) sLogCount.textContent = String(logCount);
   }
-  const li = document.createElement('li');
-  if (kind) li.className = 'k-' + kind;
-  const b = document.createElement('b'); b.textContent = stamp;
-  const sp = document.createElement('span'); sp.textContent = text;
-  li.title = text;
-  li.append(b, sp);
-  sLog.prepend(li);
-  while (sLog.children.length > 6) sLog.removeChild(sLog.lastChild);
-  logCount++;
-  if (sLogCount) sLogCount.textContent = String(logCount);
+  /* The rail list stays capped at six, but the console keeps the full buffer. */
+  const entry = { t: precise, text: String(text), kind: logKindOf(kind) };
+  logHistory.push(entry);
+  while (logHistory.length > LOG_CAP) logHistory.shift();
+  paintLogHud();
+  if (logDrawer && logDrawer.classList.contains('open')) {
+    if (logList && logMatches(entry.kind)) {
+      const empty = logList.querySelector('.log-empty');
+      if (empty) empty.remove();
+      logList.prepend(logRow(entry));
+      paintLogCount(logList.querySelectorAll('li').length);
+    }
+  } else if (performance.now() >= logLiveAt) {
+    logUnread++;
+  }
+  paintLogBadge();
 }
 function recordTurn(ms) {
   turns++;
@@ -1266,7 +1297,7 @@ function focusPanel(id) {
 
 function setMemory(open) {
   if (!memDrawer || !memBtn) return;
-  if (open) { setLegend(false); setTools(false); rememberOpener(memBtn); }
+  if (open) { setLegend(false); setTools(false); setLogs(false); rememberOpener(memBtn); }
   const was = memDrawer.classList.contains('open');
   memDrawer.classList.toggle('open', open);
   memBtn.setAttribute('aria-expanded', String(open));
@@ -1290,7 +1321,7 @@ memList && memList.addEventListener('click', async e => {
 
 function setLegend(open) {
   if (!keysOverlay || !keysBtn) return;
-  if (open) { setMemory(false); setTools(false); rememberOpener(keysBtn); }
+  if (open) { setMemory(false); setTools(false); setLogs(false); rememberOpener(keysBtn); }
   const was = keysOverlay.classList.contains('open');
   keysOverlay.classList.toggle('open', open);
   keysBtn.setAttribute('aria-expanded', String(open));
@@ -1407,7 +1438,7 @@ async function renderTools() {
 
 function setTools(open) {
   if (!toolsDrawer || !toolsBtn) return;
-  if (open) { setMemory(false); setLegend(false); rememberOpener(toolsBtn); }
+  if (open) { setMemory(false); setLegend(false); setLogs(false); rememberOpener(toolsBtn); }
   const was = toolsDrawer.classList.contains('open');
   toolsDrawer.classList.toggle('open', open);
   toolsBtn.setAttribute('aria-expanded', String(open));
@@ -1418,6 +1449,110 @@ function setTools(open) {
   }
 }
 toolsBtn && (toolsBtn.onclick = () => setTools(!toolsDrawer.classList.contains('open')));
+
+/* ---- Event log console: the activity stream stays hidden until asked for.
+   The rail list above keeps its six-line cap; the console keeps the full
+   rolling buffer with kind filters, copy and live append while it is open. ---- */
+const LOG_CAP = 200;
+let logHistory = [];
+let logFilter = 'all';
+let logUnread = 0;
+/* Boot sync (refresh + first telemetry) logs baseline events; they must not
+   light the unread badge. Only events after the interface settles count. */
+let logLiveAt = performance.now() + 2500;
+const logBtn = document.getElementById('logBtn');
+const logRailBtn = document.getElementById('logRailBtn');
+const logDrawer = document.getElementById('logDrawer');
+const logList = document.getElementById('logList');
+const logCountEl = document.getElementById('logCount');
+const logFilterEl = document.getElementById('logFilter');
+const logBadge = document.getElementById('logBadge');
+const logRailCount = document.getElementById('logRailCount');
+const logBufferTag = document.getElementById('logBufferTag');
+
+function logRow(entry) {
+  const li = document.createElement('li');
+  li.className = 'k-' + entry.kind;
+  const tm = document.createElement('span');
+  tm.className = 'log-time';
+  tm.textContent = entry.t;
+  const kd = document.createElement('span');
+  kd.className = 'log-kind';
+  kd.textContent = entry.kind === 'cmd' ? 'CMD' : entry.kind === 'alert' ? 'ALERT' : 'SYS';
+  const msg = document.createElement('span');
+  msg.className = 'log-msg';
+  msg.textContent = entry.text;
+  li.append(tm, kd, msg);
+  return li;
+}
+
+function paintLogCount(shown) {
+  if (!logCountEl) return;
+  logCountEl.textContent = logFilter === 'all'
+    ? logHistory.length + ' EVENTS // LIVE BUFFER'
+    : shown + ' OF ' + logHistory.length + ' EVENTS // ' + logFilter.toUpperCase();
+}
+
+function paintLogBadge() {
+  if (!logBadge) return;
+  logBadge.hidden = logUnread <= 0;
+  logBadge.textContent = logUnread > 99 ? '99+' : String(logUnread);
+}
+
+function paintLogHud() {
+  if (logRailCount) logRailCount.textContent = String(logCount);
+  if (logBufferTag) logBufferTag.textContent = logCount + ' HELD';
+}
+
+function renderLogs() {
+  if (!logList) return;
+  const rows = logHistory.filter(e => logMatches(e.kind)).reverse();
+  logList.replaceChildren(...rows.map(logRow));
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'log-empty';
+    li.textContent = logHistory.length ? 'NO ' + logFilter.toUpperCase() + ' EVENTS' : 'NO EVENTS RECORDED YET';
+    logList.append(li);
+  }
+  paintLogCount(rows.length);
+  if (logFilterEl) {
+    [...logFilterEl.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === logFilter)));
+  }
+}
+
+function setLogs(open, opener) {
+  if (!logDrawer || !logBtn) return;
+  if (open) { setMemory(false); setLegend(false); setTools(false); rememberOpener(opener || logBtn); }
+  const was = logDrawer.classList.contains('open');
+  logDrawer.classList.toggle('open', open);
+  logBtn.setAttribute('aria-expanded', String(open));
+  if (logRailBtn) logRailBtn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    logUnread = 0; paintLogBadge();
+    renderLogs(); focusPanel('logClose');
+  } else if (was) {
+    if (logDrawer.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
+}
+logBtn && (logBtn.onclick = () => setLogs(!logDrawer.classList.contains('open'), logBtn));
+logRailBtn && (logRailBtn.onclick = () => setLogs(!logDrawer.classList.contains('open'), logRailBtn));
+const logCloseBtn = document.getElementById('logClose');
+logCloseBtn && (logCloseBtn.onclick = () => setLogs(false));
+logFilterEl && logFilterEl.addEventListener('click', e => {
+  const chip = e.target.closest('.filter-chip');
+  if (!chip) return;
+  logFilter = chip.dataset.kind;
+  renderLogs();
+});
+const logCopyBtn = document.getElementById('logCopy');
+logCopyBtn && (logCopyBtn.onclick = async () => {
+  const rows = logHistory.filter(e => logMatches(e.kind));
+  if (!rows.length) { notice('LOG EMPTY - nothing to copy', 'Log empty. Nothing to copy.'); return; }
+  const ok = await copyText(rows.map(e => '[' + e.t + '] ' + e.kind.toUpperCase().padEnd(5) + ' ' + e.text).join('\n'));
+  notice(ok ? 'LOG COPIED - ' + rows.length + ' EVENTS' : 'COPY BLOCKED - clipboard unavailable',
+    ok ? 'Event log copied. ' + rows.length + ' events.' : 'Copy blocked. Clipboard unavailable.');
+});
 
 /* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
 const trendData = { mem: [], lat: [], fps: [] };
@@ -1477,6 +1612,7 @@ function drawTrend(key) {
 /* ---- Slash command layer ---- */
 const COMMANDS = [
   { cmd: '/status', desc: 'core, memory and session readout', tag: 'READ' },
+  { cmd: '/scan', desc: 'run full-system diagnostics', tag: 'DIAG' },
   { cmd: '/link', desc: 'probe the backend link round-trip', tag: 'TEST' },
   { cmd: '/copy', desc: 'copy the last reply to the clipboard', tag: 'COPY' },
   { cmd: '/remember', desc: '/remember <key> <value>', tag: 'STORE', args: true },
@@ -1485,6 +1621,7 @@ const COMMANDS = [
   { cmd: '/export', desc: 'download this session as text', tag: 'SAVE' },
   { cmd: '/memory', desc: 'open the memory store', tag: 'OPEN' },
   { cmd: '/tools', desc: 'open the tool registry', tag: 'OPEN' },
+  { cmd: '/logs', desc: 'open the event log console', tag: 'OPEN' },
   { cmd: '/keys', desc: 'open the key legend', tag: 'OPEN' },
   { cmd: '/focus', desc: 'toggle focus mode', tag: 'TOGGLE' },
   { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
@@ -1591,7 +1728,7 @@ async function execSlash(raw) {
     line('UPTIME ' + uptimeText() + ' // LINK ' + (linkUp ? 'OK' : 'DOWN')
       + ' // TOOLS ' + (tools ? (tools.tools || []).length : '--')
       + ' // PENDING ' + (rem ? (rem.pending || []).length : '--')
-      + ' // LOG ' + (sLog ? sLog.children.length : 0) + ' EVENTS', mode, 'ai');
+      + ' // EVENTS ' + logCount, mode, 'ai');
     return;
   }
   if (name === '/link') {
@@ -1604,6 +1741,40 @@ async function execSlash(raw) {
       line('LINK DOWN // ' + ms + 'ms TIMEOUT // BACKEND UNREACHABLE', state.display, 'ai');
       notice('LINK DOWN - backend unreachable', 'Link down. Backend unreachable.');
     }
+    return;
+  }
+  if (name === '/scan') {
+    /* One diagnostic pass across every read-only endpoint the HUD relies on,
+       so a fault in any subsystem shows up in a single directive. */
+    const t0 = performance.now();
+    const [st, tel, rem, tools, mem] = await Promise.all([
+      fetchJson('/api/state', {}, 5000).catch(() => null),
+      fetchJson('/api/telemetry', {}, 5000).catch(() => null),
+      fetchJson('/api/reminders', {}, 5000).catch(() => null),
+      fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null),
+      fetchJson('/api/memory', {}, 5000).catch(() => null),
+    ]);
+    const ms = Math.round(performance.now() - t0);
+    const rows = (tools && tools.tools) || [];
+    const risks = { safe: 0, confirm: 0, dangerous: 0 };
+    rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
+    let faults = 0;
+    const check = (ok, label, detail) => {
+      if (!ok) faults++;
+      line((ok ? 'OK   // ' : 'WARN // ') + label + ' // ' + detail, state.display, 'ai');
+    };
+    check(!!st, 'CORE', st ? st.display + ' ' + String(st.activity || 'idle').toUpperCase() : 'NO RESPONSE');
+    check(!!tel, 'TELEMETRY', tel ? tel.cpu_cores + ' CORES // MEM ' + tel.memory_percent + '% // DISK '
+      + tel.disk_used_gb + '/' + tel.disk_total_gb + ' GB' : 'NO RESPONSE');
+    check(!!tools, 'TOOLS', tools ? rows.length + ' REGISTERED // ' + risks.safe + ' SAFE // ' + risks.confirm
+      + ' CONFIRM // ' + risks.dangerous + ' DANGER' : 'NO RESPONSE');
+    check(!!mem, 'MEMORY', mem ? ((mem.facts || []).length + ' FACTS STORED') : 'NO RESPONSE');
+    check(!!rem, 'REMINDERS', rem ? ((rem.pending || []).length + ' PENDING') : 'NO RESPONSE');
+    check(linkUp, 'LINK', ms + 'ms ROUND TRIP');
+    line('SCAN COMPLETE // ' + (faults ? faults + ' FAULT' + (faults > 1 ? 'S' : '') + ' FLAGGED' : 'ALL SYSTEMS NOMINAL')
+      + ' // ' + ms + 'ms', state.display, 'ai');
+    notice(faults ? 'SCAN COMPLETE - ' + faults + ' FAULT(S) FLAGGED' : 'SCAN COMPLETE - ALL SYSTEMS NOMINAL',
+      faults ? 'Scan complete. ' + faults + ' faults flagged.' : 'Scan complete. All systems nominal.');
     return;
   }
   if (name === '/remember') {
@@ -1650,6 +1821,11 @@ async function execSlash(raw) {
     if (sLog) sLog.replaceChildren();
     logCount = 0;
     if (sLogCount) sLogCount.textContent = '0';
+    /* The console buffer clears with the directive log; the wipe itself is recorded. */
+    logHistory = [];
+    logUnread = 0;
+    paintLogBadge();
+    if (logDrawer && logDrawer.classList.contains('open')) renderLogs();
     logEvent('LOG CLEARED');
     if (activity !== 'idle') setState('idle');
     notice('DIRECTIVE LOG CLEARED - ' + ((r && r.cleared) || 0) + ' LINES',
@@ -1666,6 +1842,7 @@ async function execSlash(raw) {
   if (name === '/export') { exportTranscript(); return; }
   if (name === '/memory') { setMemory(!memDrawer.classList.contains('open')); return; }
   if (name === '/tools') { setTools(!toolsDrawer.classList.contains('open')); return; }
+  if (name === '/logs') { setLogs(!logDrawer.classList.contains('open')); return; }
   if (name === '/keys') { setLegend(!keysOverlay.classList.contains('open')); return; }
   if (name === '/focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
   if (name === '/motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
@@ -1759,6 +1936,7 @@ function closeOverlays() {
   setMemory(false);
   setLegend(false);
   setTools(false);
+  setLogs(false);
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
@@ -1784,6 +1962,8 @@ document.addEventListener('keydown', e => {
     setFocus(!document.body.classList.contains('focus-mode'));
   } else if (e.key === 't' || e.key === 'T') {
     setTools(!toolsDrawer.classList.contains('open'));
+  } else if (e.key === 'l' || e.key === 'L') {
+    setLogs(!logDrawer.classList.contains('open'));
   } else if (e.key === 'v' || e.key === 'V') {
     e.preventDefault();
     const mic = document.getElementById('mic');
@@ -1966,6 +2146,7 @@ function updateClock() {
     clockDateEl.textContent = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }).toUpperCase();
   }
   if (sUptime) sUptime.textContent = uptimeText();
+  if (mUptime) mUptime.textContent = uptimeText();
 }
 updateClock();
 setInterval(updateClock, 1000);
@@ -1978,6 +2159,10 @@ boot();
 logEvent('HUD ONLINE');
 /* The session opens idle; say so once so the rail is never empty at start. */
 logEvent(ACTIVITY_TAG[activity] || activity.toUpperCase());
+/* Boot events are the baseline, not unread work: no badge until something new
+   actually happens after the interface is up. */
+logUnread = 0;
+paintLogBadge();
 notice('COMMAND INTERFACE ONLINE - AWAITING INPUT', 'Command interface online. Awaiting input.');
 refresh();
 updateTelemetry();

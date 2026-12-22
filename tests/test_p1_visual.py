@@ -286,6 +286,49 @@ class TestP1VisualRedesign(unittest.TestCase):
                        "logEvent('LOG CLEARED')", 'clockDateEl'):
             self.assertIn(marker, JS)
 
+    def test_v13_quiet_logs_console_and_scan(self):
+        """V13: the activity stream is hidden at boot and opens only on demand."""
+        for marker in ('<div class="log-wrap" aria-hidden="true" hidden>',
+                       'id="logRailBtn"', 'id="logRailCount"', 'id="logBtn"',
+                       'aria-controls="logDrawer"', 'id="logDrawer"', 'id="logList"',
+                       'id="logFilter"', 'data-kind="cmd"', 'data-kind="alert"',
+                       'data-kind="sys"', 'id="logCopy"', 'id="logClose"',
+                       'id="logCount"', '<kbd>L</kbd>', 'id="logBufferTag"',
+                       'class="core-ring"', 'class="mobile-instruments"',
+                       'id="mTurns"', 'id="mLatency"', 'id="mUptime"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.log-wrap[hidden] { display:none; }', '.log-trigger {',
+                       '.log-trigger[aria-expanded="true"]', '.log-badge[hidden]',
+                       '.log-drawer {', '.log-console-list {', '.log-kind {',
+                       '.log-console-list li.k-cmd .log-kind', '.log-empty',
+                       '.core-ring {', '@keyframes coreRingSpin',
+                       'body.motion-paused .core-ring i',
+                       'body.motion-paused .log-console-list li',
+                       'body.motion-allowed .core-ring i:first-child',
+                       'body.focus-mode .core-ring', '.mobile-instruments {',
+                       '@media (prefers-reduced-motion: reduce)'):
+            self.assertIn(marker, CSS)
+        for marker in ('const LOG_CAP = 200;', 'function logRow', 'function paintLogCount',
+                       'function paintLogBadge', 'function paintLogHud', 'function renderLogs',
+                       'function setLogs', 'function logKindOf', 'logUnread',
+                       "cmd: '/logs'", "cmd: '/scan'", "if (name === '/logs')",
+                       "if (name === '/scan')", "'SCAN COMPLETE // '",
+                       "setLogs(false);", "e.key === 'l' || e.key === 'L'",
+                       'function paintSession', 'if (mTurns) mTurns.textContent = label;',
+                       'if (mUptime) mUptime.textContent = uptimeText();',
+                       'if (logBufferTag) logBufferTag.textContent = logCount'):
+            self.assertIn(marker, JS)
+        # The rail list keeps its six-line cap and re-stamp dedupe; the console
+        # buffers the full stream and is the only place logs are shown.
+        self.assertIn('while (sLog.children.length > 6)', JS)
+        self.assertIn('topText.textContent === text', JS)
+        self.assertIn('logHistory.push(entry)', JS)
+        self.assertIn('logList.prepend(logRow(entry))', JS)
+        # Hidden at boot, unread badge quiet until a post-boot event arrives.
+        self.assertIn('logUnread = 0;\npaintLogBadge();', JS)
+        self.assertIn('let logLiveAt = performance.now() + 2500;', JS)
+        self.assertIn('performance.now() >= logLiveAt', JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

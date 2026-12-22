@@ -45,7 +45,13 @@ _PAGE = """<!doctype html>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
+<div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
+<div class="mobile-instruments" aria-hidden="true">
+  <span>TURNS <b id="mTurns">00</b></span>
+  <span>RESPONSE <b id="mLatency">--</b><small>MS</small></span>
+  <span>UPTIME <b id="mUptime">00:00</b></span>
+</div>
 <div class="core-callouts" aria-hidden="true">
   <span class="callout co-a"><span class="co-txt"><b>Containment field</b><em>GEODESIC // L1</em></span><i></i></span>
   <span class="callout co-b rev"><i></i><span class="co-txt"><b>Telemetry band</b><em>48 SLOTS</em></span></span>
@@ -92,10 +98,11 @@ _PAGE = """<!doctype html>
     <p class="rail-label">VOICE</p>
     <div class="vu" id="vu"></div>
   </div>
-  <div class="log-wrap" aria-hidden="true">
+  <div class="log-wrap" aria-hidden="true" hidden>
     <p class="rail-label">ACTIVITY <b class="log-count" id="sLogCount">0</b></p>
     <ol class="session-log" id="sLog"></ol>
   </div>
+  <button type="button" class="log-trigger" id="logRailBtn" aria-expanded="false" aria-controls="logDrawer"><span>EVENT LOG</span><b id="logRailCount" aria-hidden="true">0</b></button>
   <div class="recent-wrap" hidden>
     <p class="rail-label" aria-hidden="true">RECENT</p>
     <ul class="recent-list" id="recentList" aria-label="Recent directives"></ul>
@@ -108,6 +115,8 @@ _PAGE = """<!doctype html>
   <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="rail-label">PIPELINE</p>
   <p class="side-value">LOCAL</p>
+  <p class="rail-label">EVENT BUFFER</p>
+  <p class="side-value" id="logBufferTag">0 HELD</p>
   <p class="rail-label">TREND</p>
   <div class="trend" aria-hidden="true">
     <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44"></canvas><b id="trMemV">--</b></div>
@@ -123,6 +132,7 @@ _PAGE = """<!doctype html>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
       <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
+      <button type="button" class="head-btn" id="logBtn" aria-expanded="false" aria-controls="logDrawer">LOGS<b class="log-badge" id="logBadge" hidden aria-hidden="true"></b></button>
       <button type="button" class="head-btn" id="keysBtn" aria-expanded="false" aria-controls="keysOverlay">KEYS</button>
     </span>
   </div>
@@ -185,6 +195,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>Enter</kbd></dt><dd>send directive</dd></div>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
     <div><dt><kbd>T</kbd></dt><dd>tool registry</dd></div>
+    <div><dt><kbd>L</kbd></dt><dd>event log console</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
@@ -206,6 +217,25 @@ _PAGE = """<!doctype html>
     <button type="button" class="filter-chip" data-risk="dangerous" aria-pressed="false">DANGER</button>
   </div>
   <ul class="mem-list tool-list" id="toolsList" tabindex="0" aria-label="Registered tools"></ul>
+</aside>
+
+<aside id="logDrawer" class="mem-drawer log-drawer" aria-label="Event log console">
+  <div class="mem-head">
+    <p class="rail-label" id="logTitle">EVENT LOG</p>
+    <button type="button" class="head-btn" id="logClose">CLOSE</button>
+  </div>
+  <p class="mem-count" id="logCount">0 EVENTS // LIVE BUFFER</p>
+  <div class="tools-filter" id="logFilter" role="group" aria-label="Filter events by kind">
+    <button type="button" class="filter-chip" data-kind="all" aria-pressed="true">ALL</button>
+    <button type="button" class="filter-chip" data-kind="cmd" aria-pressed="false">COMMANDS</button>
+    <button type="button" class="filter-chip" data-kind="alert" aria-pressed="false">ALERTS</button>
+    <button type="button" class="filter-chip" data-kind="sys" aria-pressed="false">SYSTEM</button>
+  </div>
+  <ol class="log-console-list" id="logList" tabindex="0" aria-label="Event log entries"></ol>
+  <div class="log-actions">
+    <button type="button" class="head-btn" id="logCopy">COPY LOG</button>
+    <span class="log-hint" aria-hidden="true">NEWEST FIRST &middot; LOCAL TIME</span>
+  </div>
 </aside>
 
 <script src="/static/gsap.min.js"></script>
