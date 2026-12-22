@@ -688,6 +688,26 @@ body.state-thinking .core-ring i:last-child { animation-duration:18s; }
   background:linear-gradient(90deg, color-mix(in srgb, var(--color-friday) 18%, transparent), transparent 72%);
   box-shadow:inset 2px 0 0 var(--color-friday), 0 0 24px color-mix(in srgb, var(--color-friday) 12%, transparent); }
 .pal-opt.pal-macro[aria-selected="true"] .pal-title { text-shadow:0 0 16px color-mix(in srgb, var(--color-friday) 46%, transparent); }
+.pal-opt.pal-model .pal-kind { color:var(--color-thinking); border-color:color-mix(in srgb, var(--color-thinking) 38%, transparent); }
+.pal-opt.pal-model[aria-selected="true"] { border-left-color:var(--color-thinking);
+  border-color:color-mix(in srgb, var(--color-thinking) 46%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--color-thinking) 18%, transparent), transparent 72%);
+  box-shadow:inset 2px 0 0 var(--color-thinking), 0 0 24px color-mix(in srgb, var(--color-thinking) 12%, transparent); }
+.pal-opt.pal-plugin .pal-kind { color:var(--color-friday); border-color:color-mix(in srgb, var(--color-friday) 38%, transparent); }
+.pal-opt.pal-plugin[aria-selected="true"] { border-left-color:var(--color-friday);
+  border-color:color-mix(in srgb, var(--color-friday) 46%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--color-friday) 18%, transparent), transparent 72%);
+  box-shadow:inset 2px 0 0 var(--color-friday), 0 0 24px color-mix(in srgb, var(--color-friday) 12%, transparent); }
+.pal-opt.pal-webhook .pal-kind { color:#d7c5ff; border-color:color-mix(in srgb, #d7c5ff 38%, transparent); }
+.pal-opt.pal-webhook[aria-selected="true"] { border-left-color:#d7c5ff;
+  border-color:color-mix(in srgb, #d7c5ff 46%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, #d7c5ff 18%, transparent), transparent 72%);
+  box-shadow:inset 2px 0 0 #d7c5ff, 0 0 24px color-mix(in srgb, #d7c5ff 12%, transparent); }
+.pal-opt.pal-job .pal-kind { color:var(--color-ultron); border-color:color-mix(in srgb, var(--color-ultron) 38%, transparent); }
+.pal-opt.pal-job[aria-selected="true"] { border-left-color:var(--color-ultron);
+  border-color:color-mix(in srgb, var(--color-ultron) 46%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--color-ultron) 18%, transparent), transparent 72%);
+  box-shadow:inset 2px 0 0 var(--color-ultron), 0 0 24px color-mix(in srgb, var(--color-ultron) 12%, transparent); }
 .pal-opt.pal-tool .pal-kind { color:var(--color-friday); border-color:color-mix(in srgb, var(--color-friday) 38%, transparent); }
 .pal-opt.pal-tool.risk-dangerous .pal-kind { color:var(--color-ultron);
   border-color:color-mix(in srgb, var(--color-ultron) 42%, transparent); }
@@ -1217,6 +1237,14 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   #send{grid-column:3;grid-row:2;justify-self:start;min-height:40px;padding:8px 12px}
   .sound-btn{grid-column:4;grid-row:2;justify-self:end;min-height:40px;padding:8px 8px}
   .motion-btn{grid-column:5;grid-row:2;justify-self:end;min-height:40px;padding:8px 6px}
+  /* V17: Mobile touch optimizations - larger touch targets, swipe-friendly */
+  .pal-opt{min-height:48px;padding:8px 10px;}
+  .pal-opt.pal-model,.pal-opt.pal-plugin,.pal-opt.pal-webhook,.pal-opt.pal-job{min-height:44px;}
+  .chip-btn{min-height:44px;padding:8px 14px;}
+  .mem-done,.mem-cancel,.mem-resched{min-height:36px;padding:5px 10px;}
+  .notify-dismiss{min-height:36px;padding:5px 10px;}
+  .pal-group-label{font-size:8px;letter-spacing:.24em;}
+  .pal-group{margin-bottom:8px;}
 }
 @media (max-height:620px) and (min-width:701px) {
   :root{--orb-top:36%;--orb-size:min(46vh,340px)}

@@ -1,39 +1,38 @@
-# V16 Findings
+# V17 Findings
 
 ## Context
-Building on V15 (commit 7da6433) which added 18 features: quick-action chips, system health quadrant, notification center, saved macros, tool invocation from palette, /macro slash, /history slash, reminder cancel, CRT toggle, holographic hover scans, VU meter canvas, loading overlay, persona themes, glassmorphism.
-69 unit tests pass. design_pass: axe 0 (1 label mismatch fixed).
+Building on V16 (commit a582260) which added: reminder reschedule, session save/load, keyboard customizer, macro quick-chips, auto-save, procedural sound, glassmorphism, persona ambience.
+70 unit tests pass. design_pass.py: axe 0 across all views.
 
-## V15 Shipped Surface (to preserve & refine)
-- head-tools: PALETTE, NOTIF, MEMORY, EXPORT, FOCUS, TOOLS, LOGS, KEYS
-- quick-chips: STATUS, SCAN, CLEAR, PERSONA, MUTE, MOTION, CRT, PALETTE
-- health-quadrant: LINK, TOOLS, VOICE, UPTIME, JOBS, REMINDERS
-- notifyDrawer: NOTIFICATION CENTER with filter chips (ALL/SYSTEM/ALERTS/COMMANDS)
-- palette: DIRECTIVES, PERSONAS, RECENT, MACROS, TOOLS groups + tool confirm modal
-- /macro save|delete, /history <search>, /remind conversion
-- VU meter canvas (#vuMeter), loadingOverlay, body.crt mode, body.state-* themes
+## V16 Shipped Surface (to preserve)
+- Backend: /api/session/save|load, /api/macros, /api/keybinds, /api/session/save (auto), /api/reminders/{id} DELETE+PATCH, /api/reminders/complete
+- Frontend: quick-chips, health-quadrant, notifyDrawer, palette (commands/personas/recent/macros/tools/sessions), /macro, /history, /remind, reminder cancel/reschedule, CRT toggle, VU meter, loading overlay, persona themes, keybind list
+- Locked markers V6–V16 all intact
 
-## Decisions for V16
-- No new dependencies (local-first constraint preserved)
-- Sound via Web Audio API (oscillator/gain), no audio files
-- Keyboard customizer stores remaps in MemoryStore facts ("keybind:" prefix)
-- Scheduler UI renders in memory drawer pending section (due-time sorted)
-- Session save/load as palette group + head dropdown
+## V17 Scope (all four options)
 
-## Locked Markers (V6–V15) to Preserve
-- t.closest('.mem-drawer,.keys-overlay') exact in hotkey handler
-- input.value = h.dataset.hint intact
-- logEvent('CMD ' + name, 'cmd'), LOG_CAP = 200
-- logUnread = 0; paintLogBadge() after boot
-- logLiveAt = performance.now() + 2500 gate
-- /scan prints "SCAN COMPLETE // ALL SYSTEMS NOMINAL"
-- .core-ring dual counter-rotating arcs
-- .mobile-instruments strip (#mTurns, #mLatency, #mUptime)
-- #sLog rail hidden, #logDrawer console LOG_CAP=200
-- Palette: Ctrl/Meta+K, focus trap/return, backdrop click, blur panel, ARIA listbox/combobox
-- V15 additions: quick-chips, health-quadrant, notifyDrawer, /macro, /history, reminder cancel, CRT, VU meter, loadingOverlay
+### Option A: AI/Brain Integration Depth
+- Ollama model list endpoint (GET /api/models) + model switching (POST /api/models/switch)
+- Conversation memory window: summarize older turns / pin facts UI
+- Embedding provider toggle: hash ↔ ollama (POST /api/embed/set)
+- Tool approval UI: approve/deny pending calls from palette
 
-## Open Questions (to resolve with user)
-- Does V16 need a "command log" visual (history of executed commands with timestamps)?
-- Should the health quadrant be collapsible / draggable?
-- Any specific sound aesthetic (retro terminal, sci-fi chimes, minimal clicks)?
+### Option B: Plugin/Extension System
+- Plugin registry UI: list/enable/disable plugins (GET/POST /api/plugins)
+- Custom slash commands from HUD (POST /api/commands/custom)
+- Webhook output config (POST /api/webhooks)
+
+### Option C: Mobile-First Refinement
+- Touch-optimized palette (larger hit targets, swipe to dismiss)
+- PWA manifest (manifest.json) + service worker (offline command queue)
+- Haptic feedback (vibration API) on palette/tap interactions
+
+### Option D: Observability/Ops
+- Job scheduler UI (view/edit scheduled jobs from /api/jobs)
+- Audit log export (GET /api/audit/export download)
+- Health dashboard sparkline history (CPU/mem/disk trends over time)
+
+## Open Questions
+- Plugin sandboxing: are plugins stubs or real Python modules?
+- Webhook auth: shared secret or none?
+- PWA scope: entire HUD or just command queue?

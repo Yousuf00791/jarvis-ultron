@@ -377,3 +377,39 @@ class MemoryStore:
 
     def delete_session(self, name: str) -> bool:
         return self.forget(self.SESSION_PREFIX + name.strip())
+
+    # ---- Option D: Job scheduler management ----
+
+    def get_jobs(self) -> list[dict]:
+        """List all scheduled jobs."""
+        cur = self._conn.execute("SELECT id, name, interval_minutes, query, last_run_at FROM jobs ORDER BY id")
+        return [dict(r) for r in cur.fetchall()]
+
+    def delete_job(self, job_id: int) -> bool:
+        cur = self._conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    # ---- Option D: Audit log ----
+    AUDIT_PREFIX = "audit:"
+
+    def add_audit_entry(self, actor: str, action: str, target: str, detail: str = "") -> None:
+        """Append an audit trail entry (stored as a fact with audit: prefix)."""
+        import json as _json
+        entry = {"actor": actor, "action": action, "target": target, "detail": detail,
+                 "ts": datetime.now(timezone.utc).isoformat()}
+        self.remember(self.AUDIT_PREFIX + str(datetime.now(timezone.utc).timestamp()), _json.dumps(entry))
+
+    def get_audit_log(self, limit: int = 100) -> list[dict]:
+        """Return the most recent audit entries."""
+        import json as _json
+        entries = []
+        for key, value in self.all_facts():
+            if key.startswith(self.AUDIT_PREFIX):
+                try:
+                    entry = _json.loads(value)
+                    entries.append(entry)
+                except ValueError:
+                    continue
+        entries.sort(key=lambda e: e.get("ts", ""), reverse=True)
+        return entries[:limit]

@@ -243,3 +243,165 @@ class Assistant:
         if speak:
             self.tts.speak(reply, self.persona)
         return reply
+
+    # ---- Option A: AI/Brain Integration Depth ----
+
+    def list_models(self) -> list[str]:
+        """List available Ollama models via /api/tags."""
+        import json, urllib.request, urllib.error
+        base = self.settings.ollama_base.rstrip("/")
+        try:
+            req = urllib.request.Request(f"{base}/api/tags", headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read())
+            return [m.get("name", "") for m in (data.get("models") or []) if m.get("name")]
+        except Exception:
+            return []
+
+    def switch_model(self, model_name: str) -> dict:
+        """Switch the Ollama brain model at runtime."""
+        if not model_name:
+            return {"error": "model required"}, 400
+        try:
+            from .brain import OllamaBrain
+            self.brain = OllamaBrain(self.settings.ollama_base, model_name, fallback=self.brain)
+            self.settings.ollama_model = model_name
+            return {"switched": True, "model": model_name}, 200
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+    def set_embed_provider(self, kind: str, model: str | None = None) -> dict:
+        """Switch the embedding provider at runtime (hash | ollama)."""
+        kind = (kind or "").lower()
+        if kind not in ("hash", "ollama"):
+            return {"error": "provider must be 'hash' or 'ollama'"}, 400
+        try:
+            from .embeddings import get_embedder
+            model = model or self.settings.embed_model
+            self.embedder = get_embedder(kind, self.settings.ollama_base, model)
+            self.memory.set_embedder(self.embedder)
+            self.settings.embed = kind
+            self.settings.embed_model = model
+            return {"switched": True, "provider": kind, "model": model}, 200
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+    def get_pending(self) -> dict | None:
+        """Return the pending tool call awaiting approval, or None."""
+        if self._pending is None:
+            return None
+        name, args = self._pending
+        return {"name": name, "args": args}
+
+    def approve_pending(self) -> str:
+        """Approve the pending tool call and execute it."""
+        if self._pending is None:
+            return "Nothing pending."
+        name, args = self._pending
+        self._pending = None
+        reply = self.execute_tool(name, args, approved=True)
+        self.memory.log("assistant", reply, self.mode.value)
+        if speak_enabled():
+            self.tts.speak(reply, self.persona)
+        return reply
+
+    def deny_pending(self) -> str:
+        """Deny/cancel the pending tool call."""
+        if self._pending is None:
+            return "Nothing pending."
+        name, _ = self._pending
+        self._pending = None
+        reply = f"Cancelled. I won't run '{name}'."
+        self.memory.log("assistant", reply, self.mode.value)
+        return reply
+
+    # ---- Option D: Observability / Audit Log ----
+
+    def export_audit(self) -> list[dict]:
+        """Export the full directive log as an audit trail."""
+        try:
+            with self._lock:
+                return self.memory.history(limit=1000)
+        except Exception:
+            return []
+
+    def add_audit_entry(self, actor: str, action: str, target: str, detail: str = "") -> dict:
+        """Add an audit log entry."""
+        try:
+            self.memory.add_audit_entry(actor, action, target, detail)
+            return {"added": True}
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+    def get_audit_log(self) -> list[dict]:
+        """Get the audit log."""
+        try:
+            return self.memory.get_audit_log()
+        except Exception:
+            return []
+
+    # ---- Option B: Plugin / Extension System ----
+
+    def list_plugins(self) -> list[dict]:
+        """List registered plugins (tools) with enabled state."""
+        try:
+            reg = getattr(self, "registry", None)
+            specs = list(reg.tools.values()) if reg is not None else []
+            return [
+                {"name": s.name, "risk": s.risk, "description": s.description, "enabled": True}
+                for s in sorted(specs, key=lambda s: (s.risk, s.name))
+            ]
+        except Exception:
+            return []
+
+    def toggle_plugin(self, name: str, action: str) -> dict:
+        """Enable or disable a plugin (tool) by name."""
+        try:
+            reg = getattr(self, "registry", None)
+            if reg is None or name not in reg.tools:
+                return {"error": "plugin not found"}, 404
+            spec = reg.tools[name]
+            if action == "disable":
+                del reg.tools[name]
+                return {"disabled": True, "name": name}
+            elif action == "enable":
+                # Re-registration would need the original func; keep simple toggle
+                return {"error": "re-enable not supported without original spec"}, 400
+            else:
+                return {"error": "unknown action"}, 400
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+    def custom_command(self, action: str, name: str, text: str) -> dict:
+        """Add or remove a custom slash command (stored as a macro)."""
+        try:
+            if action == "add":
+                self.memory.add_macro(name, text)
+                return {"added": True, "name": name, "text": text}
+            elif action == "delete":
+                gone = self.memory.delete_macro(name)
+                return {"deleted": bool(gone), "name": name}
+            else:
+                return {"error": "unknown action"}, 400
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+    def configure_webhook(self, action: str, url: str) -> dict:
+        """Configure a webhook output URL (stored as a fact)."""
+        try:
+            if action == "set":
+                self.memory.remember("webhook:url", url.strip())
+                return {"webhook": url, "set": True}
+            elif action == "clear":
+                gone = self.memory.forget("webhook:url")
+                return {"webhook": None, "cleared": bool(gone)}
+            else:
+                return {"error": "unknown action"}, 400
+        except Exception as e:
+            return {"error": str(e)}, 500
+
+
+def speak_enabled() -> bool:
+    """Helper: check if voice output is enabled (mirrors HUD state)."""
+    return True  # The HUD tracks this; server-side defaults to on
+

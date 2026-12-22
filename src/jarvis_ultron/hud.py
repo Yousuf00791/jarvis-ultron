@@ -19,6 +19,7 @@ _PAGE = """<!doctype html>
 <title>STARK INDUSTRIES // COMMAND INTERFACE</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%2303060b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%235ff2ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="manifest" href="/static/manifest.json">
 <style>
   :root { font-family:ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
   @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation:none !important; } }
@@ -192,6 +193,7 @@ _PAGE = """<!doctype html>
   <button type="button" class="chip-btn" id="chipMotion">MOTION</button>
   <button type="button" class="chip-btn" id="chipCrt">CRT</button>
   <button type="button" class="chip-btn" id="chipPalette">PALETTE</button>
+  <button type="button" class="chip-btn" id="chipAudit">AUDIT</button>
 </div>
 
 <div id="macro-chips" class="macro-chips" role="region" aria-label="Saved macros"></div>
@@ -303,6 +305,7 @@ _PAGE = """<!doctype html>
 </aside>
 
 <script src="/static/gsap.min.js"></script>
+<script src="/static/sw.js"></script>
 <script type="module" src="/static/hud.js"></script>
 </body></html>
 """
@@ -413,6 +416,43 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     rows = []
                 self._json({"history": rows})
+            elif self.path == "/api/models":
+                try:
+                    models = assistant.list_models()
+                except Exception:
+                    models = []
+                self._json({"models": models, "current": assistant.settings.ollama_model})
+            elif self.path == "/api/pending":
+                try:
+                    pending = assistant.get_pending()
+                except Exception:
+                    pending = None
+                self._json({"pending": pending})
+            elif self.path == "/api/plugins":
+                try:
+                    plugins = assistant.list_plugins()
+                except Exception:
+                    plugins = []
+                self._json({"plugins": plugins})
+            elif self.path == "/api/jobs":
+                try:
+                    with assistant._lock:
+                        jobs = assistant.memory.get_jobs()
+                except Exception:
+                    jobs = []
+                self._json({"jobs": jobs})
+            elif self.path == "/api/audit/log":
+                try:
+                    audit = assistant.get_audit_log()
+                except Exception:
+                    audit = []
+                self._json({"audit": audit})
+            elif self.path == "/api/audit/export":
+                try:
+                    audit = assistant.export_audit()
+                except Exception:
+                    audit = []
+                self._json({"audit": audit})
             elif self.path.startswith("/static/"):
                 self._static(self.path[len("/static/"):])
             elif self.path in ("/", "/index.html"):
@@ -615,6 +655,110 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     macros = []
                 self._json({"macros": macros})
+            elif self.path == "/api/models/switch":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    model = str(data.get("model", "")).strip()
+                    if not model:
+                        self._json({"error": "model required"}, 400)
+                        return
+                    result, status = assistant.switch_model(model)
+                    self._json(result, status)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/embed/set":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    kind = str(data.get("kind", "")).strip()
+                    model = str(data.get("model", "")).strip() or None
+                    result, status = assistant.set_embed_provider(kind, model)
+                    self._json(result, status)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/pending/approve":
+                try:
+                    reply = assistant.approve_pending()
+                    self._json({"reply": reply})
+                except Exception:
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/pending/deny":
+                try:
+                    reply = assistant.deny_pending()
+                    self._json({"reply": reply})
+                except Exception:
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/plugins":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    action = str(data.get("action", "")).strip()
+                    name = str(data.get("name", "")).strip()
+                    if not action or not name:
+                        self._json({"error": "action and name required"}, 400)
+                        return
+                    result = assistant.toggle_plugin(name, action)
+                    self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/commands/custom":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    action = str(data.get("action", "")).strip()
+                    name = str(data.get("name", "")).strip()
+                    text = str(data.get("text", "")).strip()
+                    if not action or not name:
+                        self._json({"error": "action and name required"}, 400)
+                        return
+                    result = assistant.custom_command(action, name, text)
+                    self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/audit/add":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    actor = str(data.get("actor", "")).strip()
+                    action = str(data.get("action", "")).strip()
+                    target = str(data.get("target", "")).strip()
+                    detail = str(data.get("detail", "")).strip()
+                    if not actor or not action:
+                        self._json({"error": "actor and action required"}, 400)
+                        return
+                    result = assistant.add_audit_entry(actor, action, target, detail)
+                    self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/webhooks":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    action = str(data.get("action", "")).strip()
+                    url = str(data.get("url", "")).strip()
+                    if not action or not url:
+                        self._json({"error": "action and url required"}, 400)
+                        return
+                    result = assistant.configure_webhook(action, url)
+                    self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/jobs":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    interval = int(data.get("interval_minutes", 0))
+                    query = str(data.get("query", "")).strip()
+                    if not name or not interval or not query:
+                        self._json({"error": "name, interval_minutes, and query required"}, 400)
+                        return
+                    with assistant._lock:
+                        jid = assistant.memory.add_job(name, interval, query)
+                    self._json({"added": True, "id": jid})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -628,6 +772,14 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                             return
                         gone = assistant.memory.cancel_reminder(rid)
                     self._json({"deleted": bool(gone), "id": rid})
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/jobs/"):
+                try:
+                    jid = int(self.path.split("/api/jobs/")[1])
+                    with assistant._lock:
+                        gone = assistant.memory.delete_job(jid)
+                    self._json({"deleted": bool(gone), "id": jid})
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             else:

@@ -482,10 +482,38 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertIn('setInterval(autoSaveSession', JS)
         self.assertIn('macro-chips', _PAGE)
         self.assertIn('keybind-list', _PAGE)
-        self.assertIn('macroChip', JS) if False else None
         self.assertIn('renderMacroChips', JS)
         self.assertIn('loadKeybinds', JS)
         self.assertIn('enterBindMode', JS)
+
+    def test_v17_ai_brain_plugins_mobile_ops(self):
+        """V17: AI model switching, plugins, mobile PWA, observability."""
+        for marker in ('list_models', 'switch_model', 'set_embed_provider',
+                       'get_pending', 'approve_pending', 'deny_pending',
+                       'export_audit', 'list_plugins', 'toggle_plugin',
+                       'custom_command', 'configure_webhook', 'get_jobs',
+                       'delete_job', 'add_audit_entry', 'get_audit_log',
+                       '/api/models', '/api/models/switch', '/api/embed/set',
+                       '/api/pending/approve', '/api/pending/deny',
+                       '/api/plugins', '/api/commands/custom', '/api/webhooks',
+                       '/api/jobs', '/api/audit/export'):
+            self.assertIn(marker, JS)
+        self.assertIn('list_plugins', (ROOT / "src" / "jarvis_ultron" / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('toggle_plugin', (ROOT / "src" / "jarvis_ultron" / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('custom_command', (ROOT / "src" / "jarvis_ultron" / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('configure_webhook', (ROOT / "src" / "jarvis_ultron" / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('get_jobs', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('delete_job', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('add_audit_entry', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('get_audit_log', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        for marker in ('manifest.json', 'sw.js', 'queueCommand', 'sendChat =',
+                       'pal-opt.pal-model', 'pal-opt.pal-plugin',
+                       'pal-opt.pal-webhook', 'pal-opt.pal-job',
+                       'haptic(', 'navigator.vibrate', 'serviceWorker',
+                       'QUEUE_COMMAND', 'OFFLINE QUEUE FLUSHED'):
+            self.assertIn(marker, JS)
+        self.assertIn('manifest.json', _PAGE)
+        self.assertIn('sw.js', _PAGE)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)

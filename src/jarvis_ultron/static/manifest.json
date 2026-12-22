@@ -1,0 +1,44 @@
+{
+  "name": "JARVIS-Ultron Command Center",
+  "short_name": "JARVIS-Ultron",
+  "description": "Premium holographic command-interface HUD for the JARVIS/FRIDAY/ULTRON voice assistant.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#03060b",
+  "theme_color": "#5ff2ff",
+  "orientation": "portrait",
+  "scope": "/",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%2303060b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%235ff2ff'/%3E%3C/svg%3E",
+      "sizes": "32x32",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Ccircle cx='96' cy='96' r='72' fill='%2303060b'/%3E%3Ccircle cx='96' cy='96' r='42' fill='%235ff2ff'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='192' fill='%2303060b'/%3E%3Ccircle cx='256' cy='256' r='112' fill='%235ff2ff'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ],
+  "categories": ["productivity", "utilities"],
+  "shortcuts": [
+    {
+      "name": "Command Palette",
+      "short_name": "Palette",
+      "url": "/?action=palette",
+      "icons": [{ "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%2303060b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%235ff2ff'/%3E%3C/svg%3E", "sizes": "32x32" }]
+    },
+    {
+      "name": "System Status",
+      "short_name": "Status",
+      "url": "/?action=status",
+      "icons": [{ "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%2303060b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%235ff2ff'/%3E%3C/svg%3E", "sizes": "32x32" }]
+    }
+  ]
+}

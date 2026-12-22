@@ -1,51 +1,51 @@
-# V16: Command Center Operations — Refinement, Polish & Missing Features
+# V17: Command Center Operations — AI, Plugins, Mobile & Observability
 
 ## Goal
-V15 added 18 major features but shipped a broad surface area with some rough edges and missing planned items (reminder calendar mini-scheduler, session save/load UI, keyboard customizer, history search UI, macro quick-chips, auto-save, sound design, visual refinements). V16 tightens everything: polish the V15 surface, ship the remaining planned features, add procedural sound + motion craft, and harden accessibility across the expanded UI.
+Complete V17 across all four directions:
+- **A: AI/Brain Integration Depth** — Ollama model switching, conversation memory window, embedding provider toggle, tool approval workflow UI
+- **B: Plugin/Extension System** — plugin registry UI, custom slash commands, webhook outputs
+- **C: Mobile-First Refinement** — touch-optimized palette, PWA manifest + service worker, haptic feedback
+- **D: Observability/Ops** — job scheduler UI, audit log export, health dashboard sparkline history
 
 ## Phases
 
-### Phase 1: V15 Surface Polish & Bug Triage
+### Phase 1: Plan & Review Current Code
 **Status:** complete
-- Fix mobile overlap: health quadrant (left:38px) + quick-chips (centered) collide on ~390px screens
-- Verify axe 0 still holds across all V15 additions (notification drawer, macros, tool confirm modal, loading overlay)
-- Ensure all V14 locked markers still intact
-- Reduce-motion / MOTION pause coverage for new V15 animations
+- Review current hud.py, memory.py, app.py, router.py, actions.py structure
+- Identify insertion points for each V17 feature
+- Confirm test infrastructure
 
-### Phase 2: Remaining Planned Features
-**Status:** complete
-- Reminder mini-scheduler: view pending by due time, reschedule, cancel from memory drawer
-- Session save/load UI: dropdown in head or palette to restore named sessions
-- Keyboard customizer: remap M/T/L/V/N hotkeys from KEYS legend
-- Macro quick-chips: one-tap run of saved macros from quick-chips row
-- Auto-save session on interval / before close
-
-### Phase 3: Sound Design & Motion Craft
-**Status:** complete
-- Procedural UI sounds (click, toggle, palette open/close, notification, error, success) via Web Audio API (no new deps)
-- Sound on/off toggle integration with existing MUTE chip
-- Subtle entrance/exit motions for drawers, palette, notification toast
-- Sound design respects reduced-motion / MOTION pause
-
-### Phase 4: Visual Polish (Cosmetics)
-**Status:** complete
-- Stronger glassmorphism (border glows, inner sheen on drawers)
-- Persona-specific ambient tints beyond --c (background wash, badge colors, ring tints)
-- Skeleton/loading states for macros, tools, health data
-- Empty states with illustration-style SVG for notification center, macros, health
-
-### Phase 5: Testing & Verification
-**Status:** in_progress
-- Add test_v16_* assertions to tests/test_p1_visual.py
-- Backend tests for scheduler, session UI, keyboard customizer
-- probe_v16.py: all new V15+V16 features + axe 0
-- design_pass.py + regression probes (v15, v14, v13, v12, v11, v10)
-- Desktop + mobile + palette + notification + health + scheduler screenshots
-- Reset HUD to JARVIS idle, clean transcript
-
-### Phase 6: Commit & Push
+### Phase 2: Option A — AI/Brain Integration Depth
 **Status:** pending
-- Commit all V16 changes and push to origin/main
+- Ollama model list endpoint + model switching from palette
+- Conversation memory window controls (summarize/pin)
+- Embedding provider toggle (hash ↔ ollama)
+- Tool approval workflow UI (approve/deny pending calls from palette)
+
+### Phase 3: Option B — Plugin/Extension System
+**Status:** pending
+- Plugin registry: list/enable/disable plugins
+- Custom slash commands defined from HUD
+- Webhook output configuration
+
+### Phase 4: Option C — Mobile-First Refinement
+**Status:** pending
+- Touch-optimized palette (larger hit targets, swipe gestures)
+- PWA manifest + service worker for offline command queuing
+- Haptic feedback integration
+
+### Phase 5: Option D — Observability/Ops
+**Status:** pending
+- Job scheduler UI (view/edit scheduled jobs)
+- Audit log export (full session trail download)
+- Health dashboard sparkline history (CPU/mem/disk trends)
+
+### Phase 6: Testing, Verification, Commit
+**Status:** pending
+- Add test_v17_* assertions
+- Run design_pass.py (axe 0) + regression probes
+- Desktop + mobile screenshots
+- Reset HUD to JARVIS idle, commit and push
 
 ## Next Step
-Review V15 shipped surface, then lock V16 scope and begin Phase 1.
+Add frontend JS/CSS for all V17 features (palette groups, mobile touch, PWA, haptic, job scheduler UI, audit export, health sparkline).

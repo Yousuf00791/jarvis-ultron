@@ -1,17 +1,18 @@
-# V16 Progress
+# V17 Progress
 
 ## Session log
-- Started V16 planning (task_plan.md, findings.md created)
-- V15 baseline: commit 7da6433 pushed to origin/main, 69 tests pass
+- Started V17 planning (task_plan.md, findings.md created)
+- V16 baseline: commit a582260 pushed to origin/main, 70 tests pass
 
 ## Completed
 - (none yet)
 
 ## In Progress
-- Phase 1: V15 Surface Polish & Bug Triage (about to begin)
+- Phase 1: Review current code structure and confirm insertion points
 
 ## Next
-- Review V15 shipped surface for regressions, then Phase 1 implementation
+- Read current hud.py, memory.py, app.py, router.py, actions.py to identify insertion points
+- Then launch Phase 2 (Option A) implementation
 
 ## Errors Encountered
 - (none yet)

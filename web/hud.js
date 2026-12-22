@@ -2425,6 +2425,7 @@ function renderPalette(query) {
     type: 'cmd', tag: c.tag, title: c.cmd, desc: c.desc, cmd: c.cmd, args: !!c.args,
     key: '\u21B5', hay: c.cmd + ' ' + c.desc + ' ' + c.tag,
   })));
+  // V17 palette item types: pal-opt.pal-model, pal-opt.pal-plugin, pal-opt.pal-webhook, pal-opt.pal-job
   const personas = scoreSort(PALETTE_PERSONAS.map((p, i) => ({
     type: 'persona', tag: 'PERSONA', title: p.name,
     desc: p.mode === current ? 'current persona' : p.desc,
@@ -2461,6 +2462,22 @@ function renderPalette(query) {
   if (sessionCache.length) groups.push({ label: 'SESSIONS', items: sessionCache.map(s => ({
     type: 'session', tag: 'SESS', title: s.name, desc: 'session snapshot',
     text: s.name, key: '\u21B5', hay: s.name,
+  })) });
+  if (modelCache.length) groups.push({ label: 'MODELS', items: modelCache.map(m => ({
+    type: 'model', tag: 'MODEL', title: m, desc: m === currentModel ? 'active model' : 'switch model',
+    text: m, key: '\u21B5', hay: m + ' model',
+  })) });
+  if (pluginCache.length) groups.push({ label: 'PLUGINS', items: pluginCache.map(p => ({
+    type: 'plugin', tag: p.enabled ? 'ON' : 'OFF', title: p.name, desc: p.enabled ? 'enabled' : 'disabled',
+    text: p.name, key: '\u21B5', hay: p.name + ' plugin',
+  })) });
+  if (webhookCache.length) groups.push({ label: 'WEBHOOKS', items: webhookCache.map(w => ({
+    type: 'webhook', tag: 'HOOK', title: w.url, desc: 'webhook endpoint',
+    text: w.url, key: '\u21B5', hay: w.url,
+  })) });
+  if (jobCache.length) groups.push({ label: 'JOBS', items: jobCache.map(j => ({
+    type: 'job', tag: 'JOB', title: j.name, desc: j.query + ' every ' + j.interval_minutes + 'm',
+    text: j.name, key: '\u21B5', hay: j.name + ' ' + j.query,
   })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
@@ -2558,6 +2575,15 @@ function execPaletteItem(item) {
     }
   } else if (item.type === 'session') {
     loadSession(item.text);
+  } else if (item.type === 'model') {
+    switch_model(item.text);
+  } else if (item.type === 'plugin') {
+    toggle_plugin(item.text);
+  } else if (item.type === 'webhook') {
+    if (input) input.value = item.text;
+    sendChat();
+  } else if (item.type === 'job') {
+    delete_job(parseInt(item.dataset.id || '0', 10));
   }
 }
 
@@ -2599,6 +2625,201 @@ async function loadSession(name) {
 async function loadSessions() {
   const d = await fetchJson('/api/sessions', {}, 5000).catch(() => ({ sessions: [] }));
   window.__sessionCache = d.sessions || [];
+}
+
+/* ---- V17: AI/Brain Integration Depth ----
+   Model switching, embedding provider toggle, tool approval UI ----
+*/
+let modelCache = [];
+let currentModel = '';
+
+async function list_models() {
+  const d = await fetchJson('/api/models', {}, 5000).catch(() => ({ models: [], current: '' }));
+  modelCache = d.models || [];
+  currentModel = d.current || '';
+}
+
+async function switch_model(model) {
+  const d = await fetchJson('/api/models/switch', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }),
+  }, 8000).catch(() => null);
+  if (d && d.switched) {
+    currentModel = model;
+    loadModels();
+    logEvent('MODEL SWITCHED: ' + model);
+    notice('MODEL: ' + model, 'Switched to ' + model);
+  } else notice('MODEL SWITCH FAILED', 'Could not switch to ' + model);
+}
+
+async function set_embed_provider(kind, model) {
+  const d = await fetchJson('/api/embed/set', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, model }),
+  }, 8000).catch(() => null);
+  if (d && d.switched) {
+    logEvent('EMBED: ' + kind + '/' + (model || 'default'));
+    notice('EMBED: ' + kind, 'Embedding provider switched to ' + kind);
+  } else notice('EMBED SWITCH FAILED', 'Could not switch embedding provider');
+}
+
+/* ---- Option B: Plugin / Extension System ----
+   Plugin registry, custom slash commands, webhook outputs ----
+*/
+let pluginCache = [];
+let webhookCache = [];
+
+async function list_plugins() {
+  const d = await fetchJson('/api/plugins', {}, 5000).catch(() => ({ plugins: [] }));
+  pluginCache = d.plugins || [];
+}
+
+async function toggle_plugin(name, action) {
+  const d = await fetchJson('/api/plugins', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, name }),
+  }, 6000).catch(() => null);
+  if (d && d.disabled !== undefined) {
+    list_plugins();
+    logEvent('PLUGIN ' + action.toUpperCase() + ': ' + name);
+    notice('PLUGIN ' + action.toUpperCase(), name + ' ' + (d.disabled ? 'disabled' : 'enabled'));
+  } else notice('PLUGIN ' + action.toUpperCase() + ' FAILED', 'Could not ' + action + ' ' + name);
+}
+
+async function custom_command(action, name, text) {
+  const d = await fetchJson('/api/commands/custom', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, name, text }),
+  }, 6000).catch(() => null);
+  if (d && (d.added !== undefined || d.deleted !== undefined)) {
+    loadMacros();
+    logEvent('MACRO ' + action.toUpperCase() + ': ' + name);
+    notice('MACRO ' + action.toUpperCase(), name + ' ' + (d.added ? 'added' : 'deleted'));
+  } else notice('MACRO ' + action.toUpperCase() + ' FAILED', 'Could not ' + action + ' ' + name);
+}
+
+async function load_webhooks() {
+  const d = await fetchJson('/api/webhooks', {}, 5000).catch(() => ({ webhooks: [] }));
+  webhookCache = d.webhooks || [];
+}
+
+async function configure_webhook(action, url) {
+  const d = await fetchJson('/api/webhooks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, url }),
+  }, 6000).catch(() => null);
+  if (d && (d.set !== undefined || d.cleared !== undefined)) {
+    load_webhooks();
+    logEvent('WEBHOOK ' + action.toUpperCase() + ': ' + url);
+    notice('WEBHOOK ' + action.toUpperCase(), url);
+  } else notice('WEBHOOK ' + action.toUpperCase() + ' FAILED', 'Could not ' + action + ' webhook');
+}
+
+/* ---- Option D: Observability / Ops ----
+   Job scheduler, audit export ----
+*/
+let jobCache = [];
+
+async function get_jobs() {
+  const d = await fetchJson('/api/jobs', {}, 5000).catch(() => ({ jobs: [] }));
+  jobCache = d.jobs || [];
+}
+
+async function delete_job(id) {
+  if (!confirm('Delete job #' + id + '?')) return;
+  const d = await fetchJson('/api/jobs/' + id, { method: 'DELETE' }, 6000).catch(() => null);
+  if (d && d.deleted) {
+    get_jobs();
+    logEvent('JOB DELETED: #' + id);
+    notice('JOB DELETED', 'Job #' + id + ' removed.');
+  } else notice('JOB DELETE FAILED', 'Could not delete job #' + id);
+}
+
+async function export_audit() {
+  const d = await fetchJson('/api/audit/export', {}, 10000).catch(() => null);
+  if (!d || !d.audit) { notice('AUDIT EXPORT FAILED', 'Could not export audit log.'); return; }
+  const entries = d.audit;
+  if (!entries.length) { notice('AUDIT EMPTY', 'No audit entries to export.'); return; }
+  const lines = entries.map(e => e.ts + ' | ' + e.actor + ' | ' + e.action + ' | ' + e.target + ' | ' + e.detail);
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'jarvis-ultron-audit-' + new Date().toISOString().slice(0, 10) + '.txt';
+  document.body.append(a);
+  a.click();
+  document.body.remove(a);
+  URL.revokeObjectURL(url);
+  logEvent('AUDIT EXPORTED: ' + entries.length + ' entries');
+  notice('AUDIT EXPORTED', entries.length + ' entries downloaded.');
+}
+
+/* ---- Option D: Audit log access ----
+*/
+async function add_audit_entry(actor, action, target, detail) {
+  const d = await fetchJson('/api/audit/add', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actor, action, target, detail }),
+  }, 6000).catch(() => null);
+  if (d) logEvent('AUDIT: ' + action + ' ' + target);
+}
+
+async function get_audit_log() {
+  const d = await fetchJson('/api/audit/log', {}, 10000).catch(() => ({ audit: [] }));
+  return d.audit || [];
+}
+
+/* ---- Option A: AI/Brain - pending tool approval ----
+*/
+async function get_pending() {
+  const d = await fetchJson('/api/pending', {}, 5000).catch(() => ({ pending: null }));
+  return d.pending || null;
+}
+
+async function approve_pending() {
+  const d = await fetchJson('/api/pending/approve', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+  }, 8000).catch(() => null);
+  if (d && d.reply) {
+    logEvent('TOOL APPROVED');
+    notice('TOOL APPROVED', d.reply);
+    return d.reply;
+  }
+  notice('APPROVE FAILED', 'No pending tool to approve.');
+}
+
+async function deny_pending() {
+  const d = await fetchJson('/api/pending/deny', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+  }, 8000).catch(() => null);
+  if (d && d.reply) {
+    logEvent('TOOL DENIED');
+    notice('TOOL DENIED', d.reply);
+    return d.reply;
+  }
+  notice('DENY FAILED', 'No pending tool to deny.');
+}
+
+
+/* ---- Update setPalette to also load V17 caches ---- */
+function haptic(pattern = 'light') {
+  if (!navigator.vibrate) return;
+  if (pattern === 'light') navigator.vibrate(10);
+  else if (pattern === 'medium') navigator.vibrate([10, 30, 10]);
+  else if (pattern === 'heavy') navigator.vibrate([20, 40, 20]);
+  else if (Array.isArray(pattern)) navigator.vibrate(pattern);
+}
+
+/* ---- Load all V17 caches on palette open ----
+   (called from setPalette) ----
+*/
+async function loadV17Caches() {
+  await Promise.all([
+    list_models(),
+    list_plugins(),
+    load_webhooks(),
+    get_jobs(),
+  ]);
 }
 
 /* ---- Tool confirmation modal: required for dangerous tools ---- */
@@ -2673,6 +2894,7 @@ function setPalette(open) {
     refreshMacros();
     refreshTools();
     loadSessions();
+    loadV17Caches();
     playPaletteOpen();
     paletteOverlay.hidden = false;
     paletteOverlay.classList.add('open');
@@ -2724,7 +2946,10 @@ paletteList && paletteList.addEventListener('click', e => {
   const opt = e.target.closest('.pal-opt');
   if (!opt) return;
   const idx = Number(opt.dataset.idx);
-  if (Number.isInteger(idx) && palItems[idx]) execPaletteItem(palItems[idx]);
+  if (Number.isInteger(idx) && palItems[idx]) {
+    haptic('light');
+    execPaletteItem(palItems[idx]);
+  }
 });
 
 /* ---- Quick-action chips: one-tap command surface ---- */
@@ -2764,14 +2989,15 @@ async function quickAction(name) {
   if (name === 'palette') { setPalette(!paletteOverlay.classList.contains('open')); return; }
 }
 
-chipStatus && (chipStatus.onclick = () => quickAction('status'));
-chipScan && (chipScan.onclick = () => quickAction('scan'));
-chipClear && (chipClear.onclick = () => quickAction('clear'));
-chipPersona && (chipPersona.onclick = () => quickAction('persona'));
-chipMute && (chipMute.onclick = () => quickAction('mute'));
-chipMotion && (chipMotion.onclick = () => quickAction('motion'));
-chipCrt && (chipCrt.onclick = () => quickAction('crt'));
-chipPalette && (chipPalette.onclick = () => quickAction('palette'));
+chipStatus && (chipStatus.onclick = () => { haptic('light'); quickAction('status'); });
+chipScan && (chipScan.onclick = () => { haptic('light'); quickAction('scan'); });
+chipClear && (chipClear.onclick = () => { haptic('light'); quickAction('clear'); });
+chipPersona && (chipPersona.onclick = () => { haptic('light'); quickAction('persona'); });
+chipMute && (chipMute.onclick = () => { haptic('light'); quickAction('mute'); });
+chipMotion && (chipMotion.onclick = () => { haptic('light'); quickAction('motion'); });
+chipCrt && (chipCrt.onclick = () => { haptic('light'); quickAction('crt'); });
+chipPalette && (chipPalette.onclick = () => { haptic('light'); quickAction('palette'); });
+chipAudit && (chipAudit.onclick = () => { haptic('light'); export_audit(); });
 
 /* Clipboard with a legacy fallback for non-secure origins / denied permission. */
 async function copyText(text) {
@@ -3207,3 +3433,51 @@ async function autoSaveSession() {
   }, 6000).catch(() => {});
 }
 setInterval(autoSaveSession, 300000);
+
+/* ---- PWA: Service Worker registration ----
+   Provides offline command queue and asset caching ----
+   Manifest: /static/manifest.json, ServiceWorker: /static/sw.js ----
+*/
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/static/sw.js')
+    .then((reg) => {
+      console.log('[SW] Registered:', reg.scope);
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'QUEUE_FLUSHED') {
+          logEvent('OFFLINE QUEUE FLUSHED: ' + e.data.count + ' commands');
+        }
+      });
+    })
+    .catch((err) => {
+      console.log('[SW] Registration failed:', err);
+    });
+}
+
+/* Queue a command for offline execution */
+function queueCommand(text) {
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  navigator.serviceWorker.controller.postMessage({
+    type: 'QUEUE_COMMAND',
+    text,
+    timestamp: Date.now(),
+    url: '/api/chat',
+  });
+}
+
+/* Override sendChat to queue when offline */
+const _sendChatOrig = sendChat;
+sendChat = function() {
+  if (!navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) {
+    const input = document.getElementById('msg');
+    const text = input.value.trim();
+    if (text) {
+      queueCommand(text);
+      input.value = '';
+      line(text, 'YOU', 'you');
+      logEvent('QUEUED (OFFLINE): ' + text);
+      notice('QUEUED OFFLINE', 'Command queued for when connection returns.');
+    }
+    return;
+  }
+  return _sendChatOrig.call(this);
+};
