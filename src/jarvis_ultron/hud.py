@@ -507,6 +507,18 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     models = []
                 self._json({"models": models, "current": assistant.settings.ollama_model})
+            elif self.path == "/api/brain/health":
+                try:
+                    health = assistant.brain.health()
+                except Exception:
+                    health = {"backend": "unknown", "online": False, "error": "health check failed"}
+                self._json(health)
+            elif self.path == "/api/brain/models":
+                try:
+                    models = assistant.brain.list_models()
+                except Exception:
+                    models = []
+                self._json({"models": models, "current": assistant.settings.ollama_model})
             elif self.path == "/api/pending":
                 try:
                     pending = assistant.get_pending()
@@ -678,6 +690,17 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         return
                     reply = assistant.handle(text, speak=False)
                     self._json({**_state(assistant), "reply": reply})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/chat/stream":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    text = str(data.get("text") or data.get("query") or "").strip()
+                    if not text:
+                        self._json({"error": "empty text"}, 400)
+                        return
+                    self._stream_chat(assistant, text)
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/listen-once":
@@ -1087,5 +1110,55 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({"error": "bad request"}, 400)
             else:
                 self._json({"error": "not found"}, 404)
+
+        def _stream_chat(self, assistant, text: str):
+            """SSE stream chat response from the brain."""
+            try:
+                system = assistant.persona.system_prompt
+                try:
+                    facts = assistant.memory.relevant_context(text, assistant.embedder)
+                except Exception:
+                    facts = ""
+                if not facts:
+                    facts = assistant.memory.facts_context()
+                if facts:
+                    system = system + " " + facts
+
+                # Try streaming if the brain supports it
+                brain = getattr(assistant, "brain", None)
+                stream_fn = getattr(brain, "complete_stream", None) if brain else None
+
+                if stream_fn:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "keep-alive")
+                    self.end_headers()
+
+                    try:
+                        for chunk in stream_fn(system, text, assistant.mode):
+                            if chunk:
+                                data = json.dumps({"chunk": chunk, "done": False})
+                                self.wfile.write(f"data: {data}\n\n".encode())
+                                self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                    try:
+                        self.wfile.write(b"data: {\"done\": true}\n\n")
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                else:
+                    # Fallback: non-streaming response as single SSE event
+                    reply = assistant.handle(text, speak=False)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "keep-alive")
+                    self.end_headers()
+                    data = json.dumps({"chunk": reply, "done": True})
+                    self.wfile.write(f"data: {data}\n\n".encode())
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
 
     return ThreadingHTTPServer((host, port), Handler)

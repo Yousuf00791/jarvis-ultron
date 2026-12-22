@@ -259,6 +259,7 @@ class Assistant:
                 "memory": self.memory,
                 "facts": facts,
                 "mode": self.mode.value,
+                "orchestrator": self.orchestrator,
             }
             result: AgentResult = self.orchestrator.orchestrate(user_text, ctx)
             self._last_agent = result.agent

@@ -10,15 +10,32 @@ Replaces the single brain.complete() fallback with a team of specialist agents:
 Each agent exposes can_handle(text) -> confidence (0-1) and run(text, ctx) -> AgentResult.
 The orchestrator runs the router, picks the highest-confidence specialist, and
 returns a synthesized reply tagged with the agent that handled it.
+
+V19 Phase 3 additions:
+- Agent-to-agent delegation via delegate_to() and DelegationContext
+- Shared agent context: agents can read each other's history
+- Delegation chain tracking in AgentResult
 """
 from __future__ import annotations
 
 import re
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
 from .memory import MemoryStore
+
+
+@dataclass
+class DelegationContext:
+    """Context passed when one agent delegates to another."""
+    from_agent: str
+    to_agent: str
+    reason: str
+    original_input: str
+    previous_output: str | None = None
+    chain: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -33,6 +50,8 @@ class AgentResult:
     reasoning_trace: str = ""
     pending_tools: list[dict] = field(default_factory=list)
     timestamp: float = field(default_factory=time.time)
+    delegation: DelegationContext | None = None
+    delegated_to: str | None = None  # agent name this result was delegated to
 
 
 class BaseAgent:
@@ -58,6 +77,63 @@ class BaseAgent:
             return assistant.brain.complete(system, user, assistant.mode)
         except Exception as e:
             return f"[agent brain error: {e}]"
+
+    def delegate_to(
+        self,
+        ctx: dict,
+        target_agent: str,
+        reason: str,
+        original_input: str,
+        previous_output: str | None = None,
+    ) -> AgentResult:
+        """Delegate this request to another specialist agent.
+
+        Builds a DelegationContext and asks the orchestrator to route to
+        the target agent with the full delegation context preserved.
+        """
+        orchestrator = ctx.get("orchestrator")
+        if orchestrator is None:
+            return AgentResult(
+                text=f"[delegation failed: no orchestrator context]",
+                agent=self.name,
+                confidence=0.0,
+                reasoning=f"tried to delegate to {target_agent} but no orchestrator",
+            )
+
+        chain = ctx.get("delegation_chain", [])
+        chain.append(self.name)
+
+        delegation_ctx = DelegationContext(
+            from_agent=self.name,
+            to_agent=target_agent,
+            reason=reason,
+            original_input=original_input,
+            previous_output=previous_output,
+            chain=list(chain),
+        )
+
+        # Inject delegation context into ctx for the target agent
+        delegate_ctx = dict(ctx)
+        delegate_ctx["delegation_context"] = delegation_ctx
+        delegate_ctx["delegation_chain"] = chain
+
+        # Route to the target agent directly
+        target = orchestrator.agents.get(target_agent)
+        if target is None:
+            return AgentResult(
+                text=f"[delegation failed: unknown agent '{target_agent}']",
+                agent=self.name,
+                confidence=0.0,
+                reasoning=f"tried to delegate to {target_agent} but agent not found",
+            )
+
+        result = target.run(original_input, delegate_ctx)
+        result.delegation = delegation_ctx
+        result.delegated_to = target_agent
+        result.reasoning = (
+            f"delegated from {self.name} to {target_agent} ({reason}) · {result.reasoning}"
+        )
+        return result
 
 
 # --------------------------------------------------------------------------- #
@@ -144,13 +220,32 @@ class ResearchAgent(BaseAgent):
         system = (
             "You are a research assistant. Answer factually, cite reasoning, "
             "and be concise. If you don't know, say so. "
-            "Context from memory: {facts}"
+            "If this task requires writing code, executing shell commands, "
+            "or automating system tasks, delegate to the code or automation "
+            "agent instead. Context from memory: {facts}"
         )
         facts = ctx.get("facts", "")
         user = f"Research question: {text}"
         if facts:
             user = f"Known facts: {facts}\n\n{user}"
         reply = self._brain(ctx, system.format(facts=facts), user)
+
+        # Check if the response indicates delegation is needed
+        if self._should_delegate(reply, "code"):
+            return self.delegate_to(
+                ctx, "code",
+                "research found implementation needs; code agent should build it",
+                text,
+                previous_output=reply,
+            )
+        if self._should_delegate(reply, "automation"):
+            return self.delegate_to(
+                ctx, "automation",
+                "research identified a recurring task; automation agent should schedule it",
+                text,
+                previous_output=reply,
+            )
+
         return AgentResult(
             text=reply,
             agent=self.name,
@@ -158,6 +253,15 @@ class ResearchAgent(BaseAgent):
             reasoning="research agent: fact-finding query",
             duration_ms=(time.time() - start) * 1000,
         )
+
+    def _should_delegate(self, reply: str, target: str) -> bool:
+        """Heuristic: should this agent delegate to another?"""
+        low = reply.lower()
+        delegate_keywords = {
+            "code": ["write code", "implement", "script", "function", "create a file", "shell command"],
+            "automation": ["schedule", "remind", "every day", "cron", "webhook", "automate"],
+        }
+        return any(k in low for k in delegate_keywords.get(target, []))
 
 
 # --------------------------------------------------------------------------- #
@@ -186,14 +290,31 @@ class CodeAgent(BaseAgent):
         system = (
             "You are a coding assistant. Help with code, file operations, "
             "shell commands, and system tasks. Be precise and safe. "
-            "If a tool call is needed, describe what to run. "
-            "Context: {facts}"
+            "If this task requires research or fact-finding first, delegate to "
+            "the research agent. If it requires scheduling or automation, "
+            "delegate to the automation agent. Context: {facts}"
         )
         facts = ctx.get("facts", "")
         user = f"Coding task: {text}"
         if facts:
             user = f"Known facts: {facts}\n\n{user}"
         reply = self._brain(ctx, system.format(facts=facts), user)
+
+        if self._should_delegate(reply, "research"):
+            return self.delegate_to(
+                ctx, "research",
+                "code task needs research first; research agent should gather info",
+                text,
+                previous_output=reply,
+            )
+        if self._should_delegate(reply, "automation"):
+            return self.delegate_to(
+                ctx, "automation",
+                "code written; automation agent should schedule/ deploy it",
+                text,
+                previous_output=reply,
+            )
+
         return AgentResult(
             text=reply,
             agent=self.name,
@@ -201,6 +322,14 @@ class CodeAgent(BaseAgent):
             reasoning="code agent: development task",
             duration_ms=(time.time() - start) * 1000,
         )
+
+    def _should_delegate(self, reply: str, target: str) -> bool:
+        low = reply.lower()
+        delegate_keywords = {
+            "research": ["research first", "need more info", "lookup", "find out"],
+            "automation": ["schedule", "automate", "cron", "remind", "webhook"],
+        }
+        return any(k in low for k in delegate_keywords.get(target, []))
 
 
 # --------------------------------------------------------------------------- #
@@ -229,13 +358,32 @@ class AutomationAgent(BaseAgent):
         system = (
             "You are an automation assistant. Help with reminders, scheduled "
             "jobs, webhooks, plugins, tools, and service management. "
-            "Be concise and action-oriented. Context: {facts}"
+            "Be concise and action-oriented. "
+            "If this needs research, delegate to the research agent. "
+            "If this needs coding, delegate to the code agent. "
+            "Context: {facts}"
         )
         facts = ctx.get("facts", "")
         user = f"Automation task: {text}"
         if facts:
             user = f"Known facts: {facts}\n\n{user}"
         reply = self._brain(ctx, system.format(facts=facts), user)
+
+        if self._should_delegate(reply, "research"):
+            return self.delegate_to(
+                ctx, "research",
+                "automation task needs research first",
+                text,
+                previous_output=reply,
+            )
+        if self._should_delegate(reply, "code"):
+            return self.delegate_to(
+                ctx, "code",
+                "automation task needs code implementation",
+                text,
+                previous_output=reply,
+            )
+
         return AgentResult(
             text=reply,
             agent=self.name,
@@ -243,6 +391,14 @@ class AutomationAgent(BaseAgent):
             reasoning="automation agent: system task",
             duration_ms=(time.time() - start) * 1000,
         )
+
+    def _should_delegate(self, reply: str, target: str) -> bool:
+        low = reply.lower()
+        delegate_keywords = {
+            "research": ["need to research", "lookup", "find out more"],
+            "code": ["write code", "implement", "script", "create"],
+        }
+        return any(k in low for k in delegate_keywords.get(target, []))
 
 
 # --------------------------------------------------------------------------- #
@@ -312,6 +468,10 @@ class Orchestrator:
         if route_conf < 0.3:
             agent = self.agents["general"]
 
+        # Initialize delegation chain
+        ctx = dict(ctx)
+        ctx["delegation_chain"] = []
+
         result = agent.run(text, ctx)
         # Annotate with routing info
         result.reasoning = f"router → {domain} ({route_conf:.2f}) · {result.reasoning}"
@@ -334,6 +494,22 @@ class Orchestrator:
     def get_all_agent_history(self) -> dict[str, list[AgentResult]]:
         """Return recent results for all agents."""
         return {name: hist[-10:] for name, hist in self._history.items()}
+
+    def get_cross_agent_context(self, excluding: str | None = None) -> str:
+        """Build a shared context string from all agents' recent history.
+
+        Used by agents to understand what other agents have been working on.
+        """
+        parts = []
+        for name, hist in self._history.items():
+            if excluding and name == excluding:
+                continue
+            recent = hist[-3:]  # last 3 from each agent
+            if recent:
+                parts.append(f"[{name.upper()}] " + " | ".join(
+                    h.text[:100] for h in recent
+                ))
+        return "\n".join(parts) if parts else ""
 
     def add_pending_tool(self, agent_name: str, tool_name: str, args: dict,
                          reason: str) -> str:
@@ -404,7 +580,6 @@ class Orchestrator:
             ],
             "pending_tools": pending,
         }
-
 
 
 # Singleton
@@ -489,7 +664,6 @@ class WorkflowEngine:
     # ---- Workflow execution ------------------------------------------- #
     def execute(self, name: str, input_text: str, ctx: dict) -> WorkflowRun:
         """Execute a workflow chain, passing output between steps."""
-        import uuid
         wf = self._workflows.get(name)
         if wf is None:
             raise ValueError(f"Workflow not found: {name}")
@@ -575,4 +749,3 @@ def get_workflow_engine() -> WorkflowEngine:
     if _workflow_engine is None:
         _workflow_engine = WorkflowEngine(get_orchestrator())
     return _workflow_engine
-
