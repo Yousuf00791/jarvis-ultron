@@ -19,6 +19,11 @@ _APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
 _CANCEL = {"cancel", "never mind", "nevermind", "no"}
 
 
+def speak_enabled() -> bool:
+    """Helper: check if voice output is enabled (mirrors HUD state)."""
+    return True  # The HUD tracks this; server-side defaults to on
+
+
 class Assistant:
     """Orchestrator: wake/mode -> reminders -> router/tools -> brain -> TTS."""
 
@@ -820,9 +825,4 @@ class Assistant:
                 return {"error": "unknown action"}, 400
         except Exception as e:
             return {"error": str(e)}, 500
-
-
-def speak_enabled() -> bool:
-    """Helper: check if voice output is enabled (mirrors HUD state)."""
-    return True  # The HUD tracks this; server-side defaults to on
 

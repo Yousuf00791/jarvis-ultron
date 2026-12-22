@@ -947,7 +947,13 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/chat/stream":
+                key, err = self._auth_required()
+                if err:
+                    return
                 length = int(self.headers.get("Content-Length") or 0)
+                if length > _MAX_BODY_BYTES:
+                    self._json({"error": "request body too large"}, 413)
+                    return
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text") or data.get("query") or "").strip()
@@ -1348,16 +1354,6 @@ def make_server(
                     with assistant._lock:
                         gone = assistant.memory.delete_job(jid)
                     self._json({"deleted": bool(gone), "id": jid})
-                except (ValueError, IndexError):
-                    self._json({"error": "bad request"}, 400)
-            elif self.path.startswith("/api/services/"):
-                try:
-                    name = self.path.split("/api/services/")[1]
-                    result = assistant.service_action(name, "delete")
-                    if isinstance(result, tuple):
-                        self._json(result[0], result[1])
-                    else:
-                        self._json(result)
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             elif self.path.startswith("/api/services/"):
