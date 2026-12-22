@@ -1,50 +1,39 @@
 # V20: Production Hardening & Voice Integration (COMPLETE)
+# V21: Production Security & Authentication (IN PROGRESS)
 
-## V18 Phases (all complete)
-- Phase 1: Service Registry — health polling, lifecycle management
-- Phase 2: Service Dashboard UI — health grid, palette group, restart actions
-- Phase 2A: Live Dashboard Widgets — health donuts, services strip, jobs, reminders, recent activity, tool summary, toast notifications, orb as master gauge
-- Phase 2B: Per-Service Detail View — detail drawer, toggle enable/auto-restart, uptime/PID tracking
-- Phase 3: Agent Router — multi-agent supervisor (Router/Research/Code/Automation/General)
+## V20 Phases (all complete)
+- Track A: Production Hardening — rate limiting (60 req/min/IP), body size limit (64KB), CORS headers
+- Track B: Voice Integration — STT endpoint, streaming chat (SSE), browser voice UI (MediaRecorder)
 
-## V19 Phases (all complete)
-- Phase 1: Agent Detail View & Per-Agent Tool Approval — detail drawer, confidence scores, approve/deny pending tools
-- Phase 2: Workflow Chaining — WorkflowEngine, default workflows (research_code_automate, research_code, code_automate), workflow drawer, execution trace
-- Phase 3: Real Brain Integration & Agent-to-Agent Delegation — OllamaBrain with SSE streaming, health check, model availability, retry with backoff; DelegationContext, delegate_to() with chain tracking, cross-agent context
+## V21 Phase 1: API Key Authentication (CURRENT - COMPLETE)
+- memory.py: API keys table (key_hash, name, created_at, last_used_at, active), add_api_key(), list_api_keys(), get_api_key_by_hash(), toggle_api_key(), delete_api_key(), validate_api_key()
+- app.py: generate_api_key(), list_api_keys(), toggle_api_key(), delete_api_key(), validate_api_key() methods
+- hud.py: _auth_required() middleware (exempts GET/OPTIONS/key creation), GET /api/auth/keys, POST /api/auth/keys, PATCH /api/auth/keys/{id}, DELETE /api/auth/keys/{id}
+- Backward compatible: auth only required when at least one API key exists
 
-## V20 Phases (COMPLETE)
+## V21 Phase 2: SSL/TLS & Production Deployment (PLANNED)
+- TLS/HTTPS support with self-signed or Let's Encrypt certificates
+- Dockerfile for containerized deployment
+- systemd service unit for production hosting
+- Rate limiting per API key (not just per IP)
 
-### Track A: Production Hardening
-- **Rate Limiting**: Token-bucket per client IP (60 req/min, burst 10) via `RateLimiter` class in hud.py
-- **Request Body Size Limit**: 64KB max via `_MAX_BODY_BYTES`, returns 413
-- **CORS Support**: `do_OPTIONS()` handler with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`
-- **CORS Headers on all responses**: `_json()` includes CORS headers
-- **Rate limiting on all HTTP methods**: GET, POST, DELETE, PATCH all checked
-
-### Track B: Voice Integration
-- **STT Endpoint**: `POST /api/stt` — accepts raw audio bytes (WebM/Opus), returns transcribed text via FasterWhisperSTT
-- **Streaming Chat**: `POST /api/chat/stream` — SSE `text/event-stream` with real-time token delivery, fallback to non-streaming
-- **Browser Voice UI**: `listenOnceBrowser()` in hud.js — MediaRecorder captures mic audio, sends to /api/stt → /api/chat → /api/tts, plays TTS audio via Web Audio API
-- **MIC Button**: Falls back to browser voice, then backend voice loop; works in HUD-only mode (no --listen flag)
+## V21 Phase 3: Advanced Monitoring & Alerting (PLANNED)
+- Prometheus metrics endpoint (/api/metrics)
+- Health check endpoint with dependency status
+- Request latency and error rate tracking
 
 ## Verification
 - All 71 unit tests pass
-- CORS preflight: 204 with correct headers
-- Rate limiting: blocks requests exceeding 60/min per IP
-- Body size limit: 413 for requests > 64KB
-- All V20 endpoints verified: /api/brain/health, /api/brain/models, /api/dashboard, /api/services, /api/agents, /api/workflows, /api/workflows/history, /api/pending-tools, /api/stt, /api/chat/stream
-- Ollama online: model_available=true (qwen3.5:2b)
-- HUD running on port 8765 with V20 code
+- API key CRUD verified: create, list, toggle (enable/disable), delete
+- Auth enforcement verified: POST/DELETE/PATCH require valid key, GET/OPTIONS are public
+- Disabled keys cannot authenticate
+- Key deletion removes access
+- Backward compatible: no keys = no auth required
 
-## Files Changed
-M src/jarvis_ultron/hud.py
+## Files Changed (V21 Phase 1)
+M src/jarvis_ultron/memory.py
 M src/jarvis_ultron/app.py
-M src/jarvis_ultron/brain.py
-M src/jarvis_ultron/agents.py
-M src/jarvis_ultron/static/app.css
-M src/jarvis_ultron/static/hud.js
-M web/hud.js
-M web/input.css
+M src/jarvis_ultron/hud.py
 
 ## Next Step
-V20 complete — ready for V21 planning (API key auth, SSL/TLS, production deployment, monitoring)
+V21 Phase 1 complete — ready for V21 Phase 2 (SSL/TLS, Docker, systemd) or V22 planning

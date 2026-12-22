@@ -48,6 +48,14 @@ class MemoryStore:
                 query TEXT NOT NULL,
                 last_run_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                key_hash TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                last_used_at TEXT,
+                active INTEGER NOT NULL DEFAULT 1
+            );
             """
         )
         self._embedder = None
@@ -413,3 +421,113 @@ class MemoryStore:
                     continue
         entries.sort(key=lambda e: e.get("ts", ""), reverse=True)
         return entries[:limit]
+
+    # ---- API Key Management ----
+    API_KEY_PREFIX = "apikey:"
+
+    def add_api_key(self, name: str) -> tuple[str, str]:
+        """Create a new API key. Returns (plain_key, key_hash).
+
+        The plain key is shown once to the user; only the hash is stored.
+        """
+        import hashlib
+        import secrets
+
+        plain = "ju_" + secrets.token_urlsafe(24)
+        key_hash = hashlib.sha256(plain.encode()).hexdigest()
+        now = datetime.now(timezone.utc).isoformat()
+        self._conn.execute(
+            "INSERT INTO api_keys(key_hash, name, created_at, active) VALUES (?, ?, ?, 1)",
+            (key_hash, name.strip(), now),
+        )
+        self._conn.commit()
+        return plain, key_hash
+
+    def list_api_keys(self) -> list[dict]:
+        """List all API keys (without plaintext values)."""
+        cur = self._conn.execute(
+            "SELECT id, key_hash, name, created_at, last_used_at, active FROM api_keys ORDER BY id"
+        )
+        return [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "key_hash": r["key_hash"],
+                "created_at": r["created_at"],
+                "last_used_at": r["last_used_at"],
+                "active": bool(r["active"]),
+            }
+            for r in cur.fetchall()
+        ]
+
+    def get_api_key_by_hash(self, key_hash: str) -> dict | None:
+        """Look up an API key by its SHA-256 hash."""
+        cur = self._conn.execute(
+            "SELECT id, key_hash, name, created_at, last_used_at, active FROM api_keys WHERE key_hash = ?",
+            (key_hash,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "key_hash": row["key_hash"],
+            "created_at": row["created_at"],
+            "last_used_at": row["last_used_at"],
+            "active": bool(row["active"]),
+        }
+
+    def touch_api_key(self, key_hash: str) -> None:
+        """Update last_used_at for an API key."""
+        self._conn.execute(
+            "UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?",
+            (datetime.now(timezone.utc).isoformat(), key_hash),
+        )
+        self._conn.commit()
+
+    def toggle_api_key(self, key_id: int) -> bool | None:
+        """Toggle API key active state. Returns new state, or None if not found."""
+        cur = self._conn.execute("SELECT active FROM api_keys WHERE id = ?", (key_id,))
+        row = cur.fetchone()
+        if row is None:
+            return None
+        new_active = 0 if row["active"] else 1
+        self._conn.execute("UPDATE api_keys SET active = ? WHERE id = ?", (new_active, key_id))
+        self._conn.commit()
+        return bool(new_active)
+
+    def get_api_key_by_id(self, key_id: int) -> dict | None:
+        """Look up an API key by its integer id."""
+        cur = self._conn.execute(
+            "SELECT id, key_hash, name, created_at, last_used_at, active FROM api_keys WHERE id = ?",
+            (key_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "key_hash": row["key_hash"],
+            "created_at": row["created_at"],
+            "last_used_at": row["last_used_at"],
+            "active": bool(row["active"]),
+        }
+
+    def delete_api_key(self, key_id: int) -> bool:
+        """Delete an API key by id."""
+        cur = self._conn.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    def validate_api_key(self, plain_key: str) -> dict | None:
+        """Validate a plaintext API key. Returns the key dict if valid and active, else None."""
+        import hashlib
+
+        key_hash = hashlib.sha256(plain_key.encode()).hexdigest()
+        key = self.get_api_key_by_hash(key_hash)
+        if key is None or not key["active"]:
+            return None
+        self.touch_api_key(key_hash)
+        return key

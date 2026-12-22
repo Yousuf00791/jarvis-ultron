@@ -471,6 +471,45 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 return True
             return False
 
+        def _auth_required(self):
+            """Check API key authentication for state-changing endpoints.
+
+            Returns (key_dict, None) if authenticated, or (None, error_response) if not.
+            Read-only GET endpoints are exempt; POST/DELETE/PATCH require a valid key
+            ONLY IF at least one API key exists (backward compatibility).
+            POST /api/auth/keys is always exempt (bootstrap endpoint).
+            """
+            # Read-only GETs are public
+            if self.command == "GET":
+                return None, None
+            # OPTIONS preflight is public
+            if self.command == "OPTIONS":
+                return None, None
+            # Key creation endpoint is always public (bootstrap)
+            if self.path == "/api/auth/keys" and self.command == "POST":
+                return None, None
+
+            # If no API keys exist yet, auth is not required (backward compat)
+            try:
+                keys = assistant.memory.list_api_keys()
+            except Exception:
+                keys = []
+            if not keys:
+                return None, None
+
+            auth_header = self.headers.get("X-API-Key", "")
+            if not auth_header:
+                self._json({"error": "authentication required", "auth_header": "X-API-Key"}, 401)
+                return None, ("error", 401)
+
+            key = assistant.validate_api_key(auth_header)
+            if key is None:
+                self._json({"error": "invalid or inactive API key"}, 401)
+                return None, ("error", 401)
+
+            return key, None
+
+
         def _options(self):
             """Handle CORS preflight."""
             try:
@@ -716,6 +755,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         self._json({"error": "workflow run not found"}, 404)
                     else:
                         self._json(run)
+            elif self.path == "/api/auth/keys":
+                try:
+                    keys = assistant.list_api_keys()
+                except Exception:
+                    keys = []
+                self._json({"keys": keys})
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()
@@ -745,6 +790,9 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             length = int(self.headers.get("Content-Length") or 0)
             if length > _MAX_BODY_BYTES:
                 self._json({"error": "request body too large"}, 413)
+                return
+            key, err = self._auth_required()
+            if err:
                 return
             if self.path in ("/api/chat", "/api/trigger"):
                 length = int(self.headers.get("Content-Length") or 0)
@@ -1072,6 +1120,21 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         self._json(result)
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/auth/keys":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    if not name:
+                        self._json({"error": "name required"}, 400)
+                        return
+                    result = assistant.generate_api_key(name)
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/audit/add":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -1120,6 +1183,9 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
 
         def do_DELETE(self):
             if self._rate_limited():
+                return
+            key, err = self._auth_required()
+            if err:
                 return
             if self.path.startswith("/api/reminders/"):
                 try:
@@ -1170,6 +1236,16 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         self._json(result)
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/auth/keys/"):
+                try:
+                    key_id = int(self.path.split("/api/auth/keys/")[1])
+                    result = assistant.delete_api_key(key_id)
+                    if isinstance(result, tuple):
+                        self._json(result[0], result[1])
+                    else:
+                        self._json(result)
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -1179,6 +1255,9 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
             length = int(self.headers.get("Content-Length") or 0)
             if length > _MAX_BODY_BYTES:
                 self._json({"error": "request body too large"}, 413)
+                return
+            key, err = self._auth_required()
+            if err:
                 return
             if self.path.startswith("/api/reminders/"):
                 try:
@@ -1196,6 +1275,25 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                             return
                         ok = assistant.memory.update_reminder(rid, due_at)
                     self._json({"updated": bool(ok), "id": rid})
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/auth/keys/"):
+                try:
+                    key_id = int(self.path.split("/api/auth/keys/")[1])
+                    length = int(self.headers.get("Content-Length") or 0)
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    active = bool(data.get("active", True))
+                    if active:
+                        new_active = assistant.memory.toggle_api_key(key_id)
+                        if new_active is None:
+                            self._json({"error": "api key not found"}, 404)
+                            return
+                    else:
+                        new_active = assistant.memory.toggle_api_key(key_id)
+                        if new_active is None:
+                            self._json({"error": "api key not found"}, 404)
+                            return
+                    self._json({"active": new_active, "id": key_id})
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             else:

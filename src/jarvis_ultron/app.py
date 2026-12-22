@@ -656,6 +656,38 @@ class Assistant:
             return {"deleted": True, "name": name}
         return {"error": "workflow not found"}, 404
 
+    # ---- V21 Phase 1: API Key Authentication ----
+
+    def generate_api_key(self, name: str) -> dict:
+        """Create a new API key. Returns (plain_key, key_data) or error."""
+        try:
+            plain, key_hash = self.memory.add_api_key(name)
+        except Exception as e:
+            return {"error": str(e)}, 400
+        return {"plain_key": plain, "key_hash": key_hash, "name": name}, 201
+
+    def list_api_keys(self) -> list[dict]:
+        """List all API keys (without plaintext values)."""
+        return self.memory.list_api_keys()
+
+    def toggle_api_key(self, key_id: int) -> dict:
+        """Enable/disable an API key."""
+        new_active = self.memory.toggle_api_key(key_id)
+        if new_active is False:
+            return {"error": "api key not found"}, 404
+        return {"active": new_active, "id": key_id}
+
+    def delete_api_key(self, key_id: int) -> dict:
+        """Delete an API key by id."""
+        ok = self.memory.delete_api_key(key_id)
+        if not ok:
+            return {"error": "api key not found"}, 404
+        return {"deleted": True, "id": key_id}
+
+    def validate_api_key(self, plain_key: str) -> dict | None:
+        """Validate a plaintext API key. Returns the key dict if valid and active."""
+        return self.memory.validate_api_key(plain_key)
+
     def get_last_agent(self) -> str | None:
         """Return the name of the last agent that handled a query."""
         return self._last_agent
