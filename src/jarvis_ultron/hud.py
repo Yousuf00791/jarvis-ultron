@@ -93,8 +93,12 @@ _PAGE = """<!doctype html>
     <div class="vu" id="vu"></div>
   </div>
   <div class="log-wrap" aria-hidden="true">
-    <p class="rail-label">ACTIVITY</p>
+    <p class="rail-label">ACTIVITY <b class="log-count" id="sLogCount">0</b></p>
     <ol class="session-log" id="sLog"></ol>
+  </div>
+  <div class="recent-wrap">
+    <p class="rail-label" aria-hidden="true">RECENT</p>
+    <ul class="recent-list" id="recentList" aria-label="Recent directives"></ul>
   </div>
 </aside>
 <aside class="side-instrument" aria-hidden="true">

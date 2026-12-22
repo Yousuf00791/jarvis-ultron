@@ -378,6 +378,23 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .session-log li.k-cmd b { color:color-mix(in srgb, var(--color-friday) 60%, var(--muted)); }
 .session-log li.k-alert span { color:var(--color-ultron); }
 .session-log li.k-alert b { color:color-mix(in srgb, var(--color-ultron) 72%, var(--muted)); }
+/* Kind glyphs keep the stream scannable at 8.5px. */
+.session-log li.k-cmd span::before { content:"\203A  "; color:color-mix(in srgb, var(--color-friday) 72%, transparent); }
+.session-log li.k-alert span::before { content:"!  "; color:var(--color-ultron); }
+/* Live event counter rides the ACTIVITY label, after the rule line. */
+.log-wrap .rail-label::after { order:1; }
+.log-count { order:2; margin-left:6px; font-weight:500; font-size:9px; letter-spacing:.1em;
+  color:color-mix(in srgb, var(--c) 55%, var(--muted)); font-variant-numeric:tabular-nums; }
+/* Recent directives: what you last asked for, one click to run it again. */
+.recent-wrap { display:flex; flex-direction:column; gap:2px; }
+.recent-list { list-style:none; margin:0; padding:0 0 0 8px; display:flex; flex-direction:column; gap:2px; }
+.recent-list li { display:flex; }
+.recent-list button { flex:1; min-height:24px; padding:3px 0 3px 6px; font:inherit; font-size:8.5px;
+  letter-spacing:.1em; text-align:left; color:var(--muted); background:none; border:0;
+  border-left:1px solid transparent; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.recent-list button:hover,.recent-list button:focus-visible { color:var(--text); border-left-color:var(--c);
+  background:color-mix(in srgb, var(--c) 9%, transparent); }
+@media (max-height:780px) { .recent-wrap { display:none; } }
 @keyframes logIn { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:none; } }
 /* Side instrument rail: autonomy mode, voice link level and pipeline info. */
 .side-instrument { position:fixed; z-index:8; right:38px; top:148px; width:118px; display:flex;

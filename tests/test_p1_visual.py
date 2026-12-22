@@ -231,6 +231,23 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertIn('input.value = h.dataset.hint;', JS)
         self.assertIn('sendChat();', JS.split('input.value = h.dataset.hint;')[1])
 
+    def test_v11_activity_polish_recent_and_link_probe(self):
+        for marker in ('id="sLogCount"', 'class="recent-wrap"', 'id="recentList"',
+                       'aria-label="Recent directives"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.recent-list button {', '.recent-list button:hover', 'min-height:24px',
+                       '.session-log li.k-cmd span::before', '.session-log li.k-alert span::before',
+                       '.log-count {', '@media (max-height:780px)'):
+            self.assertIn(marker, CSS)
+        for marker in ('function renderRecent', 'function pushRecent',
+                       'recentCmds = recentCmds.filter', 'pushRecent(text);',
+                       "if (name === '/link')", "'LINK OK // '", "'LINK DOWN // '",
+                       'logCount++', 'sLogCount.textContent', 'li.title = text',
+                       "active.closest('#recentList')", "(again || recentList.querySelector('button')",
+                       "if (!input || chatBusy) return;",
+                       "cmd: '/link'"):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

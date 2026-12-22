@@ -497,6 +497,8 @@ const mMem = document.getElementById('mMem');
 const mDisk = document.getElementById('mDisk');
 const autonomyTag = document.getElementById('autonomyTag');
 const sLog = document.getElementById('sLog');
+const sLogCount = document.getElementById('sLogCount');
+const recentList = document.getElementById('recentList');
 const stageFloor = document.querySelector('.stage-floor');
 const rootStyle = document.documentElement.style;
 let turns = 0;
@@ -507,6 +509,8 @@ let histDraft = '';
 let latencyMs = null;
 let loggedMode = null;
 let linkUp = true;          // refresh() link transitions
+let logCount = 0;           // activity stream: lifetime event counter
+let recentCmds = [];        // recent directives, newest last (re-runnable)
 let remSeen = 0;            // updateTelemetry() pending-reminder changes
 let memSeen = -1;           // updateTelemetry() first sample / real movement
 const sessionStart = Date.now();
@@ -537,9 +541,12 @@ function logEvent(text, kind) {
   if (kind) li.className = 'k-' + kind;
   const b = document.createElement('b'); b.textContent = stamp;
   const sp = document.createElement('span'); sp.textContent = text;
+  li.title = text;
   li.append(b, sp);
   sLog.prepend(li);
   while (sLog.children.length > 6) sLog.removeChild(sLog.lastChild);
+  logCount++;
+  if (sLogCount) sLogCount.textContent = String(logCount);
 }
 function recordTurn(ms) {
   turns++;
@@ -935,6 +942,7 @@ async function sendChat() {
   const send = document.getElementById('send');
   const text = input.value.trim();
   if (!text || chatBusy) return;
+  pushRecent(text);
   if (cmdHistory[cmdHistory.length - 1] !== text) cmdHistory.push(text);
   histCaret = cmdHistory.length;
   /* Slash directives are handled locally; they never reach the brain. */
@@ -1376,6 +1384,7 @@ function drawTrend(key) {
 /* ---- Slash command layer ---- */
 const COMMANDS = [
   { cmd: '/status', desc: 'core, memory and session readout', tag: 'READ' },
+  { cmd: '/link', desc: 'probe the backend link round-trip', tag: 'TEST' },
   { cmd: '/remember', desc: '/remember <key> <value>', tag: 'STORE', args: true },
   { cmd: '/forget', desc: '/forget <key>', tag: 'DROP', args: true },
   { cmd: '/clear', desc: 'wipe the directive log', tag: 'WIPE' },
@@ -1491,6 +1500,18 @@ async function execSlash(raw) {
       + ' // LOG ' + (sLog ? sLog.children.length : 0) + ' EVENTS', mode, 'ai');
     return;
   }
+  if (name === '/link') {
+    const t0 = performance.now();
+    let ok = false;
+    try { await fetchJson('/api/state', {}, 5000); ok = true; } catch (e) { ok = false; }
+    const ms = Math.round(performance.now() - t0);
+    if (ok) line('LINK OK // ' + ms + 'ms ROUND TRIP // ' + (linkUp ? 'STABLE' : 'RECOVERING'), state.display, 'ai');
+    else {
+      line('LINK DOWN // ' + ms + 'ms TIMEOUT // BACKEND UNREACHABLE', state.display, 'ai');
+      notice('LINK DOWN - backend unreachable', 'Link down. Backend unreachable.');
+    }
+    return;
+  }
   if (name === '/remember') {
     if (args.length < 2) return usage('/remember <key> <value>');
     const key = args[0];
@@ -1555,6 +1576,42 @@ async function execSlash(raw) {
 async function memoryCount() {
   const d = await fetchJson('/api/memory', {}, 5000).catch(() => null);
   return d ? (d.facts || []).length : 0;
+}
+
+/* Recent directives: the last four things sent, one click to run again. */
+function renderRecent() {
+  if (!recentList) return;
+  /* Rebuilding the list must not drop keyboard focus onto <body>. */
+  const active = document.activeElement;
+  const keep = active && active.closest && active.closest('#recentList') ? active.textContent : '';
+  recentList.replaceChildren();
+  recentCmds.slice(-4).forEach(text => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = text;
+    btn.title = 'Run again: ' + text;
+    btn.onclick = () => {
+      const input = document.getElementById('msg');
+      if (!input || chatBusy) return;
+      input.value = text;
+      sendChat();
+    };
+    li.append(btn);
+    recentList.append(li);
+  });
+  if (keep) {
+    const again = [...recentList.querySelectorAll('button')].find(b => b.textContent === keep);
+    (again || recentList.querySelector('button') || { focus() {} }).focus();
+  }
+}
+function pushRecent(text) {
+  const t = String(text || '').trim();
+  if (!t) return;
+  recentCmds = recentCmds.filter(x => x !== t);
+  recentCmds.push(t);
+  if (recentCmds.length > 4) recentCmds.shift();
+  renderRecent();
 }
 
 /* Keyboard: 1/2/3 switch persona, "/" jumps to the command line,
