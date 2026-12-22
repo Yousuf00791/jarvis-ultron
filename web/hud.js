@@ -1132,13 +1132,14 @@ function paintServiceHealth() {
   let html = '';
   serviceCache.forEach(s => {
     const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'alert' : 'warn';
-    html += '<div class="hq-chip hq-service" data-name="' + s.name + '" ' +
+    html += '<button type="button" class="hq-chip hq-service" data-name="' + s.name + '" ' +
       'onclick="openServiceDrawer(\'' + s.name.replace(/'/g, "\\'") + '\')" ' +
+      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + s.name.replace(/'/g, "\\'") + '\')}" ' +
       'title="' + (s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
       '<span class="hq-chip-dot ' + cls + '"></span>' +
       '<span class="hq-chip-name">' + s.name + '</span>' +
       '<span class="hq-chip-status">' + s.status + '</span>' +
-      '</div>';
+      '</button>';
   });
   container.innerHTML = html;
 }
@@ -1684,12 +1685,13 @@ function paintDashboardServices(s) {
   }
   list.innerHTML = items.map(svc => {
     const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'alert' : 'warn';
-    return '<div class="dash-svc-item" onclick="openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')" ' +
+    return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')" ' +
+      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')}" ' +
       'title="' + (svc.description || '') + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
       '<span class="dash-svc-name">' + svc.name + '</span>' +
       '<span class="dash-svc-status">' + svc.status + '</span>' +
-      '</div>';
+      '</button>';
   }).join('');
 }
 
@@ -1755,6 +1757,7 @@ function paintDashboardTools(t) {
 }
 
 function toast(kind, message, duration = 4000) {
+  announce(message);
   const container = document.getElementById('toastContainer') || createToastContainer();
   const el = document.createElement('div');
   el.className = 'toast k-' + kind;
@@ -1769,6 +1772,8 @@ function createToastContainer() {
   const c = document.createElement('div');
   c.id = 'toastContainer';
   c.className = 'toast-container';
+  c.setAttribute('aria-live', 'polite');
+  c.setAttribute('aria-atomic', 'true');
   document.body.appendChild(c);
   return c;
 }
@@ -3639,6 +3644,7 @@ function setPalette(open) {
     paletteOverlay.classList.add('open');
     if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'true');
     if (standbyPalette) standbyPalette.setAttribute('aria-expanded', 'true');
+    paletteInput.setAttribute('aria-expanded', 'true');
     paletteInput.value = '';
     renderPalette('');
     paletteInput.focus({ preventScroll: true });
@@ -3649,6 +3655,7 @@ function setPalette(open) {
     paletteOverlay.hidden = true;
     if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'false');
     if (standbyPalette) standbyPalette.setAttribute('aria-expanded', 'false');
+    paletteInput.setAttribute('aria-expanded', 'false');
     paletteInput.removeAttribute('aria-activedescendant');
     if (paletteOverlay.contains(document.activeElement)) returnFocus();
     else drawerOpener = null;
@@ -3739,7 +3746,13 @@ async function quickAction(name) {
     toast('sys', document.body.classList.contains('crt') ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
   }
-  if (name === 'palette') { setPalette(!paletteOverlay.classList.contains('open')); return; }
+  if (name === 'palette') {
+    const wasOpen = paletteOverlay.classList.contains('open');
+    setPalette(!wasOpen);
+    const chip = document.getElementById('chipPalette');
+    if (chip) chip.setAttribute('aria-pressed', String(!wasOpen));
+    return;
+  }
   if (name === 'audit') {
     toast('sys', 'Exporting audit log…');
     export_audit();

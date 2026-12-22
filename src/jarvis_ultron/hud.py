@@ -185,10 +185,10 @@ _PAGE = """<!doctype html>
   <p class="rail-label">EVENT BUFFER</p>
   <p class="side-value" id="logBufferTag">0 HELD</p>
   <p class="rail-label">TREND</p>
-  <div class="trend" aria-hidden="true">
-    <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44"></canvas><b id="trMemV">--</b></div>
-    <div class="trend-row"><span>LAT</span><canvas id="trLat" width="112" height="44"></canvas><b id="trLatV">--</b></div>
-    <div class="trend-row"><span>FPS</span><canvas id="trFps" width="112" height="44"></canvas><b id="trFpsV">--</b></div>
+  <div class="trend">
+    <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44" role="img" aria-label="Memory trend sparkline"></canvas><b id="trMemV">--</b></div>
+    <div class="trend-row"><span>LAT</span><canvas id="trLat" width="112" height="44" role="img" aria-label="Latency trend sparkline"></canvas><b id="trLatV">--</b></div>
+    <div class="trend-row"><span>FPS</span><canvas id="trFps" width="112" height="44" role="img" aria-label="Frame rate trend sparkline"></canvas><b id="trFpsV">--</b></div>
   </div>
 </aside>
 
@@ -243,8 +243,8 @@ _PAGE = """<!doctype html>
   <button type="button" class="chip-btn" id="chipPersona">PERSONA</button>
   <button type="button" class="chip-btn" id="chipMute">MUTE</button>
   <button type="button" class="chip-btn" id="chipMotion">MOTION</button>
-  <button type="button" class="chip-btn" id="chipCrt">CRT</button>
-  <button type="button" class="chip-btn" id="chipPalette">PALETTE</button>
+  <button type="button" class="chip-btn" id="chipCrt" aria-pressed="false">CRT</button>
+  <button type="button" class="chip-btn" id="chipPalette" aria-pressed="false">PALETTE</button>
   <button type="button" class="chip-btn" id="chipAudit">AUDIT</button>
 </div>
 
@@ -255,7 +255,7 @@ _PAGE = """<!doctype html>
 </div>
 <div id="reminders" class="reminders" aria-hidden="true"></div>
 
-<aside id="memDrawer" class="mem-drawer" aria-label="Memory store">
+<aside id="memDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Memory store">
   <div class="mem-head">
     <p class="rail-label">MEMORY STORE</p>
     <button type="button" class="head-btn" id="memClose">CLOSE</button>
@@ -264,7 +264,7 @@ _PAGE = """<!doctype html>
   <ul class="mem-list" id="memList" tabindex="0" aria-label="Stored facts"></ul>
 </aside>
 
-<div id="keysOverlay" class="keys-overlay" role="dialog" aria-labelledby="keysTitle">
+<div id="keysOverlay" class="keys-overlay" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
   <div class="mem-head">
     <p class="rail-label" id="keysTitle">KEY BINDINGS</p>
     <button type="button" class="head-btn" id="keysClose">CLOSE</button>
@@ -292,7 +292,7 @@ _PAGE = """<!doctype html>
   <div id="palette" class="palette" role="dialog" aria-modal="true" aria-labelledby="paletteTitle">
     <div class="palette-bar">
       <span class="palette-glyph" aria-hidden="true"></span>
-      <input id="paletteInput" class="palette-input" type="text" role="combobox" aria-label="Search commands and directives" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="SEARCH COMMANDS OR TYPE A DIRECTIVE" autocomplete="off" spellcheck="false">
+      <input id="paletteInput" class="palette-input" type="text" role="combobox" aria-label="Search commands and directives" aria-expanded="false" aria-controls="paletteList" aria-autocomplete="list" placeholder="SEARCH COMMANDS OR TYPE A DIRECTIVE" autocomplete="off" spellcheck="false">
       <button type="button" class="palette-esc" id="paletteClose">ESC</button>
     </div>
     <div class="palette-scope"><h2 id="paletteTitle">COMMAND PALETTE</h2><b id="paletteQuery" aria-hidden="true">FULL REGISTER</b></div>
@@ -306,7 +306,7 @@ _PAGE = """<!doctype html>
   </div>
 </div>
 
-<aside id="notifyDrawer" class="mem-drawer notify-drawer" aria-label="Notification center">
+<aside id="notifyDrawer" class="mem-drawer notify-drawer" role="dialog" aria-modal="true" aria-label="Notification center">
   <div class="mem-head">
     <p class="rail-label" id="notifyTitle">NOTIFICATION CENTER</p>
     <button type="button" class="head-btn" id="notifyClose">CLOSE</button>
@@ -322,7 +322,7 @@ _PAGE = """<!doctype html>
   <ul class="mem-list notify-list" id="notifyList" tabindex="0" aria-label="Notifications"></ul>
 </aside>
 
-<aside id="toolsDrawer" class="mem-drawer" aria-label="Tool registry">
+<aside id="toolsDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Tool registry">
   <div class="mem-head">
     <p class="rail-label">TOOL REGISTRY</p>
     <button type="button" class="head-btn" id="toolsClose">CLOSE</button>
@@ -337,7 +337,7 @@ _PAGE = """<!doctype html>
   <ul class="mem-list tool-list" id="toolsList" tabindex="0" aria-label="Registered tools"></ul>
 </aside>
 
-<aside id="logDrawer" class="mem-drawer log-drawer" aria-label="Event log console">
+<aside id="logDrawer" class="mem-drawer log-drawer" role="dialog" aria-modal="true" aria-label="Event log console">
   <div class="mem-head">
     <p class="rail-label" id="logTitle">EVENT LOG</p>
     <button type="button" class="head-btn" id="logClose">CLOSE</button>
@@ -357,7 +357,7 @@ _PAGE = """<!doctype html>
 </aside>
 
 <!-- V18 Phase 2B: Service detail drawer -->
-<aside id="serviceDrawer" class="mem-drawer" aria-label="Service detail" hidden>
+<aside id="serviceDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Service detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="svcDrawerTitle">SERVICE DETAIL</p>
     <button type="button" class="head-btn" id="svcDrawerClose">CLOSE</button>
@@ -368,7 +368,7 @@ _PAGE = """<!doctype html>
 </aside>
 
 <!-- V19 Phase 1: Agent detail drawer -->
-<aside id="agentDrawer" class="mem-drawer" aria-label="Agent detail" hidden>
+<aside id="agentDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Agent detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="agtDrawerTitle">AGENT DETAIL</p>
     <button type="button" class="head-btn" id="agtDrawerClose">CLOSE</button>
@@ -379,7 +379,7 @@ _PAGE = """<!doctype html>
 </aside>
 
 <!-- V19 Phase 2: Workflow drawer -->
-<aside id="workflowDrawer" class="mem-drawer" aria-label="Workflow detail" hidden>
+<aside id="workflowDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Workflow detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="wfDrawerTitle">WORKFLOW DETAIL</p>
     <button type="button" class="head-btn" id="wfDrawerClose">CLOSE</button>
