@@ -478,6 +478,7 @@ let fpsFrames = 0;
 let fpsLast = 0;
 const fpsEl = document.getElementById('fps');
 const clockEl = document.getElementById('clock');
+const clockDateEl = document.getElementById('clockDate');
 const motionOff = () => motionPaused;
 
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
@@ -511,6 +512,7 @@ let loggedMode = null;
 let linkUp = true;          // refresh() link transitions
 let logCount = 0;           // activity stream: lifetime event counter
 let recentCmds = [];        // recent directives, newest last (re-runnable)
+let lastAiText = '';        // most recent reply line, for /copy
 let remSeen = 0;            // updateTelemetry() pending-reminder changes
 let memSeen = -1;           // updateTelemetry() first sample / real movement
 const sessionStart = Date.now();
@@ -605,6 +607,11 @@ function stopSpeech() {
 async function speak(text) {
   if (!speakEnabled || !text) return;
   const seq = ++speakSeq;
+  /* Piper reads AI replies aloud, so hide only the line that is actually about
+     to be spoken from assistive tech (revealed again on end, failure, mute or
+     interruption). Slash readouts never reach speak() and stay announced. */
+  const el = document.querySelector('#log > .line.ai:last-child');
+  if (el) { revealAiLine(); el.setAttribute('aria-hidden', 'true'); pendingAiLine = el; }
   /* Cancel any pending idle fallback before any await: TTS synthesis can outlast
      the grace timer and would otherwise flash IDLE over a hidden line. */
   clearTimeout(stateTimer);
@@ -692,9 +699,29 @@ function personaFx() {
   beaconCMat.opacity = 0.44;
 }
 
+/* Browser chrome follows the active persona and activity: tab title, theme
+   colour and favicon stay in step with the accent instead of a static seed. */
+function paintTitle() {
+  const who = (state && state.display) || 'JARVIS';
+  document.title = who + ' // ' + (activity === 'idle' ? 'STARK INDUSTRIES' : activity.toUpperCase())
+    + ' // COMMAND INTERFACE';
+}
+function paintPersonaChrome(hex) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = hex;
+  const icon = document.querySelector('link[rel="icon"]');
+  if (icon) {
+    const c = encodeURIComponent(hex);
+    icon.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
+      + "%3Ccircle cx='16' cy='16' r='14.5' fill='%2303060b' stroke='" + c + "' stroke-width='1.4'/%3E"
+      + "%3Ccircle cx='16' cy='16' r='6' fill='" + c + "'/%3E%3C/svg%3E";
+  }
+}
+
 function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
+  paintPersonaChrome(hex);
   const fx = PERSONA[state.mode] || PERSONA.jarvis;
   const edge = new THREE.Color(hex);
   const core = new THREE.Color(fx.core);
@@ -736,6 +763,7 @@ function setState(next) {
   activity = next;
   const pill = document.getElementById('statePill');
   if (pill) pill.textContent = next.toUpperCase();
+  paintTitle();
   /* One polite channel: announce intent states only. Going back to idle is
      either self-evident or covered by the notice that caused it. */
   if (next === 'listening' || next === 'thinking') announce(state.display + ' is ' + next);
@@ -838,14 +866,7 @@ function line(text, who, cls) {
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
-  /* Piper reads AI replies aloud; keep the log live but hide that one node
-     from assistive tech so the same sentence isn't announced twice. It is
-     revealed again as soon as speech ends, fails, is muted or is interrupted. */
-  if (cls === 'ai' && speakEnabled && text) {
-    revealAiLine();
-    el.setAttribute('aria-hidden', 'true');
-    pendingAiLine = el;
-  }
+  if (cls === 'ai' && text) lastAiText = text;
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -855,6 +876,7 @@ function line(text, who, cls) {
 function applyState(s) {
   state = s;
   document.body.dataset.mode = state.mode;
+  paintTitle();
   if (state.color !== color) applyColor(state.color);
   else personaFx();
   if (autonomyTag) autonomyTag.textContent = String(state.autonomy || 'confirm').toUpperCase();
@@ -885,6 +907,7 @@ function applyState(s) {
 
 async function refresh() {
   const seq = ++refreshSeq;
+  const modeAt = modeSeq;
   let next;
   try { next = await fetchJson('/api/state', {}, 5000); } catch (e) {
     if (seq !== refreshSeq) return;
@@ -892,7 +915,7 @@ async function refresh() {
     if (linkUp) { linkUp = false; logEvent('LINK LOST', 'alert'); setLink(false); }
     return;
   }
-  if (seq !== refreshSeq) return;
+  if (seq !== refreshSeq || modeAt !== modeSeq) return;
   if (!linkUp) { linkUp = true; logEvent('LINK RESTORED'); setLink(true); }
   applyState(next);
 }
@@ -1108,7 +1131,7 @@ document.getElementById('msg').addEventListener('keydown', e => {
       highlightSlash();
       return;
     }
-    if (e.key === 'Tab') { e.preventDefault(); chooseSlash(slashIdx); return; }
+    if (e.key === 'Tab') { hideSlash(); return; }
   }
   /* Recall: the command line replays this session's directives. */
   if (e.key === 'ArrowUp' && cmdHistory.length) {
@@ -1221,11 +1244,37 @@ async function renderMemory() {
   }
 }
 
+/* Drawer focus discipline: opening moves focus to the panel's CLOSE control,
+   closing hands it back to whatever opened the panel (never onto <body>). */
+let drawerOpener = null;
+function rememberOpener(fallback) {
+  const a = document.activeElement;
+  drawerOpener = (a && a !== document.body && !(a.closest && a.closest('.mem-drawer,.keys-overlay')))
+    ? a : fallback;
+}
+function returnFocus() {
+  const t = drawerOpener;
+  drawerOpener = null;
+  if (t && t.isConnected && !(t.closest && t.closest('.mem-drawer,.keys-overlay'))) {
+    t.focus({ preventScroll: true });
+  }
+}
+function focusPanel(id) {
+  const el = document.getElementById(id);
+  if (el) el.focus({ preventScroll: true });
+}
+
 function setMemory(open) {
   if (!memDrawer || !memBtn) return;
+  if (open) { setLegend(false); setTools(false); rememberOpener(memBtn); }
+  const was = memDrawer.classList.contains('open');
   memDrawer.classList.toggle('open', open);
   memBtn.setAttribute('aria-expanded', String(open));
-  if (open) { setLegend(false); renderMemory(); }
+  if (open) { renderMemory(); focusPanel('memClose'); }
+  else if (was) {
+    if (memDrawer.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
 }
 
 memList && memList.addEventListener('click', async e => {
@@ -1241,8 +1290,15 @@ memList && memList.addEventListener('click', async e => {
 
 function setLegend(open) {
   if (!keysOverlay || !keysBtn) return;
+  if (open) { setMemory(false); setTools(false); rememberOpener(keysBtn); }
+  const was = keysOverlay.classList.contains('open');
   keysOverlay.classList.toggle('open', open);
-  keysBtn.setAttribute('aria-pressed', String(open));
+  keysBtn.setAttribute('aria-expanded', String(open));
+  if (open) focusPanel('keysClose');
+  else if (was) {
+    if (keysOverlay.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
 }
 
 function setFocus(on) {
@@ -1290,13 +1346,23 @@ const toolsDrawer = document.getElementById('toolsDrawer');
 const toolsList = document.getElementById('toolsList');
 const toolsCount = document.getElementById('toolsCount');
 
-async function renderTools() {
-  const d = await fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null);
-  if (!d || !toolsList) return;
-  const tools = d.tools || [];
-  if (toolsCount) toolsCount.textContent = tools.length + ' REGISTERED';
+let toolFilter = 'all';
+const toolCache = [];
+const toolsFilter = document.getElementById('toolsFilter');
+
+/* Risk filter: 30+ registered tools are easier to scan by what needs approval. */
+function paintTools() {
+  if (!toolsList) return;
+  const risk = toolFilter;
+  const total = toolCache.length;
+  const shown = risk === 'all' ? toolCache
+    : toolCache.filter(t => String(t.risk || 'safe') === risk);
+  if (toolsCount) {
+    toolsCount.textContent = risk === 'all' ? total + ' REGISTERED'
+      : shown.length + ' OF ' + total + ' ' + risk.toUpperCase();
+  }
   toolsList.replaceChildren();
-  tools.forEach(t => {
+  shown.forEach(t => {
     const li = document.createElement('li');
     const k = document.createElement('span');
     k.className = 'mem-key';
@@ -1310,19 +1376,46 @@ async function renderTools() {
     li.append(k, v, r);
     toolsList.append(li);
   });
-  if (!tools.length) {
+  if (!shown.length) {
     const li = document.createElement('li');
     li.className = 'mem-empty';
-    li.textContent = 'NO TOOLS REGISTERED';
+    li.textContent = total ? 'NO ' + risk.toUpperCase() + ' TOOLS' : 'NO TOOLS REGISTERED';
     toolsList.append(li);
   }
 }
 
+function setToolFilter(risk) {
+  toolFilter = risk;
+  if (toolsFilter) {
+    [...toolsFilter.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.risk === risk)));
+  }
+  paintTools();
+}
+toolsFilter && toolsFilter.addEventListener('click', e => {
+  const chip = e.target.closest('.filter-chip');
+  if (chip) setToolFilter(chip.dataset.risk);
+});
+
+async function renderTools() {
+  const d = await fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null);
+  if (!d || !toolsList) return;
+  const tools = d.tools || [];
+  toolCache.length = 0;
+  tools.forEach(t => toolCache.push(t));
+  paintTools();
+}
+
 function setTools(open) {
   if (!toolsDrawer || !toolsBtn) return;
+  if (open) { setMemory(false); setLegend(false); rememberOpener(toolsBtn); }
+  const was = toolsDrawer.classList.contains('open');
   toolsDrawer.classList.toggle('open', open);
   toolsBtn.setAttribute('aria-expanded', String(open));
-  if (open) { setMemory(false); setLegend(false); renderTools(); }
+  if (open) { renderTools(); focusPanel('toolsClose'); }
+  else if (was) {
+    if (toolsDrawer.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
 }
 toolsBtn && (toolsBtn.onclick = () => setTools(!toolsDrawer.classList.contains('open')));
 
@@ -1385,6 +1478,7 @@ function drawTrend(key) {
 const COMMANDS = [
   { cmd: '/status', desc: 'core, memory and session readout', tag: 'READ' },
   { cmd: '/link', desc: 'probe the backend link round-trip', tag: 'TEST' },
+  { cmd: '/copy', desc: 'copy the last reply to the clipboard', tag: 'COPY' },
   { cmd: '/remember', desc: '/remember <key> <value>', tag: 'STORE', args: true },
   { cmd: '/forget', desc: '/forget <key>', tag: 'DROP', args: true },
   { cmd: '/clear', desc: 'wipe the directive log', tag: 'WIPE' },
@@ -1540,14 +1634,33 @@ async function execSlash(raw) {
   }
   if (name === '/clear') {
     const r = await fetchJson('/api/clear', { method: 'POST' }, 6000).catch(() => null);
-    document.getElementById('log').replaceChildren();
+    const log = document.getElementById('log');
+    if (log) log.replaceChildren();
     document.getElementById('partial').textContent = '';
     const standby = document.getElementById('standby');
     if (standby) standby.classList.remove('hidden');
     document.body.classList.remove('has-lines');
     requestAnimationFrame(resize);
+    /* A cleared directive log resets the session rails too: no stale turn
+       count, recent rail or pending spoken line may outlive the wipe. */
+    turns = 0; latencyMs = null; paintSession();
+    lastAiText = '';
+    pendingAiLine = null;
+    recentCmds = []; renderRecent();
+    if (sLog) sLog.replaceChildren();
+    logCount = 0;
+    if (sLogCount) sLogCount.textContent = '0';
+    logEvent('LOG CLEARED');
+    if (activity !== 'idle') setState('idle');
     notice('DIRECTIVE LOG CLEARED - ' + ((r && r.cleared) || 0) + ' LINES',
       'Directive log cleared.');
+    return;
+  }
+  if (name === '/copy') {
+    if (!lastAiText) { notice('NOTHING TO COPY - no reply yet.', 'Nothing to copy.'); return; }
+    const ok = await copyText(lastAiText);
+    notice(ok ? 'COPIED - ' + lastAiText.length + ' CHARS' : 'COPY BLOCKED - clipboard unavailable',
+      ok ? 'Last reply copied.' : 'Copy blocked. Clipboard unavailable.');
     return;
   }
   if (name === '/export') { exportTranscript(); return; }
@@ -1573,6 +1686,28 @@ async function execSlash(raw) {
   if (input) input.value = '';
 }
 
+/* Clipboard with a legacy fallback for non-secure origins / denied permission. */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* fall through to the execCommand path */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
 async function memoryCount() {
   const d = await fetchJson('/api/memory', {}, 5000).catch(() => null);
   return d ? (d.facts || []).length : 0;
@@ -1581,6 +1716,8 @@ async function memoryCount() {
 /* Recent directives: the last four things sent, one click to run again. */
 function renderRecent() {
   if (!recentList) return;
+  const wrap = recentList.closest('.recent-wrap');
+  if (wrap) wrap.hidden = recentCmds.length === 0;
   /* Rebuilding the list must not drop keyboard focus onto <body>. */
   const active = document.activeElement;
   const keep = active && active.closest && active.closest('#recentList') ? active.textContent : '';
@@ -1622,12 +1759,18 @@ function closeOverlays() {
   setMemory(false);
   setLegend(false);
   setTools(false);
+  /* Escape also aborts a live microphone turn instead of making the user hunt
+     for the MIC button to stop a 120 s capture. */
+  if (micBusy) listenOnce();
 }
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { closeOverlays(); return; }
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  /* An open drawer or legend owns its keys; only Escape exits it. */
+  if (t && t.closest && t.closest('.mem-drawer,.keys-overlay')) return;
+  if (e.repeat) return;
   const idx = ['1', '2', '3'].indexOf(e.key);
   if (idx >= 0) {
     const btn = document.querySelector('.mode-btn[data-mode="' + PERSONA_ORDER[idx] + '"]');
@@ -1819,6 +1962,9 @@ function updateClock() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
   if (clockEl) clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  if (clockDateEl) {
+    clockDateEl.textContent = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }).toUpperCase();
+  }
   if (sUptime) sUptime.textContent = uptimeText();
 }
 updateClock();
@@ -1826,6 +1972,7 @@ setInterval(updateClock, 1000);
 resize();
 syncMotionButton();
 applyColor('#5ff2ff', true);
+paintTitle();
 animate();
 boot();
 logEvent('HUD ONLINE');

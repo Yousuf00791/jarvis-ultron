@@ -387,6 +387,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
   color:color-mix(in srgb, var(--c) 55%, var(--muted)); font-variant-numeric:tabular-nums; }
 /* Recent directives: what you last asked for, one click to run it again. */
 .recent-wrap { display:flex; flex-direction:column; gap:2px; }
+.recent-wrap[hidden] { display:none; }
 .recent-list { list-style:none; margin:0; padding:0 0 0 8px; display:flex; flex-direction:column; gap:2px; }
 .recent-list li { display:flex; }
 .recent-list button { flex:1; min-height:24px; padding:3px 0 3px 6px; font:inherit; font-size:8.5px;
@@ -637,6 +638,14 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 .risk.safe { color:#7CFFB2; }
 .risk.confirm { color:#FFD27C; }
 .risk.dangerous { color:#FF9B9B; }
+.tools-filter { display:flex; flex-wrap:wrap; gap:4px; }
+.filter-chip { font:inherit; font-size:8px; font-weight:600; letter-spacing:.16em; color:var(--muted);
+  background:none; border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  border-radius:3px; padding:3px 7px; min-height:22px; cursor:pointer;
+  transition:color .18s, border-color .18s, background .18s; }
+.filter-chip:hover,.filter-chip:focus-visible { color:#fff; border-color:var(--c); }
+.filter-chip[aria-pressed="true"] { color:#04121a; background:var(--c); border-color:var(--c);
+  box-shadow:0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
 
 
 /* Idle directive prompts sit in the deck flow, never as a second hero. */

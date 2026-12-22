@@ -248,6 +248,44 @@ class TestP1VisualRedesign(unittest.TestCase):
                        "cmd: '/link'"):
             self.assertIn(marker, JS)
 
+    def test_v12_a11y_focus_and_state_review(self):
+        """Review fixes: real dialog semantics, drawer focus, Esc stop, mode-safe polls."""
+        for marker in ('role="dialog"', 'aria-labelledby="keysTitle"', 'id="keysTitle"',
+                       'aria-controls="keysOverlay"', 'id="toolsFilter"',
+                       'class="filter-chip"', 'data-risk="dangerous"',
+                       '<kbd>Enter</kbd>', '<kbd>T</kbd>'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('function rememberOpener', 'function returnFocus', 'function focusPanel',
+                       "t.closest('.mem-drawer,.keys-overlay')",
+                       'if (micBusy) listenOnce();', 'const modeAt = modeSeq;',
+                       'modeAt !== modeSeq', 'if (e.repeat) return;',
+                       "if (e.key === 'Tab') { hideSlash(); return; }",
+                       "el.setAttribute('aria-hidden', 'true')"):
+            self.assertIn(marker, JS)
+        # Only speak() may hide an AI line from AT; slash readouts stay readable.
+        line_fn = JS.split('function line(text, who, cls)')[1].split('\n}')[0]
+        self.assertNotIn('aria-hidden', line_fn)
+        self.assertIn('lastAiText = text;', line_fn)
+
+    def test_v12_chrome_copy_tools_filter_and_clear_reset(self):
+        for marker in ('id="clockDate"', 'class="recent-wrap" hidden'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.recent-wrap[hidden] { display:none; }', '.tools-filter {',
+                       '.filter-chip {', '.filter-chip[aria-pressed="true"]'):
+            self.assertIn(marker, CSS)
+        for marker in ('function paintTitle', 'function paintPersonaChrome',
+                       'meta[name="theme-color"]', 'link[rel="icon"]',
+                       'document.title =', 'paintPersonaChrome(hex)',
+                       'function copyText', 'navigator.clipboard', "execCommand('copy')",
+                       "if (name === '/copy')", "cmd: '/copy'",
+                       'function paintTools', 'function setToolFilter', 'toolFilter',
+                       'const wrap = recentList.closest',
+                       'wrap.hidden = recentCmds.length === 0',
+                       'recentCmds = []; renderRecent();',
+                       'turns = 0; latencyMs = null; paintSession();',
+                       "logEvent('LOG CLEARED')", 'clockDateEl'):
+            self.assertIn(marker, JS)
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)

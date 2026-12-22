@@ -43,7 +43,7 @@ _PAGE = """<!doctype html>
 <div class="scanline" aria-hidden="true"></div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
-<div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clock">--:--:--</span></div>
+<div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 <div class="core-callouts" aria-hidden="true">
@@ -96,7 +96,7 @@ _PAGE = """<!doctype html>
     <p class="rail-label">ACTIVITY <b class="log-count" id="sLogCount">0</b></p>
     <ol class="session-log" id="sLog"></ol>
   </div>
-  <div class="recent-wrap">
+  <div class="recent-wrap" hidden>
     <p class="rail-label" aria-hidden="true">RECENT</p>
     <ul class="recent-list" id="recentList" aria-label="Recent directives"></ul>
   </div>
@@ -123,7 +123,7 @@ _PAGE = """<!doctype html>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
       <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
-      <button type="button" class="head-btn" id="keysBtn" aria-pressed="false">KEYS</button>
+      <button type="button" class="head-btn" id="keysBtn" aria-expanded="false" aria-controls="keysOverlay">KEYS</button>
     </span>
   </div>
   <div id="standby" class="standby">
@@ -173,20 +173,22 @@ _PAGE = """<!doctype html>
   <ul class="mem-list" id="memList" tabindex="0" aria-label="Stored facts"></ul>
 </aside>
 
-<div id="keysOverlay" class="keys-overlay" aria-label="Keyboard shortcuts">
+<div id="keysOverlay" class="keys-overlay" role="dialog" aria-labelledby="keysTitle">
   <div class="mem-head">
-    <p class="rail-label">KEY BINDINGS</p>
+    <p class="rail-label" id="keysTitle">KEY BINDINGS</p>
     <button type="button" class="head-btn" id="keysClose">CLOSE</button>
   </div>
   <dl class="keys-grid">
     <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>switch persona</dd></div>
     <div><dt><kbd>/</kbd></dt><dd>focus command line</dd></div>
     <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>command history</dd></div>
+    <div><dt><kbd>Enter</kbd></dt><dd>send directive</dd></div>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
+    <div><dt><kbd>T</kbd></dt><dd>tool registry</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
-    <div><dt><kbd>Esc</kbd></dt><dd>close overlays</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>close overlays, stop listening</dd></div>
   </dl>
 </div>
 </div>
@@ -197,6 +199,12 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="toolsClose">CLOSE</button>
   </div>
   <p class="mem-count" id="toolsCount">0 REGISTERED</p>
+  <div class="tools-filter" id="toolsFilter" role="group" aria-label="Filter tools by risk">
+    <button type="button" class="filter-chip" data-risk="all" aria-pressed="true">ALL</button>
+    <button type="button" class="filter-chip" data-risk="safe" aria-pressed="false">SAFE</button>
+    <button type="button" class="filter-chip" data-risk="confirm" aria-pressed="false">CONFIRM</button>
+    <button type="button" class="filter-chip" data-risk="dangerous" aria-pressed="false">DANGER</button>
+  </div>
   <ul class="mem-list tool-list" id="toolsList" tabindex="0" aria-label="Registered tools"></ul>
 </aside>
 
