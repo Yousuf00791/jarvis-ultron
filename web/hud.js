@@ -1143,8 +1143,22 @@ function paintServiceHealth() {
   container.innerHTML = html;
 }
 
-/* ---- V18 Phase 2B: Service detail drawer ---- */
-let currentService = null;
+/* ---- V18 Phase 3: Agent roster ---- */
+let agentCache = [];
+
+async function refreshAgents() {
+  const d = await fetchJson('/api/agents', {}, 5000).catch(() => ({ agents: [], last: null }));
+  agentCache = d.agents || [];
+  paintAgentTag(d.last || null);
+}
+
+function paintAgentTag(lastAgent) {
+  const tag = document.getElementById('agentTag');
+  if (!tag) return;
+  const name = (lastAgent || 'general').toUpperCase();
+  tag.textContent = name;
+  tag.className = 'side-value agent-' + (lastAgent || 'general');
+}
 
 async function fetchServiceDetail(name) {
   try {
@@ -1152,6 +1166,32 @@ async function fetchServiceDetail(name) {
     return d;
   } catch (e) {
     return null;
+  }
+}
+
+function updateOrbState(d) {
+  /* The orb is the master gauge: color shifts with service health,
+     pulse reflects memory load, ring speed reflects CPU. */
+  const h = d.health || {};
+  const s = d.services || {};
+  const mem = Number(h.memory_percent) || 0;
+  const cpu = Number(h.cpu_percent) || 0;
+  const offline = s.offline || 0;
+  const error = s.error || 0;
+
+  /* Orb color: green = all good, amber = warnings, red = errors/offline */
+  let orbColor = '#5ff2ff';
+  if (error > 0 || offline > 0) orbColor = '#ff453a';
+  else if (mem > 70 || cpu > 70) orbColor = '#ffb545';
+
+  const body = document.body;
+  body.style.setProperty('--orb-color-override', orbColor);
+
+  /* Pulse rate: faster under load */
+  const pulseRate = 0.4 + (mem / 100) * 0.8;
+  if (cloudUniforms) {
+    cloudUniforms.uVoice.value = Math.min(1, mem / 100);
+    cloudUniforms.uMorph.value = Math.min(1, 0.3 + (cpu / 100) * 0.4);
   }
 }
 
@@ -1379,32 +1419,6 @@ function paintDashboardTools(t) {
   if (danger) danger.textContent = t.dangerous || 0;
 }
 
-function updateOrbState(d) {
-  /* The orb is the master gauge: color shifts with service health,
-     pulse reflects memory load, ring speed reflects CPU. */
-  const h = d.health || {};
-  const s = d.services || {};
-  const mem = Number(h.memory_percent) || 0;
-  const cpu = Number(h.cpu_percent) || 0;
-  const offline = s.offline || 0;
-  const error = s.error || 0;
-
-  /* Orb color: green = all good, amber = warnings, red = errors/offline */
-  let orbColor = '#5ff2ff';
-  if (error > 0 || offline > 0) orbColor = '#ff453a';
-  else if (mem > 70 || cpu > 70) orbColor = '#ffb545';
-
-  const body = document.body;
-  body.style.setProperty('--orb-color-override', orbColor);
-
-  /* Pulse rate: faster under load */
-  const pulseRate = 0.4 + (mem / 100) * 0.8;
-  if (cloudUniforms) {
-    cloudUniforms.uVoice.value = Math.min(1, mem / 100);
-    cloudUniforms.uMorph.value = Math.min(1, 0.3 + (cpu / 100) * 0.4);
-  }
-}
-
 function toast(kind, message, duration = 4000) {
   const container = document.getElementById('toastContainer') || createToastContainer();
   const el = document.createElement('div');
@@ -1455,6 +1469,7 @@ async function updateTelemetry() {
     await refreshReminders();
     await refreshServices();
     await refreshDashboard();
+    await refreshAgents();
   } catch (e) { /* non-critical */ }
 }
 
@@ -2834,6 +2849,10 @@ function renderPalette(query) {
     type: 'service', tag: s.status.toUpperCase(), title: s.name, desc: s.description || 'managed service',
     text: s.name, key: '\u21B5', hay: s.name + ' ' + s.status,
   })) });
+  if (agentCache.length) groups.push({ label: 'AGENTS', items: agentCache.map(a => ({
+    type: 'agent', tag: a.name.toUpperCase(), title: a.name, desc: a.description || 'specialist agent',
+    text: a.name, key: '\u21B5', hay: a.name + ' ' + (a.description || ''),
+  })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
   palItems = [];
@@ -3793,6 +3812,7 @@ setInterval(refresh, 2200);
 setInterval(updateTelemetry, 6000);
 setInterval(refreshServices, 10000);
 setInterval(refreshDashboard, 5000);
+setInterval(refreshAgents, 5000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {

@@ -12,6 +12,7 @@ from .modes import Mode, PERSONAS, parse_mode, strip_wake_word
 from .router import route
 from .services import ServiceRegistry, ServiceSpec
 from .dashboard import get_dashboard
+from .agents import get_orchestrator, AgentResult
 from .voice import PrintTTS
 
 _APPROVE = {"approve", "yes", "do it", "confirm", "go ahead", "yes do it"}
@@ -70,6 +71,12 @@ class Assistant:
         self.service_registry = ServiceRegistry()
         self._register_default_services()
         self.service_registry.start_poller()
+
+        # ---- Agent Orchestrator (V18 Phase 3) ----
+        self.orchestrator = get_orchestrator()
+        self._last_agent: str | None = None
+        self._last_agent_confidence: float = 0.0
+        self._agent_confidences: dict[str, float] = {}
 
     @property
     def persona(self):
@@ -243,9 +250,17 @@ class Assistant:
                 facts = ""
             if not facts:
                 facts = self.memory.facts_context()
-            if facts:
-                system = system + " " + facts
-            reply = self.brain.complete(system, user_text, self.mode)
+            ctx = {
+                "assistant": self,
+                "memory": self.memory,
+                "facts": facts,
+                "mode": self.mode.value,
+            }
+            result: AgentResult = self.orchestrator.orchestrate(user_text, ctx)
+            self._last_agent = result.agent
+            self._last_agent_confidence = result.confidence
+            self._agent_confidences[result.agent] = result.confidence
+            reply = result.text
 
         reply = self._due_prefix() + reply
         self.memory.log("assistant", reply, self.mode.value)
@@ -426,6 +441,35 @@ class Assistant:
             **spec.to_dict(),
             "uptime_seconds": uptime,
         }
+
+    # ---- Agent Orchestrator (V18 Phase 3) ----
+
+    def get_agent_roster(self) -> list[dict]:
+        """Return the current agent roster with status and confidence."""
+        orch = self.orchestrator
+        now = time.time()
+        roster = []
+        for name, agent in orch.agents.items():
+            roster.append({
+                "name": name,
+                "description": agent.description,
+                "last_handled": name == self._last_agent,
+                "confidence": self._agent_confidences.get(name, 0.0),
+                "timestamp": now,
+            })
+        # Router is always shown first
+        roster.insert(0, {
+            "name": "router",
+            "description": "Routes queries to specialist agents",
+            "last_handled": self._last_agent is not None,
+            "confidence": self._agent_confidences.get("router", 0.0),
+            "timestamp": now,
+        })
+        return roster
+
+    def get_last_agent(self) -> str | None:
+        """Return the name of the last agent that handled a query."""
+        return self._last_agent
 
     def _state_dashboard(self) -> dict:
         """Return a lightweight dashboard-state dict for the HUD widgets."""

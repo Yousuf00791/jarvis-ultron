@@ -174,6 +174,8 @@ _PAGE = """<!doctype html>
 <aside class="side-instrument" aria-hidden="true">
   <p class="rail-label">AUTONOMY</p>
   <p class="side-value" id="autonomyTag">CONFIRM</p>
+  <p class="rail-label">AGENT</p>
+  <p class="side-value" id="agentTag">GENERAL</p>
   <p class="rail-label">VOICE LINK</p>
   <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="rail-label">LINK RTT</p>
@@ -528,6 +530,12 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({"error": "service not found"}, 404)
                 else:
                     self._json(detail)
+            elif self.path == "/api/agents":
+                try:
+                    roster = assistant.get_agent_roster()
+                except Exception:
+                    roster = []
+                self._json({"agents": roster, "last": assistant.get_last_agent()})
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()

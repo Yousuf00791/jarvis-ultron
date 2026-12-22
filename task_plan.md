@@ -1,7 +1,7 @@
 # V18: Command Center Operations — Service Registry & Health Dashboard
 
 ## Goal
-Transform the HUD from a command line into a true command center by adding a live service registry with health polling, interactive health dashboard widgets, per-service detail views, and service control from the palette/head tools.
+Transform the HUD from a command line into a true command center by adding a live service registry with health polling, interactive health dashboard widgets, per-service detail views, multi-agent orchestrator, and service control from the palette/head tools.
 
 ## Phases
 
@@ -45,12 +45,28 @@ Transform the HUD from a command line into a true command center by adding a liv
 - Dashboard service list items open drawer on click
 - Escape closes drawer; closeOverlays() includes closeServiceDrawer()
 
-### Phase 3: Testing & Verification
+### Phase 2C: Not Applicable (merged into Phase 2A/2B)
+
+### Phase 3: Agent Router / Multi-Agent Supervisor
+**Status:** complete
+- Create `src/jarvis_ultron/agents.py` — BaseAgent, RouterAgent, ResearchAgent,
+  CodeAgent, AutomationAgent, GeneralAgent, Orchestrator singleton
+- RouterAgent classifies intent (research/code/automation/general) with confidence
+- Each specialist agent applies domain-specific system prompt
+- app.py — _handle() fallback uses orchestrator instead of direct brain.complete();
+  _last_agent, _last_agent_confidence, _agent_confidences tracked
+- get_agent_roster(), get_last_agent() methods for HUD
+- GET /api/agents — agent roster endpoint
+- AGENTS group added to command palette
+- AGENT tile added to side-instrument rail with color-coded agent names
+- Agent confidence tracked per-agent; router tracks last route
+
+### Phase 3 Testing & Verification
 **Status:** complete
 - All 71 unit tests pass
-- Service endpoints verified: GET /api/services/{name} detail, POST toggle_enable/toggle_auto_restart
-- Dashboard endpoint verified: GET /api/dashboard returns live health, services, jobs, reminders, tools, recent events
-- HUD running on port 8765 with V18 Phase 2B code
+- Agent endpoints verified: GET /api/agents returns roster; orchestrator routes
+  research/code/automation/general queries correctly
+- HUD running on port 8765 with V18 Phase 3 code
 
 ## Next Step
-V18 Phase 2B complete — ready for Phase 3 (agent router / multi-agent supervisor) or Phase 2C (mobile dashboard)
+V18 Phase 3 complete — ready for Phase 3B (agent detail view, tool approval per agent) or V19 planning

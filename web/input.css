@@ -429,6 +429,11 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .side-instrument .rail-label::after { background:linear-gradient(270deg,color-mix(in srgb,var(--c) 32%,transparent),transparent); }
 .side-value { margin:0 4px 0 0; text-align:right; font-family:var(--font-display); font-size:11px; font-weight:600;
   letter-spacing:.26em; color:var(--text); text-shadow:0 0 12px color-mix(in srgb,var(--c) 35%,transparent); }
+.agent-router { color:var(--color-thinking); text-shadow:0 0 12px color-mix(in srgb,var(--color-thinking) 35%,transparent); }
+.agent-research { color:var(--color-jarvis); text-shadow:0 0 12px color-mix(in srgb,var(--color-jarvis) 35%,transparent); }
+.agent-code { color:var(--color-friday); text-shadow:0 0 12px color-mix(in srgb,var(--color-friday) 35%,transparent); }
+.agent-automation { color:var(--color-ultron); text-shadow:0 0 12px color-mix(in srgb,var(--color-ultron) 35%,transparent); }
+.agent-general { color:var(--muted); text-shadow:0 0 8px color-mix(in srgb,var(--muted) 35%,transparent); }
 .link-bars { display:flex; align-items:flex-end; justify-content:flex-end; gap:3px; height:16px; margin:0 4px 0 0; }
 .link-bars i { width:3px; height:100%; border-radius:1px; transform-origin:bottom; transform:scaleY(var(--b,.4));
   background:linear-gradient(to top,color-mix(in srgb,var(--c) 35%,transparent),var(--c));
