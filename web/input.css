@@ -1255,6 +1255,59 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 .log-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .log-hint { font-size:8px; letter-spacing:.18em; color:var(--muted); white-space:nowrap; }
 
+/* ---- V18 Phase 2B: Service detail drawer ---- */
+.svc-drawer-content { display:flex; flex-direction:column; gap:14px; overflow-y:auto; max-height:calc(100vh - 200px); }
+.svc-empty { font-size:11px; letter-spacing:.12em; color:var(--muted); text-align:center; padding:40px 0; }
+.svc-header { display:flex; align-items:center; gap:12px; padding-bottom:8px; border-bottom:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.svc-name { font-family:var(--font-display); font-size:13px; font-weight:700; letter-spacing:.2em; color:#eef9ff; flex:1; }
+.svc-status-chip { font-size:8px; font-weight:600; letter-spacing:.14em; padding:3px 8px; border-radius:3px;
+  border:1px solid currentColor; flex:0 0 auto; }
+.svc-status-chip.status-online { color:var(--color-jarvis); background:color-mix(in srgb, var(--color-jarvis) 10%, transparent); }
+.svc-status-chip.status-offline { color:var(--color-ultron); background:color-mix(in srgb, var(--color-ultron) 10%, transparent); }
+.svc-status-chip.status-error { color:var(--color-ultron); background:color-mix(in srgb, var(--color-ultron) 10%, transparent); }
+.svc-detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+.svc-detail-row { display:flex; flex-direction:column; gap:4px; padding:6px 8px; border-radius:4px;
+  border:1px solid color-mix(in srgb, var(--c) 14%, transparent); background:color-mix(in srgb, var(--c) 4%, transparent); }
+.svc-detail-label { font-size:8px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase; }
+.svc-detail-value { font-family:var(--font-mono); font-size:11px; font-weight:600; color:#eef9ff; word-break:break-all; }
+.svc-detail-value.pid { font-size:10px; }
+.svc-actions { display:flex; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.svc-actions .svc-btn { flex:1; font:inherit; font-size:9px; font-weight:600; letter-spacing:.18em;
+  text-transform:uppercase; border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  border-radius:4px; padding:6px 10px; cursor:pointer;
+  background:color-mix(in srgb, var(--c) 6%, transparent); color:var(--c);
+  transition:all .16s ease; }
+.svc-actions .svc-btn:hover,.svc-actions .svc-btn:focus-visible { color:#fff;
+  border-color:color-mix(in srgb, var(--c) 55%, transparent);
+  background:color-mix(in srgb, var(--c) 14%, transparent);
+  box-shadow:0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+.svc-actions .svc-btn.start { border-color:color-mix(in srgb, var(--color-jarvis) 34%, transparent);
+  color:var(--color-jarvis); }
+.svc-actions .svc-btn.start:hover { background:color-mix(in srgb, var(--color-jarvis) 14%, transparent); }
+.svc-actions .svc-btn.stop { border-color:color-mix(in srgb, var(--color-ultron) 34%, transparent);
+  color:var(--color-ultron); }
+.svc-actions .svc-btn.stop:hover { background:color-mix(in srgb, var(--color-ultron) 14%, transparent); }
+.svc-actions .svc-btn.restart { border-color:color-mix(in srgb, var(--color-friday) 34%, transparent);
+  color:var(--color-friday); }
+.svc-actions .svc-btn.restart:hover { background:color-mix(in srgb, var(--color-friday) 14%, transparent); }
+.svc-actions .svc-btn.toggle { font-size:8px; padding:6px 8px; }
+.svc-toggle-row { display:flex; align-items:center; justify-content:space-between; padding:6px 8px;
+  border-radius:4px; background:color-mix(in srgb, var(--c) 4%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.svc-toggle-label { font-size:9px; letter-spacing:.12em; color:var(--muted); flex:1; }
+.svc-toggle-switch { position:relative; width:36px; height:18px; flex:0 0 auto; }
+.svc-toggle-switch input { opacity:0; width:0; height:0; }
+.svc-toggle-slider { position:absolute; cursor:pointer; inset:0; background:color-mix(in srgb, var(--c) 24%, transparent);
+  transition:.2s; border-radius:18px; border:1px solid color-mix(in srgb, var(--c) 42%, transparent); }
+.svc-toggle-slider:before { position:absolute; content:""; height:14px; width:14px; left:2px; bottom:2px;
+  background-color:var(--c); transition:.2s; border-radius:50%; }
+.svc-toggle-switch input:checked + .svc-toggle-slider { background:color-mix(in srgb, var(--c) 46%, transparent); }
+.svc-toggle-switch input:checked + .svc-toggle-slider:before { transform:translateX(18px); }
+.svc-output { font-family:var(--font-mono); font-size:9px; color:var(--muted);
+  background:color-mix(in srgb, #000, 40%); border:1px solid color-mix(in srgb, var(--c) 12%, transparent);
+  border-radius:4px; padding:8px; max-height:120px; overflow-y:auto; }
+.svc-output.empty { color:var(--muted); font-style:italic; text-align:center; padding:20px 0; }
+
 /* Idle directive prompts sit in the deck flow, never as a second hero. */
 .standby { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; padding:12px 4px 2px; }
 .standby.hidden { display:none; }

@@ -383,7 +383,8 @@ class Assistant:
         return self.service_registry.list_services()
 
     def service_action(self, name: str, action: str) -> dict:
-        """Perform an action on a service: start, stop, restart, poll, or delete."""
+        """Perform an action on a service: start, stop, restart, poll, delete,
+        toggle-enable, or toggle-auto-restart."""
         if action == "start":
             return self.service_registry.start(name)
         elif action == "stop":
@@ -397,8 +398,34 @@ class Assistant:
             if ok:
                 return {"deleted": True, "name": name}
             return {"error": f"service not found: {name}"}, 404
+        elif action == "toggle_enable":
+            spec = self.service_registry.get(name)
+            if spec is None:
+                return {"error": f"service not found: {name}"}, 404
+            spec.enabled = not spec.enabled
+            return {"enabled": spec.enabled, "name": name}
+        elif action == "toggle_auto_restart":
+            spec = self.service_registry.get(name)
+            if spec is None:
+                return {"error": f"service not found: {name}"}, 404
+            spec.auto_restart = not spec.auto_restart
+            return {"auto_restart": spec.auto_restart, "name": name}
         else:
             return {"error": f"unknown action: {action}"}, 400
+
+    def get_service_detail(self, name: str) -> dict | None:
+        """Return detailed info for a single service including runtime metrics."""
+        spec = self.service_registry.get(name)
+        if spec is None:
+            return None
+        # Compute uptime from session start if process is running
+        uptime = None
+        if spec.pid is not None and spec.status == "online":
+            uptime = time.time() - getattr(self, "_session_start", time.time())
+        return {
+            **spec.to_dict(),
+            "uptime_seconds": uptime,
+        }
 
     def _state_dashboard(self) -> dict:
         """Return a lightweight dashboard-state dict for the HUD widgets."""

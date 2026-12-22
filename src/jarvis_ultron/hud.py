@@ -354,6 +354,17 @@ _PAGE = """<!doctype html>
   </div>
 </aside>
 
+<!-- V18 Phase 2B: Service detail drawer -->
+<aside id="serviceDrawer" class="mem-drawer" aria-label="Service detail" hidden>
+  <div class="mem-head">
+    <p class="rail-label" id="svcDrawerTitle">SERVICE DETAIL</p>
+    <button type="button" class="head-btn" id="svcDrawerClose">CLOSE</button>
+  </div>
+  <div id="svcDrawerContent" class="svc-drawer-content">
+    <div class="svc-empty">select a service</div>
+  </div>
+</aside>
+
 <script src="/static/gsap.min.js"></script>
 <script src="/static/sw.js"></script>
 <script type="module" src="/static/hud.js"></script>
@@ -504,6 +515,19 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     payload = {}
                 self._json(payload)
+            elif self.path.startswith("/api/services/"):
+                name = self.path.split("/api/services/")[1]
+                if not name:
+                    self._json({"error": "service name required"}, 400)
+                    return
+                try:
+                    detail = assistant.get_service_detail(name)
+                except Exception:
+                    detail = None
+                if detail is None:
+                    self._json({"error": "service not found"}, 404)
+                else:
+                    self._json(detail)
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()

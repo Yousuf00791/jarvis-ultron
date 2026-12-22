@@ -1133,7 +1133,7 @@ function paintServiceHealth() {
   serviceCache.forEach(s => {
     const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'alert' : 'warn';
     html += '<div class="hq-chip hq-service" data-name="' + s.name + '" ' +
-      'onclick="serviceAction(\'' + s.name.replace(/'/g, "\\'") + '\', \'restart\')" ' +
+      'onclick="openServiceDrawer(\'' + s.name.replace(/'/g, "\\'") + '\')" ' +
       'title="' + (s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
       '<span class="hq-chip-dot ' + cls + '"></span>' +
       '<span class="hq-chip-name">' + s.name + '</span>' +
@@ -1142,6 +1142,124 @@ function paintServiceHealth() {
   });
   container.innerHTML = html;
 }
+
+/* ---- V18 Phase 2B: Service detail drawer ---- */
+let currentService = null;
+
+async function fetchServiceDetail(name) {
+  try {
+    const d = await fetchJson('/api/services/' + encodeURIComponent(name), {}, 5000);
+    return d;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function openServiceDrawer(name) {
+  const drawer = document.getElementById('serviceDrawer');
+  const content = document.getElementById('svcDrawerContent');
+  const title = document.getElementById('svcDrawerTitle');
+  if (!drawer || !content) return;
+  currentService = name;
+  content.innerHTML = '<div class="svc-empty">loading…</div>';
+  drawer.hidden = false;
+  drawer.classList.add('open');
+  try {
+    const svc = await fetchServiceDetail(name);
+    if (!svc) {
+      content.innerHTML = '<div class="svc-empty">service not found</div>';
+      return;
+    }
+    renderServiceDetail(svc);
+  } catch (e) {
+    content.innerHTML = '<div class="svc-empty">error loading service</div>';
+  }
+  if (title) title.textContent = 'SERVICE // ' + name.toUpperCase();
+}
+
+function closeServiceDrawer() {
+  const drawer = document.getElementById('serviceDrawer');
+  if (drawer) {
+    drawer.hidden = true;
+    drawer.classList.remove('open');
+  }
+  currentService = null;
+}
+
+function renderServiceDetail(svc) {
+  const content = document.getElementById('svcDrawerContent');
+  if (!content) return;
+  const statusCls = 'status-' + (svc.status || 'offline');
+  const isOnline = svc.status === 'online';
+  const uptime = svc.uptime_seconds != null ? formatUptime(svc.uptime_seconds) : '—';
+  const pid = svc.pid != null ? svc.pid : '—';
+  const lastCheck = svc.last_check != null ? new Date(svc.last_check * 1000).toLocaleTimeString() : '—';
+  const restartCount = svc.restart_count != null ? svc.restart_count : 0;
+  const errorMsg = svc.error_message || '';
+  const enabled = svc.enabled !== false;
+  const autoRestart = svc.auto_restart === true;
+
+  content.innerHTML = '' +
+    '<div class="svc-header">' +
+    '<span class="svc-name">' + escapeHtml(svc.name) + '</span>' +
+    '<span class="svc-status-chip status-' + statusCls + '">' + (svc.status || 'unknown').toUpperCase() + '</span>' +
+    '</div>' +
+    '<div class="svc-detail-grid">' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Status</span><span class="svc-detail-value">' + (svc.status || 'unknown') + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">PID</span><span class="svc-detail-value pid">' + pid + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Uptime</span><span class="svc-detail-value">' + uptime + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Restarts</span><span class="svc-detail-value">' + restartCount + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Interval</span><span class="svc-detail-value">' + (svc.interval || 0) + 's</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Last Check</span><span class="svc-detail-value">' + lastCheck + '</span></div>' +
+    '</div>' +
+    (errorMsg ? '<div class="svc-detail-row"><span class="svc-detail-label">Error</span><span class="svc-detail-value" style="color:var(--color-ultron)">' + escapeHtml(errorMsg) + '</span></div>' : '') +
+    '<div class="svc-toggle-row">' +
+    '<span class="svc-toggle-label">Enabled</span>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleEnabled" ' + (enabled ? 'checked' : '') + ' onchange="serviceToggle(\'' + svc.name.replace(/'/g, "\\'") + '\', \'enabled\')"><div class="svc-toggle-slider"></div></div>' +
+    '</div>' +
+    '<div class="svc-toggle-row">' +
+    '<span class="svc-toggle-label">Auto Restart</span>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleAutoRestart" ' + (autoRestart ? 'checked' : '') + ' onchange="serviceToggle(\'' + svc.name.replace(/'/g, "\\'") + '\', \'auto_restart\')"><div class="svc-toggle-slider"></div></div>' +
+    '</div>' +
+    '<div class="svc-actions">' +
+    '<button class="svc-btn ' + (isOnline ? 'stop' : 'start') + '" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'' + (isOnline ? 'stop' : 'start') + '\')">' + (isOnline ? 'STOP' : 'START') + '</button>' +
+    '<button class="svc-btn restart" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'restart\')">RESTART</button>' +
+    '<button class="svc-btn toggle" onclick="closeServiceDrawer(); toast(\'sys\', \'Service drawer closed\')">CLOSE</button>' +
+    '</div>' +
+    (errorMsg ? '<div class="svc-output">' + escapeHtml(errorMsg) + '</div>' : '<div class="svc-output empty">no output</div>');
+}
+
+function formatUptime(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  return (h > 0 ? h + 'h ' : '') + (m > 0 ? m + 'm ' : '') + s + 's';
+}
+
+window.serviceToggle = async function(name, field) {
+  const action = field === 'enabled' ? 'toggle_enable' : 'toggle_auto_restart';
+  try {
+    const d = await fetchJson('/api/services', {
+      method: 'POST',
+      body: JSON.stringify({ name: name, action: action }),
+    }, 8000);
+    if (d.error) {
+      toast('alert', 'Toggle failed: ' + d.error);
+    } else {
+      toast('success', field + ' ' + (d[field] !== false ? 'ON' : 'OFF'));
+    }
+    await refreshServices();
+    if (currentService === name) {
+      const svc = await fetchServiceDetail(name);
+      if (svc) renderServiceDetail(svc);
+    }
+  } catch (e) {
+    toast('alert', 'Toggle error: ' + e.message);
+  }
+};
+
+window.closeServiceDrawer = closeServiceDrawer;
+window.openServiceDrawer = openServiceDrawer;
 
 /* ---- V18 Phase 2A: Live dashboard widgets ---- */
 let dashboardCache = null;
@@ -1191,7 +1309,7 @@ function paintDashboardServices(s) {
   }
   list.innerHTML = items.map(svc => {
     const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'alert' : 'warn';
-    return '<div class="dash-svc-item" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'restart\')" ' +
+    return '<div class="dash-svc-item" onclick="openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')" ' +
       'title="' + (svc.description || '') + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
       '<span class="dash-svc-name">' + svc.name + '</span>' +
@@ -2210,6 +2328,9 @@ logCopyBtn && (logCopyBtn.onclick = async () => {
   notice(ok ? 'LOG COPIED - ' + rows.length + ' EVENTS' : 'COPY BLOCKED - clipboard unavailable',
     ok ? 'Event log copied. ' + rows.length + ' events.' : 'Copy blocked. Clipboard unavailable.');
 });
+
+const svcDrawerClose = document.getElementById('svcDrawerClose');
+svcDrawerClose && (svcDrawerClose.onclick = closeServiceDrawer);
 
 /* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
 const trendData = { mem: [], lat: [], fps: [] };
@@ -3328,6 +3449,7 @@ function closeOverlays() {
   setLogs(false);
   setPalette(false);
   setNotify(false);
+  closeServiceDrawer();
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
