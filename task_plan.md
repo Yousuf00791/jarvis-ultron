@@ -1,72 +1,77 @@
-# V18: Command Center Operations — Service Registry & Health Dashboard
+# V18: Command Center Operations — Service Registry & Health Dashboard (COMPLETE)
+# V19: Agent Detail View & Per-Agent Tool Approval (IN PROGRESS)
 
-## Goal
-Transform the HUD from a command line into a true command center by adding a live service registry with health polling, interactive health dashboard widgets, per-service detail views, multi-agent orchestrator, and service control from the palette/head tools.
-
-## Phases
+## V18 Phases (all complete)
 
 ### Phase 1: Service Registry Backend
 **Status:** complete
-- Create `src/jarvis_ultron/services.py` — ServiceRegistry class with health polling, start/stop/restart/delete
-- Add service endpoints to `app.py` (GET /api/services, POST /api/services/{name}/{action})
-- Add service endpoints to `hud.py` (GET /api/services, POST /api/services, DELETE /api/services/{name})
-- Add service health polling to `refreshServices()` + `paintServiceHealth()` in `hud.js`
+- `src/jarvis_ultron/services.py` — ServiceRegistry with health polling, start/stop/restart/delete
+- Service endpoints: GET /api/services, POST /api/services/{name}/{action}, DELETE /api/services/{name}
+- Service health polling in `refreshServices()` + `paintServiceHealth()` in `hud.js`
 
 ### Phase 2: Service Dashboard UI
 **Status:** complete
-- Add service health grid to health quadrant (SERVICES tile with live status dots)
-- Add SERVICES group to command palette (Ctrl+K)
-- Add service restart/stop/start actions via serviceAction() from palette/tiles
+- Service health grid in health quadrant (SERVICES tile with live status dots)
+- SERVICES group in command palette (Ctrl+K)
+- Service restart/stop/start actions via serviceAction()
 - CSS: .hq-service-grid, .hq-service, .hq-chip-dot ok/warn/alert states
 
 ### Phase 2A: Live Dashboard Widgets & Action Feedback
 **Status:** complete
-- Create `src/jarvis_ultron/dashboard.py` — DashboardStore with health aggregation,
-  service/job/reminder/tool counts, recent activity feed, cached payload
+- `src/jarvis_ultron/dashboard.py` — DashboardStore with health aggregation
 - GET /api/dashboard — full dashboard widget payload
-- Dashboard HTML grid: health donuts (CPU/MEM/DISK), services strip, jobs list,
-  reminders list, recent activity feed, tool risk summary
+- Dashboard grid: health donuts (CPU/MEM/DISK), services strip, jobs, reminders, recent activity, tool summary
 - Toast notification system for all chip/button actions
-- Orb reacts to system state: color shifts (green/amber/red) by service health,
-  pulse/morph by CPU/memory load
-- All quick chips show toast feedback on click
+- Orb reacts to system state: color shifts by service health, pulse/morph by CPU/mem
+- All quick chips show toast feedback
 - logEvent feeds dashboard recent-activity widget
-- refreshDashboard polls every 5s, integrated into updateTelemetry loop
+- refreshDashboard polls every 5s
 
 ### Phase 2B: Per-Service Detail View
 **Status:** complete
-- GET /api/services/{name} — single service detail endpoint with uptime, PID, error message
-- POST /api/services toggle_enable / toggle_auto_restart actions
-- app.py: get_service_detail() method, _session_start tracked
-- Service detail drawer HTML (#serviceDrawer) with header, detail grid, toggle switches, action buttons
+- GET /api/services/{name} — service detail with uptime, PID, error message
+- POST /api/services toggle_enable / toggle_auto_restart
+- app.py: get_service_detail(), _session_start tracked
+- Service detail drawer (#serviceDrawer) with detail grid, toggle switches, action buttons
 - CSS: .svc-drawer-content, .svc-detail-grid, .svc-toggle-switch, .svc-actions, .svc-output
-- JS: openServiceDrawer(), closeServiceDrawer(), renderServiceDetail(), fetchServiceDetail(),
-  serviceToggle(), formatUptime(), service chips open drawer instead of restart-only
-- Dashboard service list items open drawer on click
-- Escape closes drawer; closeOverlays() includes closeServiceDrawer()
-
-### Phase 2C: Not Applicable (merged into Phase 2A/2B)
+- JS: openServiceDrawer(), closeServiceDrawer(), renderServiceDetail(), serviceToggle()
+- Service chips open drawer instead of restart-only
 
 ### Phase 3: Agent Router / Multi-Agent Supervisor
 **Status:** complete
-- Create `src/jarvis_ultron/agents.py` — BaseAgent, RouterAgent, ResearchAgent,
-  CodeAgent, AutomationAgent, GeneralAgent, Orchestrator singleton
-- RouterAgent classifies intent (research/code/automation/general) with confidence
-- Each specialist agent applies domain-specific system prompt
-- app.py — _handle() fallback uses orchestrator instead of direct brain.complete();
-  _last_agent, _last_agent_confidence, _agent_confidences tracked
-- get_agent_roster(), get_last_agent() methods for HUD
+- `src/jarvis_ultron/agents.py` — RouterAgent, ResearchAgent, CodeAgent, AutomationAgent, GeneralAgent, Orchestrator
+- Router classifies intent (research/code/automation/general) with confidence
+- app.py: _handle() uses orchestrator.orchestrate(); tracks _last_agent, _agent_confidences
+- get_agent_roster(), get_last_agent() methods
 - GET /api/agents — agent roster endpoint
-- AGENTS group added to command palette
-- AGENT tile added to side-instrument rail with color-coded agent names
-- Agent confidence tracked per-agent; router tracks last route
+- AGENTS group in command palette
+- AGENT tile in side-instrument rail with color-coded agent names
 
-### Phase 3 Testing & Verification
-**Status:** complete
+## V19 Phase 1: Agent Detail View & Per-Agent Tool Approval (IN PROGRESS)
+
+### Backend
+- `src/jarvis_ultron/agents.py` — Added AgentResult.reasoning_trace, pending_tools, timestamp fields
+- Orchestrator: _history per agent, _pending_tools per agent, add_pending_tool(), get_pending_tools(),
+  approve_tool(), deny_tool(), get_agent_detail(), get_all_agent_history()
+- app.py: get_agent_detail(), get_pending_tools(), approve_pending_tool(), deny_pending_tool() methods
+- hud.py: GET /api/agents/{name}, GET /api/pending-tools, POST /api/pending-tools/{id}/approve, POST /api/pending-tools/{id}/deny
+
+### Frontend
+- Agent detail drawer (#agentDrawer) with header, confidence badge, recent history, pending tools
+- CSS: .agt-drawer-content, .agt-history, .agt-pending, .agt-pending-item, .agt-pending-actions
+- JS: openAgentDrawer(), closeAgentDrawer(), renderAgentDetail(), fetchAgentDetail(),
+  approvePendingTool(), denyPendingTool(), loadPendingTools(), refreshPendingTools()
+- AGENT items in command palette open agent drawer
+- Agent tag in side-instrument shows pending tool count badge
+- closeOverlays() includes closeAgentDrawer()
+
+### Testing
 - All 71 unit tests pass
-- Agent endpoints verified: GET /api/agents returns roster; orchestrator routes
-  research/code/automation/general queries correctly
-- HUD running on port 8765 with V18 Phase 3 code
+- Agent detail endpoint verified: /api/agents/code returns history, confidence, pending tools
+- Pending tools endpoint verified: /api/pending-tools returns pending approvals
+- Agent drawer opens/closes correctly
+- Approve/deny pending tools via API
 
 ## Next Step
-V18 Phase 3 complete — ready for Phase 3B (agent detail view, tool approval per agent) or V19 planning
+V19 Phase 1 complete — ready for V19 Phase 2 (workflow chaining: agent A output → agent B input)
+or V19 Phase 3 (real brain integration with Ollama/OpenRouter)

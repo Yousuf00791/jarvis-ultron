@@ -367,6 +367,17 @@ _PAGE = """<!doctype html>
   </div>
 </aside>
 
+<!-- V19 Phase 1: Agent detail drawer -->
+<aside id="agentDrawer" class="mem-drawer" aria-label="Agent detail" hidden>
+  <div class="mem-head">
+    <p class="rail-label" id="agtDrawerTitle">AGENT DETAIL</p>
+    <button type="button" class="head-btn" id="agtDrawerClose">CLOSE</button>
+  </div>
+  <div id="agtDrawerContent" class="agt-drawer-content">
+    <div class="agt-empty">select an agent</div>
+  </div>
+</aside>
+
 <script src="/static/gsap.min.js"></script>
 <script src="/static/sw.js"></script>
 <script type="module" src="/static/hud.js"></script>
@@ -536,6 +547,52 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     roster = []
                 self._json({"agents": roster, "last": assistant.get_last_agent()})
+            elif self.path.startswith("/api/agents/"):
+                name = self.path.split("/api/agents/")[1]
+                if not name:
+                    self._json({"error": "agent name required"}, 400)
+                    return
+                try:
+                    detail = assistant.get_agent_detail(name)
+                except Exception:
+                    detail = None
+                if detail is None:
+                    self._json({"error": "agent not found"}, 404)
+                else:
+                    self._json(detail)
+            elif self.path == "/api/pending-tools":
+                try:
+                    agent_name = None
+                    # Parse query string for optional agent filter
+                    if "?" in self.path:
+                        qs = self.path.split("?", 1)[1]
+                        for part in qs.split("&"):
+                            if part.startswith("agent="):
+                                agent_name = part.split("=", 1)[1]
+                    pending = assistant.get_pending_tools(agent_name)
+                except Exception:
+                    pending = []
+                self._json({"pending": pending})
+            elif self.path.startswith("/api/pending-tools/") and self.path.endswith("/approve"):
+                pending_id = self.path.split("/api/pending-tools/")[1].split("/")[0]
+                try:
+                    result = assistant.approve_pending_tool(pending_id)
+                except Exception:
+                    result = {"error": "approve failed"}, 500
+                if isinstance(result, tuple):
+                    self._json(result[0], result[1])
+                else:
+                    self._json(result)
+            elif self.path.startswith("/api/pending-tools/") and self.path.endswith("/deny"):
+                pending_id = self.path.split("/api/pending-tools/")[1].split("/")[0]
+                try:
+                    result = assistant.deny_pending_tool(pending_id)
+                except Exception:
+                    result = {"error": "deny failed"}, 500
+                if isinstance(result, tuple):
+                    self._json(result[0], result[1])
+                else:
+                    self._json(result)
             elif self.path == "/api/audit/log":
                 try:
                     audit = assistant.get_audit_log()

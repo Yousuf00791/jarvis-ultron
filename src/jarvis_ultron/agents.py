@@ -30,6 +30,9 @@ class AgentResult:
     reasoning: str = ""
     tools_used: list[str] = field(default_factory=list)
     duration_ms: float = 0.0
+    reasoning_trace: str = ""
+    pending_tools: list[dict] = field(default_factory=list)
+    timestamp: float = field(default_factory=time.time)
 
 
 class BaseAgent:
@@ -287,6 +290,13 @@ class Orchestrator:
             "automation": AutomationAgent(),
             "general": GeneralAgent(),
         }
+        self._history: dict[str, list[AgentResult]] = {
+            name: [] for name in self.agents
+        }
+        self._pending_tools: dict[str, list[dict]] = {
+            name: [] for name in self.agents
+        }
+        self._max_history: int = 50
 
     def orchestrate(self, text: str, ctx: dict) -> AgentResult:
         """Route text to the best agent and return its result."""
@@ -305,7 +315,96 @@ class Orchestrator:
         result = agent.run(text, ctx)
         # Annotate with routing info
         result.reasoning = f"router → {domain} ({route_conf:.2f}) · {result.reasoning}"
+        result.timestamp = time.time()
+
+        # Store in per-agent history
+        agent_name = result.agent
+        if agent_name not in self._history:
+            self._history[agent_name] = []
+        self._history[agent_name].append(result)
+        if len(self._history[agent_name]) > self._max_history:
+            self._history[agent_name] = self._history[agent_name][-self._max_history:]
+
         return result
+
+    def get_agent_history(self, agent_name: str, limit: int = 20) -> list[AgentResult]:
+        """Return recent results for a specific agent."""
+        return self._history.get(agent_name, [])[-limit:]
+
+    def get_all_agent_history(self) -> dict[str, list[AgentResult]]:
+        """Return recent results for all agents."""
+        return {name: hist[-10:] for name, hist in self._history.items()}
+
+    def add_pending_tool(self, agent_name: str, tool_name: str, args: dict,
+                         reason: str) -> str:
+        """Register a pending tool approval for an agent. Returns a pending id."""
+        import uuid
+        pending_id = str(uuid.uuid4())[:8]
+        entry = {
+            "id": pending_id,
+            "agent": agent_name,
+            "tool": tool_name,
+            "args": args,
+            "reason": reason,
+            "timestamp": time.time(),
+            "status": "pending",
+        }
+        if agent_name not in self._pending_tools:
+            self._pending_tools[agent_name] = []
+        self._pending_tools[agent_name].append(entry)
+        return pending_id
+
+    def get_pending_tools(self, agent_name: str | None = None) -> list[dict]:
+        """Return pending tool approvals, optionally filtered by agent."""
+        if agent_name:
+            return [t for t in self._pending_tools.get(agent_name, [])
+                    if t["status"] == "pending"]
+        return [t for hist in self._pending_tools.values()
+                for t in hist if t["status"] == "pending"]
+
+    def approve_tool(self, pending_id: str) -> bool:
+        """Approve a pending tool by id."""
+        for hist in self._pending_tools.values():
+            for t in hist:
+                if t["id"] == pending_id:
+                    t["status"] = "approved"
+                    return True
+        return False
+
+    def deny_tool(self, pending_id: str) -> bool:
+        """Deny a pending tool by id."""
+        for hist in self._pending_tools.values():
+            for t in hist:
+                if t["id"] == pending_id:
+                    t["status"] = "denied"
+                    return True
+        return False
+
+    def get_agent_detail(self, agent_name: str) -> dict | None:
+        """Return detailed info for a single agent including history and pending tools."""
+        if agent_name not in self.agents and agent_name != "router":
+            return None
+        agent = self.agents.get(agent_name)
+        history = self.get_agent_history(agent_name, limit=20)
+        pending = self.get_pending_tools(agent_name)
+        return {
+            "name": agent_name,
+            "description": agent.description if agent else "Routes queries to specialist agents",
+            "total_handled": len(self._history.get(agent_name, [])),
+            "recent_history": [
+                {
+                    "ts": r.timestamp,
+                    "text": r.text[:200],
+                    "confidence": r.confidence,
+                    "reasoning": r.reasoning,
+                    "tools_used": r.tools_used,
+                    "duration_ms": r.duration_ms,
+                }
+                for r in history
+            ],
+            "pending_tools": pending,
+        }
+
 
 
 # Singleton

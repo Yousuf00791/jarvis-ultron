@@ -467,6 +467,28 @@ class Assistant:
         })
         return roster
 
+    def get_agent_detail(self, name: str) -> dict | None:
+        """Return detailed info for a single agent including history and pending tools."""
+        return self.orchestrator.get_agent_detail(name)
+
+    def get_pending_tools(self, agent_name: str | None = None) -> list[dict]:
+        """Return pending tool approvals, optionally filtered by agent."""
+        return self.orchestrator.get_pending_tools(agent_name)
+
+    def approve_pending_tool(self, pending_id: str) -> dict:
+        """Approve a pending tool by id."""
+        ok = self.orchestrator.approve_tool(pending_id)
+        if ok:
+            return {"approved": True, "id": pending_id}
+        return {"error": "pending tool not found"}, 404
+
+    def deny_pending_tool(self, pending_id: str) -> dict:
+        """Deny a pending tool by id."""
+        ok = self.orchestrator.deny_tool(pending_id)
+        if ok:
+            return {"denied": True, "id": pending_id}
+        return {"error": "pending tool not found"}, 404
+
     def get_last_agent(self) -> str | None:
         """Return the name of the last agent that handled a query."""
         return self._last_agent

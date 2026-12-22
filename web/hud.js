@@ -1158,6 +1158,8 @@ function paintAgentTag(lastAgent) {
   const name = (lastAgent || 'general').toUpperCase();
   tag.textContent = name;
   tag.className = 'side-value agent-' + (lastAgent || 'general');
+  tag.dataset.agentCls = 'agent-' + (lastAgent || 'general');
+  if (!tag.dataset.base) tag.dataset.base = name;
 }
 
 async function fetchServiceDetail(name) {
@@ -1300,6 +1302,161 @@ window.serviceToggle = async function(name, field) {
 
 window.closeServiceDrawer = closeServiceDrawer;
 window.openServiceDrawer = openServiceDrawer;
+
+/* ---- V19 Phase 1: Agent detail drawer ---- */
+let agentDetailCache = {};
+
+async function fetchAgentDetail(name) {
+  try {
+    const d = await fetchJson('/api/agents/' + encodeURIComponent(name), {}, 5000);
+    return d;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function openAgentDrawer(name) {
+  const drawer = document.getElementById('agentDrawer');
+  const content = document.getElementById('agtDrawerContent');
+  const title = document.getElementById('agtDrawerTitle');
+  if (!drawer || !content) return;
+  content.innerHTML = '<div class="agt-empty">loading…</div>';
+  drawer.hidden = false;
+  drawer.classList.add('open');
+  try {
+    const agt = await fetchAgentDetail(name);
+    if (!agt) {
+      content.innerHTML = '<div class="agt-empty">agent not found</div>';
+      return;
+    }
+    renderAgentDetail(agt);
+  } catch (e) {
+    content.innerHTML = '<div class="agt-empty">error loading agent</div>';
+  }
+  if (title) title.textContent = 'AGENT // ' + name.toUpperCase();
+}
+
+function closeAgentDrawer() {
+  const drawer = document.getElementById('agentDrawer');
+  if (drawer) {
+    drawer.hidden = true;
+    drawer.classList.remove('open');
+  }
+}
+
+function renderAgentDetail(agt) {
+  const content = document.getElementById('agtDrawerContent');
+  if (!content) return;
+  const confCls = 'agt-' + (agt.name || 'general');
+  const confColor = agt.name === 'research' ? 'var(--color-jarvis)' :
+    agt.name === 'code' ? 'var(--color-friday)' :
+    agt.name === 'automation' ? 'var(--color-ultron)' : 'var(--muted)';
+
+  let historyHtml = '';
+  if (agt.recent_history && agt.recent_history.length) {
+    historyHtml = agt.recent_history.map(h => {
+      const ts = h.ts ? new Date(h.ts * 1000).toLocaleTimeString() : '--:--:--';
+      const tools = h.tools_used && h.tools_used.length ? h.tools_used.join(', ') : '—';
+      return '<div class="agt-history-item">' +
+        '<div class="agt-history-ts">' + ts + '</div>' +
+        '<div class="agt-history-text">' + escapeHtml(h.text) + '</div>' +
+        '<div class="agt-history-reasoning">' + escapeHtml(h.reasoning) + '</div>' +
+        '<div class="agt-history-tools">tools: ' + escapeHtml(tools) + '</div>' +
+        '<div class="agt-history-duration">' + (h.duration_ms ? Math.round(h.duration_ms) + 'ms' : '—') + '</div>' +
+        '</div>';
+    }).join('');
+  } else {
+    historyHtml = '<div class="agt-empty">no history yet</div>';
+  }
+
+  let pendingHtml = '';
+  if (agt.pending_tools && agt.pending_tools.length) {
+    pendingHtml = '<div class="agt-pending">' +
+      agt.pending_tools.map(p => {
+        return '<div class="agt-pending-item">' +
+          '<span class="agt-pending-tool">' + escapeHtml(p.tool) + '</span>' +
+          '<span class="agt-pending-reason">' + escapeHtml(p.reason) + '</span>' +
+          '<div class="agt-pending-actions">' +
+          '<button class="approve" onclick="approvePendingTool(\'' + p.id.replace(/'/g, "\\'") + '\')">APPROVE</button>' +
+          '<button class="deny" onclick="denyPendingTool(\'' + p.id.replace(/'/g, "\\'") + '\')">DENY</button>' +
+          '</div>' +
+          '</div>';
+      }).join('') + '</div>';
+  }
+
+  content.innerHTML = '' +
+    '<div class="agt-header">' +
+    '<span class="agt-name">' + escapeHtml(agt.name) + '</span>' +
+    '<span class="agt-confidence" style="color:' + confColor + '">' + (agt.confidence ? Math.round(agt.confidence * 100) + '%' : '—') + '</span>' +
+    '</div>' +
+    '<div class="agt-detail-row"><span>Total handled</span><b>' + (agt.total_handled || 0) + '</b></div>' +
+    '<div class="agt-history">' +
+    '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">RECENT HANDLINGS</div>' +
+    historyHtml +
+    '</div>' +
+    pendingHtml;
+}
+
+async function loadPendingTools() {
+  try {
+    const d = await fetchJson('/api/pending-tools', {}, 5000);
+    return d.pending || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+window.approvePendingTool = async function(id) {
+  try {
+    const d = await fetchJson('/api/pending-tools/' + encodeURIComponent(id) + '/approve', {
+      method: 'POST',
+    }, 5000);
+    if (d.error) {
+      toast('alert', 'Approve failed: ' + d.error);
+    } else {
+      toast('success', 'Tool approved');
+    }
+    // Re-render current agent drawer if open
+    const drawer = document.getElementById('agentDrawer');
+    if (!drawer.hidden) {
+      const title = document.getElementById('agtDrawerTitle');
+      const name = title ? title.textContent.replace('AGENT // ', '').toLowerCase() : null;
+      if (name) {
+        const agt = await fetchAgentDetail(name);
+        if (agt) renderAgentDetail(agt);
+      }
+    }
+  } catch (e) {
+    toast('alert', 'Approve error: ' + e.message);
+  }
+};
+
+window.denyPendingTool = async function(id) {
+  try {
+    const d = await fetchJson('/api/pending-tools/' + encodeURIComponent(id) + '/deny', {
+      method: 'POST',
+    }, 5000);
+    if (d.error) {
+      toast('alert', 'Deny failed: ' + d.error);
+    } else {
+      toast('success', 'Tool denied');
+    }
+    const drawer = document.getElementById('agentDrawer');
+    if (!drawer.hidden) {
+      const title = document.getElementById('agtDrawerTitle');
+      const name = title ? title.textContent.replace('AGENT // ', '').toLowerCase() : null;
+      if (name) {
+        const agt = await fetchAgentDetail(name);
+        if (agt) renderAgentDetail(agt);
+      }
+    }
+  } catch (e) {
+    toast('alert', 'Deny error: ' + e.message);
+  }
+};
+
+window.closeAgentDrawer = closeAgentDrawer;
+window.openAgentDrawer = openAgentDrawer;
 
 /* ---- V18 Phase 2A: Live dashboard widgets ---- */
 let dashboardCache = null;
@@ -1470,7 +1627,23 @@ async function updateTelemetry() {
     await refreshServices();
     await refreshDashboard();
     await refreshAgents();
+    await refreshPendingTools();
   } catch (e) { /* non-critical */ }
+}
+
+let pendingToolCount = 0;
+
+async function refreshPendingTools() {
+  const d = await fetchJson('/api/pending-tools', {}, 5000).catch(() => ({ pending: [] }));
+  const pending = d.pending || [];
+  pendingToolCount = pending.length;
+  const tag = document.getElementById('agentTag');
+  if (tag) {
+    const base = tag.dataset.base || tag.textContent.replace(/ \u2022.*/, '');
+    if (!tag.dataset.base) tag.dataset.base = base;
+    tag.textContent = pendingToolCount ? base + ' • ' + pendingToolCount + ' PENDING' : base;
+    tag.className = 'side-value ' + (pendingToolCount ? 'alert' : '') + ' ' + (tag.dataset.agentCls || 'agent-general');
+  }
 }
 
 async function sendChat() {
@@ -2346,6 +2519,8 @@ logCopyBtn && (logCopyBtn.onclick = async () => {
 
 const svcDrawerClose = document.getElementById('svcDrawerClose');
 svcDrawerClose && (svcDrawerClose.onclick = closeServiceDrawer);
+const agtDrawerClose = document.getElementById('agtDrawerClose');
+agtDrawerClose && (agtDrawerClose.onclick = closeAgentDrawer);
 
 /* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
 const trendData = { mem: [], lat: [], fps: [] };
@@ -2958,6 +3133,8 @@ function execPaletteItem(item) {
     sendChat();
   } else if (item.type === 'job') {
     delete_job(parseInt(item.dataset.id || '0', 10));
+  } else if (item.type === 'agent') {
+    openAgentDrawer(item.text);
   }
 }
 
@@ -3469,6 +3646,7 @@ function closeOverlays() {
   setPalette(false);
   setNotify(false);
   closeServiceDrawer();
+  closeAgentDrawer();
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();

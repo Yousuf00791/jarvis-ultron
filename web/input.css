@@ -1240,6 +1240,38 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   box-shadow:0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
 
 
+/* ---- V19 Phase 1: Agent detail drawer ---- */
+.agt-drawer-content { display:flex; flex-direction:column; gap:14px; overflow-y:auto; max-height:calc(100vh - 200px); }
+.agt-empty { font-size:11px; letter-spacing:.12em; color:var(--muted); text-align:center; padding:40px 0; }
+.agt-header { display:flex; align-items:center; gap:12px; padding-bottom:8px; border-bottom:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.agt-name { font-family:var(--font-display); font-size:13px; font-weight:700; letter-spacing:.2em; color:#eef9ff; flex:1; }
+.agt-confidence { font-size:9px; font-weight:600; letter-spacing:.1em; padding:3px 8px; border-radius:3px;
+  border:1px solid currentColor; flex:0 0 auto; }
+.agt-history { display:flex; flex-direction:column; gap:8px; overflow:hidden; max-height:200px; }
+.agt-history-item { display:flex; flex-direction:column; gap:6px; padding:6px 8px; border-radius:4px;
+  border:1px solid color-mix(in srgb, var(--c) 14%, transparent); background:color-mix(in srgb, var(--c) 4%, transparent);
+  font-size:9px; }
+.agt-history-ts { font-size:7px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.agt-history-text { font-family:var(--font-mono); font-size:9px; color:#eef9ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agt-history-reasoning { font-size:8px; color:var(--muted); font-style:italic; }
+.agt-history-tools { font-size:7px; font-weight:600; letter-spacing:.1em; color:var(--c); }
+.agt-history-duration { font-size:7px; color:var(--muted); }
+.agt-pending { display:flex; flex-direction:column; gap:6px; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent); }
+.agt-pending-item { display:flex; align-items:baseline; gap:10px; padding:6px 8px; border-radius:4px;
+  border:1px solid color-mix(in srgb, var(--color-friday) 24%, transparent);
+  background:color-mix(in srgb, var(--color-friday) 6%, transparent); font-size:9px; }
+.agt-pending-tool { font-family:var(--font-mono); font-weight:600; color:var(--color-friday); flex:0 0 auto; }
+.agt-pending-reason { flex:1; font-size:9px; color:#eef9ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agt-pending-actions { display:flex; gap:6px; flex:0 0 auto; }
+.agt-pending-actions button { font:inherit; font-size:8px; font-weight:600; letter-spacing:.1em;
+  text-transform:uppercase; border:1px solid currentColor; border-radius:3px; padding:3px 8px; cursor:pointer; }
+.agt-pending-actions button.approve { color:var(--color-jarvis); border-color:color-mix(in srgb, var(--color-jarvis) 40%, transparent);
+  background:color-mix(in srgb, var(--color-jarvis) 8%, transparent); }
+.agt-pending-actions button.approve:hover { color:#04121a; background:var(--color-jarvis); }
+.agt-pending-actions button.deny { color:var(--color-ultron); border-color:color-mix(in srgb, var(--color-ultron) 40%, transparent);
+  background:color-mix(in srgb, var(--color-ultron) 8%, transparent); }
+.agt-pending-actions button.deny:hover { color:#04121a; background:var(--color-ultron); }
+
 /* ---- Event log console: the full rolling buffer, on demand ---- */
 .log-console-list { list-style:none; margin:0; padding:0; min-height:120px; max-height:min(52vh, 460px);
   overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
