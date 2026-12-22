@@ -517,6 +517,7 @@ let logCount = 0;           // activity stream: lifetime event counter
 let recentCmds = [];        // recent directives, newest last (re-runnable)
 let lastAiText = '';        // most recent reply line, for /copy
 let remSeen = 0;            // updateTelemetry() pending-reminder changes
+let remCache = [];          // latest pending reminders for the live countdown chip
 let memSeen = -1;           // updateTelemetry() first sample / real movement
 const sessionStart = Date.now();
 function paintSession() {
@@ -939,14 +940,19 @@ function applyState(s) {
 async function refresh() {
   const seq = ++refreshSeq;
   const modeAt = modeSeq;
+  const t0 = performance.now();
   let next;
   try { next = await fetchJson('/api/state', {}, 5000); } catch (e) {
     if (seq !== refreshSeq) return;
+    const rtt = document.getElementById('linkRtt');
+    if (rtt) rtt.textContent = '-- MS';
     /* Log the transition once, never on every failed poll. */
     if (linkUp) { linkUp = false; logEvent('LINK LOST', 'alert'); setLink(false); }
     return;
   }
   if (seq !== refreshSeq || modeAt !== modeSeq) return;
+  const rttEl = document.getElementById('linkRtt');
+  if (rttEl) rttEl.textContent = Math.max(1, Math.round(performance.now() - t0)) + ' MS';
   if (!linkUp) { linkUp = true; logEvent('LINK RESTORED'); setLink(true); }
   applyState(next);
 }
@@ -957,6 +963,50 @@ function setLink(up) {
   document.body.classList.toggle('link-down', !up);
   const meta = document.getElementById('sysMeta');
   if (meta) meta.textContent = up ? 'SYS // ONLINE' : 'SYS // OFFLINE';
+}
+
+/* The top-right reminder chip counts down to the next due reminder; the
+   pending list itself lives in the memory store and /api/reminders. */
+function paintReminderChip() {
+  const el = document.getElementById('reminders');
+  if (!el) return;
+  const n = remCache.length;
+  if (!n) {
+    el.textContent = '';
+    el.classList.remove('has-pending');
+    return;
+  }
+  el.classList.add('has-pending');
+  let next = null;
+  for (const r of remCache) {
+    const t = Date.parse(r && r.due_at);
+    if (!isNaN(t) && (next == null || t < next)) next = t;
+  }
+  let tail = 'PENDING';
+  if (next != null) {
+    const left = Math.max(0, Math.round((next - Date.now()) / 1000));
+    if (left === 0) tail = 'DUE NOW';
+    else {
+      const h = Math.floor(left / 3600);
+      const m = Math.floor((left % 3600) / 60);
+      const s = left % 60;
+      const p = x => String(x).padStart(2, '0');
+      tail = 'NEXT ' + (h ? h + ':' + p(m) + ':' + p(s) : p(m) + ':' + p(s));
+    }
+  }
+  el.textContent = n + ' PENDING // ' + tail;
+}
+
+async function refreshReminders() {
+  const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
+  remCache = rem.pending || [];
+  paintReminderChip();
+  const pending = remCache.length;
+  if (pending !== remSeen) {
+    logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
+    remSeen = pending;
+  }
+  return remCache;
 }
 
 async function updateTelemetry() {
@@ -981,13 +1031,7 @@ async function updateTelemetry() {
     else if (Math.abs(memNow - memSeen) >= 4) { memSeen = memNow; logEvent('MEM ' + memNow + '%'); }
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
-    const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
-    document.getElementById('reminders').textContent = rem.pending.length ? rem.pending.length + ' PENDING' : '';
-    const pending = (rem.pending || []).length;
-    if (pending !== remSeen) {
-      logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
-      remSeen = pending;
-    }
+    await refreshReminders();
   } catch (e) { /* non-critical */ }
 }
 
@@ -996,15 +1040,29 @@ async function sendChat() {
   const send = document.getElementById('send');
   const text = input.value.trim();
   if (!text || chatBusy) return;
+  let outgoing = text;
   pushRecent(text);
   if (cmdHistory[cmdHistory.length - 1] !== text) cmdHistory.push(text);
   histCaret = cmdHistory.length;
-  /* Slash directives are handled locally; they never reach the brain. */
+  /* Slash directives are handled locally; /remind is sugar for the brain's
+     own "remind me to ... in N minutes" pattern, so it keeps the timer store. */
   if (text.charAt(0) === '/') {
-    input.value = '';
-    hideSlash();
-    execSlash(text);
-    return;
+    const remind = text.match(/^\/remind\s+(.+?)\s+in\s+(\d+)\s+(seconds?|minutes?|hours?)\.?$/i);
+    if (remind) {
+      outgoing = 'remind me to ' + remind[1] + ' in ' + remind[2] + ' ' + remind[3];
+      logEvent('CMD /remind', 'cmd');
+    } else if (/^\/remind\b/i.test(text)) {
+      input.value = '';
+      hideSlash();
+      logEvent('CMD /remind', 'cmd');
+      notice('USAGE - /remind <text> in <N> seconds|minutes|hours', 'Usage: slash remind text in number seconds, minutes or hours.');
+      return;
+    } else {
+      input.value = '';
+      hideSlash();
+      execSlash(text);
+      return;
+    }
   }
   const hadFocus = document.activeElement === input;
   chatBusy = true;
@@ -1018,12 +1076,16 @@ async function sendChat() {
   const t0 = performance.now();
   try {
     const r = await fetchJson('/api/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: outgoing }),
     }, 20000);
     applyState(r);
     recordTurn(performance.now() - t0);
     line(r.reply, r.display, 'ai');
     delivered = true;
+    if (outgoing !== text) {
+      refreshReminders();
+      if (memDrawer && memDrawer.classList.contains('open')) renderMemory();
+    }
     speak(r.reply);
   } catch (e) {
     notice('NO RESPONSE - command failed. Retry.', 'No response. Command failed. Retry.');
@@ -1216,6 +1278,8 @@ if (motionBtn) motionBtn.onclick = () => {
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
+    /* The standby chip is a launcher, not a directive: it opens the palette. */
+    if (h.dataset.palette !== undefined) { setPalette(true); return; }
     const input = document.getElementById('msg');
     input.value = h.dataset.hint;
     /* A suggested directive runs on click — it is a command, not a draft. */
@@ -1251,21 +1315,29 @@ async function renderMemory() {
     v.textContent = val;
     v.title = val;
     li.append(k, v);
-    if (!cls) {
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'mem-forget';
-      del.dataset.key = key;
-      del.textContent = 'DROP';
-      del.setAttribute('aria-label', 'DROP ' + key);
-      li.append(del);
-    }
     memList.append(li);
+    return li;
   };
-  facts.forEach(f => add(String(f[0]), String(f[1])));
+  facts.forEach(f => {
+    const li = add(String(f[0]), String(f[1]));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mem-forget';
+    del.dataset.key = String(f[0]);
+    del.textContent = 'DROP';
+    del.setAttribute('aria-label', 'DROP ' + String(f[0]));
+    li.append(del);
+  });
   pending.forEach(r => {
     const due = String(r.due_at || '').replace('T', ' ').slice(0, 16);
-    add('PENDING ' + due, String(r.text || ''), 'pending');
+    const li = add('PENDING ' + due, String(r.text || ''), 'pending');
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'mem-done';
+    done.dataset.id = String(r.id);
+    done.textContent = 'DONE';
+    done.setAttribute('aria-label', 'Mark reminder done: ' + String(r.text || ''));
+    li.append(done);
   });
   if (!facts.length && !pending.length) {
     const li = document.createElement('li');
@@ -1280,13 +1352,15 @@ async function renderMemory() {
 let drawerOpener = null;
 function rememberOpener(fallback) {
   const a = document.activeElement;
-  drawerOpener = (a && a !== document.body && !(a.closest && a.closest('.mem-drawer,.keys-overlay')))
+  drawerOpener = (a && a !== document.body
+    && !(a.closest && (a.closest('.mem-drawer,.keys-overlay') || a.closest('#paletteOverlay'))))
     ? a : fallback;
 }
 function returnFocus() {
   const t = drawerOpener;
   drawerOpener = null;
-  if (t && t.isConnected && !(t.closest && t.closest('.mem-drawer,.keys-overlay'))) {
+  if (t && t.isConnected
+      && !(t.closest && (t.closest('.mem-drawer,.keys-overlay') || t.closest('#paletteOverlay')))) {
     t.focus({ preventScroll: true });
   }
 }
@@ -1297,7 +1371,7 @@ function focusPanel(id) {
 
 function setMemory(open) {
   if (!memDrawer || !memBtn) return;
-  if (open) { setLegend(false); setTools(false); setLogs(false); rememberOpener(memBtn); }
+  if (open) { setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(memBtn); }
   const was = memDrawer.classList.contains('open');
   memDrawer.classList.toggle('open', open);
   memBtn.setAttribute('aria-expanded', String(open));
@@ -1309,6 +1383,24 @@ function setMemory(open) {
 }
 
 memList && memList.addEventListener('click', async e => {
+  const done = e.target.closest('.mem-done');
+  if (done) {
+    const id = Number(done.dataset.id);
+    const wasInList = memList.contains(document.activeElement);
+    const r = await fetchJson('/api/reminders/complete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    }, 6000).catch(() => null);
+    if (r && r.completed) {
+      logEvent('REMINDER DONE');
+      remCache = remCache.filter(x => Number(x.id) !== id);
+      paintReminderChip();
+      await renderMemory();
+      refreshReminders();
+      if (wasInList || document.activeElement === document.body) focusPanel('memList');
+    } else notice('REMINDER NOT FOUND - refresh memory.', 'Reminder not found. Refresh memory.');
+    return;
+  }
   const btn = e.target.closest('.mem-forget');
   if (!btn) return;
   await fetchJson('/api/forget', {
@@ -1321,7 +1413,7 @@ memList && memList.addEventListener('click', async e => {
 
 function setLegend(open) {
   if (!keysOverlay || !keysBtn) return;
-  if (open) { setMemory(false); setTools(false); setLogs(false); rememberOpener(keysBtn); }
+  if (open) { setMemory(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(keysBtn); }
   const was = keysOverlay.classList.contains('open');
   keysOverlay.classList.toggle('open', open);
   keysBtn.setAttribute('aria-expanded', String(open));
@@ -1438,7 +1530,7 @@ async function renderTools() {
 
 function setTools(open) {
   if (!toolsDrawer || !toolsBtn) return;
-  if (open) { setMemory(false); setLegend(false); setLogs(false); rememberOpener(toolsBtn); }
+  if (open) { setMemory(false); setLegend(false); setLogs(false); setPalette(false); rememberOpener(toolsBtn); }
   const was = toolsDrawer.classList.contains('open');
   toolsDrawer.classList.toggle('open', open);
   toolsBtn.setAttribute('aria-expanded', String(open));
@@ -1522,7 +1614,7 @@ function renderLogs() {
 
 function setLogs(open, opener) {
   if (!logDrawer || !logBtn) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); rememberOpener(opener || logBtn); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); rememberOpener(opener || logBtn); }
   const was = logDrawer.classList.contains('open');
   logDrawer.classList.toggle('open', open);
   logBtn.setAttribute('aria-expanded', String(open));
@@ -1620,9 +1712,11 @@ const COMMANDS = [
   { cmd: '/clear', desc: 'wipe the directive log', tag: 'WIPE' },
   { cmd: '/export', desc: 'download this session as text', tag: 'SAVE' },
   { cmd: '/memory', desc: 'open the memory store', tag: 'OPEN' },
+  { cmd: '/remind', desc: '/remind <text> in <N> seconds|minutes|hours', tag: 'TIMER', args: true },
   { cmd: '/tools', desc: 'open the tool registry', tag: 'OPEN' },
   { cmd: '/logs', desc: 'open the event log console', tag: 'OPEN' },
   { cmd: '/keys', desc: 'open the key legend', tag: 'OPEN' },
+  { cmd: '/palette', desc: 'open the command palette', tag: 'OPEN' },
   { cmd: '/focus', desc: 'toggle focus mode', tag: 'TOGGLE' },
   { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
   { cmd: '/mute', desc: 'toggle voice output', tag: 'TOGGLE' },
@@ -1844,6 +1938,7 @@ async function execSlash(raw) {
   if (name === '/tools') { setTools(!toolsDrawer.classList.contains('open')); return; }
   if (name === '/logs') { setLogs(!logDrawer.classList.contains('open')); return; }
   if (name === '/keys') { setLegend(!keysOverlay.classList.contains('open')); return; }
+  if (name === '/palette') { setPalette(!paletteOverlay.classList.contains('open')); return; }
   if (name === '/focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
   if (name === '/motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
   if (name === '/mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
@@ -1862,6 +1957,251 @@ async function execSlash(raw) {
   notice('UNKNOWN COMMAND - TRY /help', 'Unknown command. Try slash help.');
   if (input) input.value = '';
 }
+
+/* ---- Command palette: one keyboard-first surface over directives, personas,
+   recent lines and free-form runs. Ctrl/⌘+K toggles it from anywhere. ---- */
+const PALETTE_PERSONAS = [
+  { mode: 'jarvis', name: 'JARVIS', desc: 'Composed. Dry. Efficient.' },
+  { mode: 'friday', name: 'FRIDAY', desc: 'Fast. Direct. No preamble.' },
+  { mode: 'ultron', name: 'ULTRON', desc: 'Cold. Clinical. Deliberate.' },
+];
+const paletteOverlay = document.getElementById('paletteOverlay');
+const paletteInput = document.getElementById('paletteInput');
+const paletteList = document.getElementById('paletteList');
+const paletteMeta = document.getElementById('paletteMeta');
+const paletteQuery = document.getElementById('paletteQuery');
+const paletteBtn = document.getElementById('paletteBtn');
+const paletteClose = document.getElementById('paletteClose');
+const standbyPalette = document.getElementById('standbyPalette');
+let palItems = [];
+let palNodes = [];
+let palIdx = 0;
+const PALETTE_RECENT_LIMIT = 4;
+/* Match the legend and standby chip to the platform's real modifier key. */
+const PALETTE_MOD = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+for (const id of ['keysMod', 'standbyKey']) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = PALETTE_MOD;
+}
+
+function palScore(query, hay) {
+  const tokens = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return 1;
+  const t = String(hay || '').toLowerCase();
+  let score = 0;
+  for (const tok of tokens) {
+    const at = t.indexOf(tok);
+    if (at >= 0) { score += 100 - Math.min(60, at); continue; }
+    let pos = 0;
+    let gaps = 0;
+    for (const ch of tok) {
+      const i = t.indexOf(ch, pos);
+      if (i < 0) return 0;
+      gaps += i - pos;
+      pos = i + 1;
+    }
+    score += Math.max(1, 40 - Math.min(35, gaps));
+  }
+  return score;
+}
+
+function paintPaletteSelection() {
+  if (!paletteInput) return;
+  palNodes.forEach((n, i) => n.setAttribute('aria-selected', String(i === palIdx)));
+  const active = palNodes[palIdx];
+  if (active) {
+    paletteInput.setAttribute('aria-activedescendant', active.id);
+    if (active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+  } else {
+    paletteInput.removeAttribute('aria-activedescendant');
+  }
+}
+
+function renderPalette(query) {
+  if (!paletteList || !paletteInput) return;
+  const raw = String(query || '').trim();
+  const q = raw.toLowerCase();
+  const activeMode = document.querySelector('.mode-btn.active');
+  const current = activeMode ? activeMode.dataset.mode : (state && state.mode);
+  const scoreSort = list => {
+    if (!q) return list;
+    return list.map((it, i) => ({ it, i, s: palScore(q, it.hay) }))
+      .filter(x => x.s > 0)
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .map(x => x.it);
+  };
+  const directives = scoreSort(COMMANDS.map(c => ({
+    type: 'cmd', tag: c.tag, title: c.cmd, desc: c.desc, cmd: c.cmd, args: !!c.args,
+    key: '\u21B5', hay: c.cmd + ' ' + c.desc + ' ' + c.tag,
+  })));
+  const personas = scoreSort(PALETTE_PERSONAS.map((p, i) => ({
+    type: 'persona', tag: 'PERSONA', title: p.name,
+    desc: p.mode === current ? 'current persona' : p.desc,
+    mode: p.mode, key: String(i + 1), hay: p.name + ' ' + p.desc + ' persona switch',
+  })));
+  const recents = scoreSort(recentCmds.slice(-PALETTE_RECENT_LIMIT).reverse()
+    .filter(t => t.charAt(0) !== '/')
+    .map(t => ({
+      type: 'recent', tag: 'RECENT', title: t, desc: 're-run recent directive', text: t,
+      key: '\u21B5', hay: t + ' recent directive',
+    })));
+  const exact = COMMANDS.some(c => c.cmd === q)
+    || PALETTE_PERSONAS.some(p => p.mode === q || p.name.toLowerCase() === q);
+  const slashed = q.charAt(0) === '/';
+  const runItems = raw && !exact && !(slashed && directives.length) ? [{
+    type: 'run', tag: 'RUN', title: raw, desc: 'send this directive to the core', text: raw,
+    key: '\u21B5', hay: raw,
+  }] : [];
+  const prefixHit = q && !slashed && COMMANDS.some(c => c.cmd.slice(1).startsWith(q));
+  const groups = [];
+  if (runItems.length && !slashed && !prefixHit) groups.push({ label: 'DIRECTIVE', items: runItems });
+  groups.push({ label: 'DIRECTIVES', items: directives });
+  groups.push({ label: 'PERSONAS', items: personas });
+  if (recents.length) groups.push({ label: 'RECENT', items: recents });
+  if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
+
+  palItems = [];
+  palNodes = [];
+  paletteList.replaceChildren();
+  for (const g of groups) {
+    if (!g.items.length) continue;
+    const sec = document.createElement('div');
+    sec.className = 'pal-group';
+    sec.setAttribute('role', 'group');
+    sec.setAttribute('aria-label', g.label);
+    const hd = document.createElement('p');
+    hd.className = 'pal-group-label';
+    hd.setAttribute('aria-hidden', 'true');
+    hd.textContent = g.label + ' // ' + String(g.items.length).padStart(2, '0');
+    sec.append(hd);
+    for (const it of g.items) {
+      const idx = palItems.length;
+      const node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'pal-opt pal-' + it.type;
+      node.id = 'pal-opt-' + idx;
+      node.tabIndex = -1;
+      node.dataset.idx = String(idx);
+      node.setAttribute('role', 'option');
+      node.setAttribute('aria-selected', 'false');
+      if (it.mode) node.dataset.mode = it.mode;
+      const kind = document.createElement('span');
+      kind.className = 'pal-kind';
+      kind.textContent = it.tag;
+      const body = document.createElement('span');
+      body.className = 'pal-body';
+      const title = document.createElement('b');
+      title.className = 'pal-title';
+      const currentPersona = it.type === 'persona' && it.mode === current;
+      title.textContent = it.title + (currentPersona ? ' // ACTIVE' : '');
+      const desc = document.createElement('span');
+      desc.className = 'pal-desc';
+      desc.textContent = it.desc;
+      body.append(title, desc);
+      const key = document.createElement('kbd');
+      key.className = 'pal-key';
+      key.textContent = it.key;
+      node.append(kind, body, key);
+      sec.append(node);
+      palItems.push(it);
+      palNodes.push(node);
+    }
+    paletteList.append(sec);
+  }
+  if (!palItems.length) {
+    const empty = document.createElement('p');
+    empty.className = 'pal-empty';
+    empty.setAttribute('role', 'presentation');
+    empty.textContent = 'NO MATCHING DIRECTIVES';
+    paletteList.append(empty);
+  }
+  palIdx = 0;
+  paintPaletteSelection();
+  if (paletteQuery) paletteQuery.textContent = q ? 'QUERY // ' + raw.toUpperCase().slice(0, 34) : 'FULL REGISTER';
+  if (paletteMeta) paletteMeta.textContent = palItems.length + (palItems.length === 1 ? ' MATCH' : ' MATCHES') + ' // ENTER';
+}
+
+function movePalette(delta) {
+  if (!palNodes.length) return;
+  palIdx = (palIdx + delta + palNodes.length) % palNodes.length;
+  paintPaletteSelection();
+}
+
+function execPaletteItem(item) {
+  if (!item) return;
+  setPalette(false);
+  const input = document.getElementById('msg');
+  if (item.type === 'cmd') {
+    if (item.args) {
+      if (input) { input.value = item.cmd + ' '; input.focus(); }
+    } else {
+      if (input) input.value = item.cmd;
+      sendChat();
+    }
+  } else if (item.type === 'persona') {
+    const btn = document.querySelector('.mode-btn[data-mode="' + item.mode + '"]');
+    if (btn && !btn.classList.contains('active')) btn.click();
+  } else if (item.type === 'recent' || item.type === 'run') {
+    if (input) input.value = item.text;
+    sendChat();
+  }
+}
+
+function setPalette(open) {
+  if (!paletteOverlay || !paletteInput) return;
+  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); rememberOpener(paletteBtn || msgInput); }
+  const was = paletteOverlay.classList.contains('open');
+  if (open) {
+    paletteOverlay.hidden = false;
+    paletteOverlay.classList.add('open');
+    if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'true');
+    if (standbyPalette) standbyPalette.setAttribute('aria-expanded', 'true');
+    paletteInput.value = '';
+    renderPalette('');
+    paletteInput.focus({ preventScroll: true });
+  } else if (was) {
+    paletteOverlay.classList.remove('open');
+    paletteOverlay.hidden = true;
+    if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'false');
+    if (standbyPalette) standbyPalette.setAttribute('aria-expanded', 'false');
+    paletteInput.removeAttribute('aria-activedescendant');
+    if (paletteOverlay.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
+}
+
+paletteBtn && (paletteBtn.onclick = () => setPalette(!paletteOverlay.classList.contains('open')));
+paletteClose && (paletteClose.onclick = () => setPalette(false));
+paletteOverlay && paletteOverlay.addEventListener('click', e => {
+  if (e.target === paletteOverlay) setPalette(false);
+});
+paletteOverlay && paletteOverlay.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPalette(false); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    if (document.activeElement === paletteInput) paletteClose && paletteClose.focus();
+    else paletteInput && paletteInput.focus();
+  }
+});
+paletteInput && paletteInput.addEventListener('input', () => {
+  palIdx = 0;
+  renderPalette(paletteInput.value);
+});
+paletteInput && paletteInput.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPalette(false); return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); return; }
+  if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); return; }
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    execPaletteItem(palItems[palIdx]);
+  }
+});
+paletteList && paletteList.addEventListener('click', e => {
+  const opt = e.target.closest('.pal-opt');
+  if (!opt) return;
+  const idx = Number(opt.dataset.idx);
+  if (Number.isInteger(idx) && palItems[idx]) execPaletteItem(palItems[idx]);
+});
 
 /* Clipboard with a legacy fallback for non-secure origins / denied permission. */
 async function copyText(text) {
@@ -1937,10 +2277,19 @@ function closeOverlays() {
   setLegend(false);
   setTools(false);
   setLogs(false);
+  setPalette(false);
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
 }
+/* Ctrl/⌘+K toggles the command palette from anywhere, including inputs. */
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
+  if (e.key !== 'k' && e.key !== 'K') return;
+  if (e.isComposing) return;
+  e.preventDefault();
+  setPalette(!paletteOverlay.classList.contains('open'));
+});
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { closeOverlays(); return; }

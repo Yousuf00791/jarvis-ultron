@@ -113,6 +113,8 @@ _PAGE = """<!doctype html>
   <p class="side-value" id="autonomyTag">CONFIRM</p>
   <p class="rail-label">VOICE LINK</p>
   <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="rail-label">LINK RTT</p>
+  <p class="side-value" id="linkRtt">-- MS</p>
   <p class="rail-label">PIPELINE</p>
   <p class="side-value">LOCAL</p>
   <p class="rail-label">EVENT BUFFER</p>
@@ -128,6 +130,7 @@ _PAGE = """<!doctype html>
 <main class="conversation" aria-label="Assistant conversation">
   <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
     <span class="head-tools">
+      <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
       <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
@@ -142,6 +145,7 @@ _PAGE = """<!doctype html>
       <button type="button" class="hint" data-hint="what can you do">what can you do</button>
       <button type="button" class="hint" data-hint="system status">system status</button>
       <button type="button" class="hint" data-hint="switch to ultron" data-hint-mode>switch to ultron</button>
+      <button type="button" class="hint hint-palette" id="standbyPalette" data-palette aria-haspopup="dialog" aria-controls="paletteOverlay"><span>command palette</span> <kbd id="standbyKey">Ctrl</kbd><kbd>K</kbd></button>
     </span>
   </div>
   <div id="log" class="transcript" aria-label="Conversation transcript"
@@ -172,7 +176,7 @@ _PAGE = """<!doctype html>
   <span class="wave-bar"></span><span class="wave-bar"></span>
   <span class="wave-bar"></span><span class="wave-bar"></span>
 </div>
-<div id="reminders" class="reminders"></div>
+<div id="reminders" class="reminders" aria-hidden="true"></div>
 
 <aside id="memDrawer" class="mem-drawer" aria-label="Memory store">
   <div class="mem-head">
@@ -191,6 +195,7 @@ _PAGE = """<!doctype html>
   <dl class="keys-grid">
     <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>switch persona</dd></div>
     <div><dt><kbd>/</kbd></dt><dd>focus command line</dd></div>
+    <div><dt><kbd id="keysMod">Ctrl</kbd><kbd>K</kbd></dt><dd>command palette</dd></div>
     <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>command history</dd></div>
     <div><dt><kbd>Enter</kbd></dt><dd>send directive</dd></div>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
@@ -202,6 +207,24 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>Esc</kbd></dt><dd>close overlays, stop listening</dd></div>
   </dl>
 </div>
+</div>
+
+<div id="paletteOverlay" class="palette-overlay" hidden>
+  <div id="palette" class="palette" role="dialog" aria-modal="true" aria-labelledby="paletteTitle">
+    <div class="palette-bar">
+      <span class="palette-glyph" aria-hidden="true"></span>
+      <input id="paletteInput" class="palette-input" type="text" role="combobox" aria-label="Search commands and directives" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="SEARCH COMMANDS OR TYPE A DIRECTIVE" autocomplete="off" spellcheck="false">
+      <button type="button" class="palette-esc" id="paletteClose" aria-label="Close command palette">ESC</button>
+    </div>
+    <div class="palette-scope"><h2 id="paletteTitle">COMMAND PALETTE</h2><b id="paletteQuery" aria-hidden="true">FULL REGISTER</b></div>
+    <div class="palette-list" id="paletteList" role="listbox" aria-label="Palette results"></div>
+    <div class="palette-foot" aria-hidden="true">
+      <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> NAVIGATE</span>
+      <span><kbd>ENTER</kbd> RUN</span>
+      <span><kbd>ESC</kbd> CLOSE</span>
+      <b id="paletteMeta">0 MATCHES</b>
+    </div>
+  </div>
 </div>
 
 <aside id="toolsDrawer" class="mem-drawer" aria-label="Tool registry">
@@ -420,6 +443,20 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                         assistant.memory.remember(key, value)
                     self._json({"stored": True, "key": key, "value": value})
                 except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/reminders/complete":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    rid = int(data.get("id"))
+                    with assistant._lock:
+                        pending = {int(r["id"]) for r in assistant.memory.pending_reminders()}
+                        if rid not in pending:
+                            self._json({"error": "unknown reminder"}, 404)
+                            return
+                        assistant.memory.complete_reminder(rid)
+                    self._json({"completed": True, "id": rid})
+                except (ValueError, TypeError, KeyError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/clear":
                 try:

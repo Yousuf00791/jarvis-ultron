@@ -329,6 +329,58 @@ class TestP1VisualRedesign(unittest.TestCase):
         self.assertIn('let logLiveAt = performance.now() + 2500;', JS)
         self.assertIn('performance.now() >= logLiveAt', JS)
 
+    def test_v14_command_palette_and_reminder_done(self):
+        """V14: keyboard-first command palette plus in-place reminder completion."""
+        for marker in ('id="paletteOverlay"', 'class="palette-overlay"', 'id="palette"',
+                       'id="paletteBtn"', 'class="palette-bar"', 'id="paletteInput"',
+                       'role="combobox"', 'aria-controls="paletteList"',
+                       'id="paletteClose"', 'id="paletteTitle"', 'id="paletteQuery"',
+                       'id="paletteList"', 'role="listbox"', 'id="paletteMeta"',
+                       'class="palette-foot"', 'id="standbyPalette"', 'data-palette',
+                       'id="standbyKey"', 'id="keysMod"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('/api/reminders/complete', 'pending_reminders()',
+                       'assistant.memory.complete_reminder(rid)'):
+            self.assertIn(marker, (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8"))
+        for marker in ('.hint-palette {', '.palette-overlay[hidden] { display:none; }',
+                       '.palette-overlay {', '.palette-overlay.open ', '.palette::before {',
+                       '.palette-bar {', '.palette-bar::after {', '@keyframes paletteVeil',
+                       '@keyframes paletteIn', '@keyframes paletteScan', '@keyframes paletteGlyph',
+                       '.palette-input {', '.palette-input::placeholder',
+                       '.palette-scope h2::before', '.pal-opt {',
+                       '.pal-opt[aria-selected="true"]', '.pal-opt.pal-run[aria-selected="true"]',
+                       '.pal-kind {', '.pal-title {', '.pal-desc {', '.pal-key {',
+                       '.pal-empty {', '.palette-foot {', '.mem-done {',
+                       'body.motion-paused .palette-overlay.open',
+                       'body.motion-paused .palette-bar::after',
+                       '.palette-overlay.open,.palette-overlay.open .palette,.palette-glyph { animation:none !important; }',
+                       'body.motion-allowed .palette-overlay.open .palette',
+                       'body.motion-allowed .palette-bar::after',
+                       'body.motion-allowed .palette-glyph',
+                       '.head-tools #exportBtn,.head-tools #focusBtn,.head-tools #keysBtn{display:none}'):
+            self.assertIn(marker, CSS)
+        for marker in ('const PALETTE_PERSONAS', 'function palScore',
+                       'function paintPaletteSelection', 'function renderPalette',
+                       'function movePalette', 'function execPaletteItem',
+                       'function setPalette', 'if (e.key === \'ArrowDown\') { e.preventDefault(); movePalette(1); return; }',
+                       "if (h.dataset.palette !== undefined) { setPalette(true); return; }",
+                       "if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;",
+                       "setPalette(!paletteOverlay.classList.contains('open'));",
+                       'setPalette(false);', "cmd: '/palette'", "if (name === '/palette')",
+                       "cmd: '/remind'", "const remind = text.match(/^\\/remind\\s+",
+                       "outgoing = 'remind me to ' + remind[1] + ' in ' + remind[2] + ' ' + remind[3];",
+                       "notice('USAGE - /remind <text> in <N> seconds|minutes|hours'",
+                       "done.className = 'mem-done'", "done.dataset.id = String(r.id)",
+                       "'/api/reminders/complete'", "logEvent('REMINDER DONE')",
+                       "a.closest('.mem-drawer,.keys-overlay') || a.closest('#paletteOverlay')",
+                       'const PALETTE_MOD = ', "for (const id of ['keysMod', 'standbyKey'])"):
+            self.assertIn(marker, JS)
+        # New overlay joins drawer mutual exclusion, and the V12/V13 locks stay.
+        self.assertEqual(JS.count('setPalette(false)'), 10)
+        self.assertIn("t.closest('.mem-drawer,.keys-overlay')", JS)
+        self.assertIn('aria-hidden="true">1</kbd>', _PAGE)
+        self.assertNotIn('role="status"', _PAGE.split('id="reminders"')[0].rsplit('<div', 1)[-1])
+
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)
         self.assertNotIn('id="deckMode"', _PAGE)
