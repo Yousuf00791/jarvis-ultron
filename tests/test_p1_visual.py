@@ -376,10 +376,88 @@ class TestP1VisualRedesign(unittest.TestCase):
                        'const PALETTE_MOD = ', "for (const id of ['keysMod', 'standbyKey'])"):
             self.assertIn(marker, JS)
         # New overlay joins drawer mutual exclusion, and the V12/V13 locks stay.
-        self.assertEqual(JS.count('setPalette(false)'), 10)
+        self.assertEqual(JS.count('setPalette(false)'), 11)
         self.assertIn("t.closest('.mem-drawer,.keys-overlay')", JS)
         self.assertIn('aria-hidden="true">1</kbd>', _PAGE)
         self.assertNotIn('role="status"', _PAGE.split('id="reminders"')[0].rsplit('<div', 1)[-1])
+
+    def test_v15_health_quadrant_and_quick_chips(self):
+        """V15: system health quadrant and quick-action chips."""
+        for marker in ('id="health-quadrant"', 'class="health-quadrant"', 'id="hqLink"',
+                       'id="hqTools"', 'id="hqVoice"', 'id="hqUptime"', 'id="hqJobs"',
+                       'id="hqReminders"', 'class="hq-grid"', 'class="hq-tile"',
+                       'class="hq-label"', 'class="hq-value"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('id="quick-chips"', 'class="quick-chips"', 'id="chipStatus"',
+                       'id="chipScan"', 'id="chipClear"', 'id="chipPersona"',
+                       'id="chipMute"', 'id="chipMotion"', 'id="chipCrt"', 'id="chipPalette"',
+                       'class="chip-btn"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.health-quadrant {', '.hq-grid {', '.hq-tile {',
+                       '.quick-chips {', '.chip-btn {', '@keyframes hqIn', '@keyframes chipsIn',
+                       'body.state-friday {', 'body.state-ultron {', 'body.state-jarvis {'):
+            self.assertIn(marker, CSS)
+        for marker in ('function paintHealthQuadrant', 'function quickAction',
+                       'chipStatus', 'chipScan', 'chipClear', 'chipPersona', 'chipMute',
+                       'chipMotion', 'chipCrt', 'chipPalette'):
+            self.assertIn(marker, JS)
+
+    def test_v15_notification_center_and_macros(self):
+        """V15: notification center and saved directives/macros."""
+        for marker in ('id="notifyBtn"', 'id="notifyDrawer"', 'id="notifyList"',
+                       'id="notifyCount"', 'id="notifyClose"', 'id="notifyClear"',
+                       'id="notifyFilter"', 'notify-drawer', 'notify-list',
+                       'NOTIFICATION CENTER'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('.notify-drawer {', '.notify-list {', '.notify-item {',
+                       '.notify-dismiss {', '.notify-empty {'):
+            self.assertIn(marker, CSS)
+        for marker in ('function notify', 'function renderNotifications', 'function setNotify',
+                       'function paintNotifyBadge', 'notifyHistory', 'NOTIFY_CAP',
+                       '/api/macros', 'macroCache', 'toolCache', 'refreshMacros', 'refreshTools',
+                       "cmd: '/macro'", "if (name === '/macro')",
+                       "cmd: '/history'", "if (name === '/history')"):
+            self.assertIn(marker, JS)
+        self.assertIn('/api/session/save', (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8"))
+        self.assertIn('/api/session/load', (ROOT / "src" / "jarvis_ultron" / "hud.py").read_text(encoding="utf-8"))
+        self.assertIn('save_session', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('load_session', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('add_macro', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('get_macros', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('delete_macro', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        self.assertIn('cancel_reminder', (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+
+    def test_v15_palette_tools_and_confirm(self):
+        """V15: palette tool invocation and dangerous-tool confirmation."""
+        for marker in ('.pal-opt.pal-tool', '.pal-opt.pal-tool.risk-dangerous',
+                       '.modal-overlay', '.modal {', '.modal-btn {',
+                       '.modal-btn-danger {', '.modal-close'):
+            self.assertIn(marker, CSS)
+        for marker in ('showToolConfirm', 'hideToolConfirm', 'pendingTool',
+                       "type: 'tool'", 'pal-opt', 'tool-confirm-risk'):
+            self.assertIn(marker, JS)
+
+    def test_v15_crt_and_vu_meter(self):
+        """V15: CRT toggle and VU meter visualization."""
+        for marker in ('id="chipCrt"', 'id="vuMeter"', 'class="waveform"'):
+            self.assertIn(marker, _PAGE)
+        for marker in ('body.crt {', 'body.crt .scanline', '@keyframes crtFlicker',
+                       '#vuMeter {', '.loading-overlay {', '.loading-spinner {',
+                       '@keyframes loadingSpin', '@keyframes loadingVeil'):
+            self.assertIn(marker, CSS)
+        for marker in ('loadingOverlay', "classList.toggle('crt'", 'chipCrt',
+                       "name === 'crt'", 'getElementById(\'vuMeter\')'):
+            self.assertIn(marker, JS)
+
+    def test_v15_reminder_cancel_and_history(self):
+        """V15: reminder cancel and history search."""
+        for marker in ('mem-cancel', 'DELETE', '/api/reminders/',
+                       'REMINDER CANCELED'):
+            self.assertIn(marker, JS)
+        for marker in ('cancel_reminder', 'DELETE FROM reminders'):
+            self.assertIn(marker, (ROOT / "src" / "jarvis_ultron" / "memory.py").read_text(encoding="utf-8"))
+        for marker in ("cmd: '/history'", "if (name === '/history')", '/api/transcript'):
+            self.assertIn(marker, JS)
 
     def test_repetition_removed(self):
         self.assertNotIn('id="modeChip"', _PAGE)

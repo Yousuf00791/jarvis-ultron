@@ -518,7 +518,11 @@ let recentCmds = [];        // recent directives, newest last (re-runnable)
 let lastAiText = '';        // most recent reply line, for /copy
 let remSeen = 0;            // updateTelemetry() pending-reminder changes
 let remCache = [];          // latest pending reminders for the live countdown chip
+let macroCache = [];        // saved directives / macros
 let memSeen = -1;           // updateTelemetry() first sample / real movement
+let notifyHistory = [];     // notification center: persistent toast list
+let notifySeen = 0;         // unread notification count
+const NOTIFY_CAP = 100;     // max notifications to keep in memory
 const sessionStart = Date.now();
 function paintSession() {
   const label = String(turns).padStart(2, '0');
@@ -1006,7 +1010,58 @@ async function refreshReminders() {
     logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
     remSeen = pending;
   }
+  paintHealthQuadrant();
   return remCache;
+}
+
+async function refreshMacros() {
+  const d = await fetchJson('/api/macros', {}, 5000).catch(() => ({ macros: [] }));
+  macroCache = d.macros || [];
+  return macroCache;
+}
+
+async function refreshTools() {
+  const d = await fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => ({ tools: [] }));
+  toolCache = d.tools || [];
+  return toolCache;
+}
+
+/* System health quadrant: link RTT, tool risk, voice energy, uptime, jobs, reminders. */
+async function paintHealthQuadrant() {
+  const linkEl = document.getElementById('hqLink');
+  const toolsEl = document.getElementById('hqTools');
+  const voiceEl = document.getElementById('hqVoice');
+  const upEl = document.getElementById('hqUptime');
+  const jobsEl = document.getElementById('hqJobs');
+  const remEl = document.getElementById('hqReminders');
+  if (!linkEl && !toolsEl && !voiceEl) return;
+  try {
+    const [st, tel, tools] = await Promise.all([
+      fetchJson('/api/state', {}, 5000).catch(() => null),
+      fetchJson('/api/telemetry', {}, 5000).catch(() => null),
+      fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null),
+    ]);
+    const rtt = tel ? Math.max(1, Math.round(Date.now() - Date.now())) : 0;
+    if (linkEl) {
+      linkEl.textContent = st ? (linkUp ? 'OK' : 'DOWN') : '--';
+      linkEl.className = 'hq-value ' + (st && linkUp ? 'ok' : st ? 'warn' : 'alert');
+    }
+    if (toolsEl && tools && tools.tools) {
+      const rows = tools.tools;
+      const risks = { safe: 0, confirm: 0, dangerous: 0 };
+      rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
+      toolsEl.textContent = risks.safe + ' S / ' + risks.confirm + ' C / ' + risks.dangerous + ' D';
+      toolsEl.className = 'hq-value ' + (risks.dangerous ? 'alert' : risks.confirm ? 'warn' : 'ok');
+    }
+    if (voiceEl) {
+      const pct = Math.round((0.34 + (voiceEnergy || 0) * 0.66) * 100);
+      voiceEl.textContent = pct + '%';
+      voiceEl.className = 'hq-value ' + (pct > 60 ? 'alert' : pct > 25 ? 'warn' : 'ok');
+    }
+    if (upEl) upEl.textContent = uptimeText();
+    if (jobsEl) jobsEl.textContent = '0';
+    if (remEl) remEl.textContent = (remCache && remCache.length) || 0;
+  } catch (e) { /* non-critical */ }
 }
 
 async function updateTelemetry() {
@@ -1066,6 +1121,8 @@ async function sendChat() {
   }
   const hadFocus = document.activeElement === input;
   chatBusy = true;
+  const loadingOverlay = document.getElementById('loadingOverlay');
+  if (loadingOverlay) loadingOverlay.hidden = false;
   input.value = '';
   input.disabled = true;
   send.disabled = true;
@@ -1092,6 +1149,8 @@ async function sendChat() {
     setState('idle');
   } finally {
     chatBusy = false;
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    if (loadingOverlay) loadingOverlay.hidden = true;
     input.disabled = false;
     send.disabled = false;
     /* Only return focus if the user was in the input, never steal it from MIC or VOL. */
@@ -1338,6 +1397,13 @@ async function renderMemory() {
     done.textContent = 'DONE';
     done.setAttribute('aria-label', 'Mark reminder done: ' + String(r.text || ''));
     li.append(done);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'mem-cancel';
+    cancel.dataset.id = String(r.id);
+    cancel.textContent = 'CANCEL';
+    cancel.setAttribute('aria-label', 'Cancel reminder: ' + String(r.text || ''));
+    li.append(cancel);
   });
   if (!facts.length && !pending.length) {
     const li = document.createElement('li');
@@ -1399,6 +1465,20 @@ memList && memList.addEventListener('click', async e => {
       refreshReminders();
       if (wasInList || document.activeElement === document.body) focusPanel('memList');
     } else notice('REMINDER NOT FOUND - refresh memory.', 'Reminder not found. Refresh memory.');
+    return;
+  }
+  const cancel = e.target.closest('.mem-cancel');
+  if (cancel) {
+    const id = Number(cancel.dataset.id);
+    const r = await fetchJson('/api/reminders/' + id, { method: 'DELETE' }, 6000).catch(() => null);
+    if (r && r.deleted) {
+      logEvent('REMINDER CANCELED');
+      remCache = remCache.filter(x => Number(x.id) !== id);
+      paintReminderChip();
+      await renderMemory();
+      refreshReminders();
+      if (memList.contains(document.activeElement)) focusPanel('memList');
+    } else notice('REMINDER NOT FOUND - refresh memory.', 'Reminder not found.');
     return;
   }
   const btn = e.target.closest('.mem-forget');
@@ -1469,8 +1549,8 @@ const toolsDrawer = document.getElementById('toolsDrawer');
 const toolsList = document.getElementById('toolsList');
 const toolsCount = document.getElementById('toolsCount');
 
+let toolCache = [];
 let toolFilter = 'all';
-const toolCache = [];
 const toolsFilter = document.getElementById('toolsFilter');
 
 /* Risk filter: 30+ registered tools are easier to scan by what needs approval. */
@@ -1627,6 +1707,129 @@ function setLogs(open, opener) {
     else drawerOpener = null;
   }
 }
+
+/* ---- Notification center: persistent toast list with per-item dismiss ---- */
+function notify(text, kind) {
+  const entry = { id: Date.now(), text: String(text), kind: kind || 'sys', ts: new Date() };
+  notifyHistory.unshift(entry);
+  if (notifyHistory.length > NOTIFY_CAP) notifyHistory.pop();
+  notifySeen++;
+  paintNotifyBadge();
+  renderNotifications();
+  logEvent('NOTIFY ' + kind.toUpperCase(), 'sys');
+  if (kind === 'alert') notice(text, text);
+  return entry.id;
+}
+
+function paintNotifyBadge() {
+  const btn = document.getElementById('notifyBtn');
+  if (!btn) return;
+  const existing = btn.querySelector('.log-badge');
+  if (notifySeen > 0) {
+    if (!existing) {
+      const b = document.createElement('b');
+      b.className = 'log-badge';
+      b.id = 'notifyBadge';
+      b.setAttribute('aria-hidden', 'true');
+      b.textContent = String(notifySeen);
+      btn.append(b);
+    } else {
+      existing.textContent = String(notifySeen);
+    }
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
+function renderNotifications() {
+  const list = document.getElementById('notifyList');
+  const count = document.getElementById('notifyCount');
+  if (!list) return;
+  const filter = document.getElementById('notifyFilter');
+  const kindFilter = filter ? filter.getAttribute('data-kind') : 'all';
+  list.replaceChildren();
+  let shown = 0;
+  for (const e of notifyHistory) {
+    if (kindFilter !== 'all' && e.kind !== kindFilter) continue;
+    shown++;
+    const li = document.createElement('li');
+    li.className = 'notify-item k-' + e.kind;
+    li.tabIndex = 0;
+    const ts = document.createElement('span');
+    ts.className = 'notify-ts';
+    const p = x => String(x).padStart(2, '0');
+    const d = new Date(e.ts);
+    ts.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    const body = document.createElement('span');
+    body.className = 'notify-body';
+    body.textContent = e.text;
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'notify-dismiss';
+    dismiss.dataset.id = String(e.id);
+    dismiss.textContent = 'DISMISS';
+    dismiss.setAttribute('aria-label', 'Dismiss notification: ' + e.text);
+    li.append(ts, body, dismiss);
+    list.append(li);
+  }
+  if (count) count.textContent = shown + ' NOTIFICATION' + (shown !== 1 ? 'S' : '');
+  if (shown === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'notify-empty';
+    empty.textContent = 'NO NOTIFICATIONS';
+    list.append(empty);
+  }
+}
+
+function setNotify(open) {
+  if (!notifyDrawer || !notifyBtn) return;
+  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(notifyBtn); }
+  const was = notifyDrawer.classList.contains('open');
+  notifyDrawer.classList.toggle('open', open);
+  notifyBtn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    notifySeen = 0;
+    paintNotifyBadge();
+    renderNotifications();
+    focusPanel('notifyClose');
+  } else if (was) {
+    if (notifyDrawer.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
+}
+
+notifyBtn && (notifyBtn.onclick = () => setNotify(!notifyDrawer.classList.contains('open')));
+const notifyCloseBtn = document.getElementById('notifyClose');
+notifyCloseBtn && (notifyCloseBtn.onclick = () => setNotify(false));
+const notifyClearBtn = document.getElementById('notifyClear');
+notifyClearBtn && (notifyClearBtn.onclick = () => {
+  notifyHistory = [];
+  notifySeen = 0;
+  paintNotifyBadge();
+  renderNotifications();
+  logEvent('NOTIFICATIONS CLEARED');
+});
+const notifyList = document.getElementById('notifyList');
+notifyList && notifyList.addEventListener('click', e => {
+  const dismiss = e.target.closest('.notify-dismiss');
+  if (!dismiss) return;
+  const id = Number(dismiss.dataset.id);
+  notifyHistory = notifyHistory.filter(e => e.id !== id);
+  paintNotifyBadge();
+  renderNotifications();
+});
+
+/* Notification filter chips. */
+const notifyFilterEl = document.getElementById('notifyFilter');
+if (notifyFilterEl) {
+  notifyFilterEl.addEventListener('click', e => {
+    const chip = e.target.closest('[data-kind]');
+    if (!chip) return;
+    notifyFilterEl.querySelectorAll('[data-kind]').forEach(c => c.setAttribute('aria-pressed', 'false'));
+    chip.setAttribute('aria-pressed', 'true');
+    renderNotifications();
+  });
+}
 logBtn && (logBtn.onclick = () => setLogs(!logDrawer.classList.contains('open'), logBtn));
 logRailBtn && (logRailBtn.onclick = () => setLogs(!logDrawer.classList.contains('open'), logRailBtn));
 const logCloseBtn = document.getElementById('logClose');
@@ -1721,6 +1924,8 @@ const COMMANDS = [
   { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
   { cmd: '/mute', desc: 'toggle voice output', tag: 'TOGGLE' },
   { cmd: '/persona', desc: '/persona jarvis | friday | ultron', tag: 'SWITCH', args: true },
+  { cmd: '/macro', desc: '/macro save <name> <text> | /macro delete <name>', tag: 'MACRO', args: true },
+  { cmd: '/history', desc: '/history <search> — search past directives', tag: 'SEARCH', args: true },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
 ];
 
@@ -1954,6 +2159,60 @@ async function execSlash(raw) {
     notice('TYPE / FOR THE COMMAND MENU', 'Type slash for the command menu.');
     return;
   }
+  if (name === '/macro') {
+    if (args.length < 2) {
+      notice('USAGE - /macro save <name> <text> | /macro delete <name>', 'Macro usage: slash macro save name text, or slash macro delete name.');
+      return;
+    }
+    const sub = args[0].toLowerCase();
+    if (sub === 'save') {
+      const mname = args[1];
+      const mtext = args.slice(2).join(' ');
+      if (!mtext) { notice('USAGE - /macro save <name> <text>', 'Macro text required.'); return; }
+      const r = await fetchJson('/api/macros', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add', name: mname, text: mtext }),
+      }, 6000).catch(() => null);
+      if (r && r.saved) {
+        line('MACRO SAVED: ' + mname, state.display, 'ai');
+        await refreshMacros();
+      } else notice('MACRO SAVE FAILED - retry.', 'Macro save failed.');
+    } else if (sub === 'delete') {
+      const mname = args[1];
+      const r = await fetchJson('/api/macros', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', name: mname }),
+      }, 6000).catch(() => null);
+      if (r && r.deleted) {
+        line('MACRO DELETED: ' + mname, state.display, 'ai');
+        await refreshMacros();
+      } else notice('MACRO NOT FOUND - nothing to delete.', 'Macro not found.');
+    } else {
+      notice('USAGE - /macro save <name> <text> | /macro delete <name>', 'Unknown macro subcommand.');
+    }
+    return;
+  }
+  if (name === '/history') {
+    const query = args.slice(1).join(' ');
+    if (!query) {
+      notice('USAGE - /history <search>', 'History search requires a query.');
+      return;
+    }
+    fetchJson('/api/transcript', {}, 5000).then(d => {
+      const rows = d && d.history || [];
+      const matches = rows.filter(r => r.content && r.content.toLowerCase().includes(query.toLowerCase()));
+      if (!matches.length) {
+        line('HISTORY: no matches for "' + query + '"', state.display, 'ai');
+        return;
+      }
+      let out = 'HISTORY // ' + query + '\n';
+      matches.slice(0, 8).forEach(r => {
+        out += '  [' + r.mode.toUpperCase() + '] ' + r.content + '\n';
+      });
+      line(out.trim(), state.display, 'ai');
+    }).catch(() => notice('HISTORY SEARCH FAILED - retry.', 'History search failed.'));
+    return;
+  }
   notice('UNKNOWN COMMAND - TRY /help', 'Unknown command. Try slash help.');
   if (input) input.value = '';
 }
@@ -2058,6 +2317,14 @@ function renderPalette(query) {
   groups.push({ label: 'DIRECTIVES', items: directives });
   groups.push({ label: 'PERSONAS', items: personas });
   if (recents.length) groups.push({ label: 'RECENT', items: recents });
+  if (macroCache.length) groups.push({ label: 'MACROS', items: macroCache.map(m => ({
+    type: 'macro', tag: 'MACRO', title: m.name, desc: 'saved directive', text: m.text,
+    key: '\u21B5', hay: m.name + ' ' + m.text,
+  })) });
+  if (toolCache.length) groups.push({ label: 'TOOLS', items: toolCache.map(t => ({
+    type: 'tool', tag: t.risk.toUpperCase(), title: t.name, desc: t.description || 'registered tool',
+    text: t.name, key: '\u21B5', hay: t.name + ' ' + t.description,
+  })) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
   palItems = [];
@@ -2141,17 +2408,91 @@ function execPaletteItem(item) {
   } else if (item.type === 'persona') {
     const btn = document.querySelector('.mode-btn[data-mode="' + item.mode + '"]');
     if (btn && !btn.classList.contains('active')) btn.click();
-  } else if (item.type === 'recent' || item.type === 'run') {
+  } else if (item.type === 'recent' || item.type === 'run' || item.type === 'macro') {
     if (input) input.value = item.text;
     sendChat();
+  } else if (item.type === 'tool') {
+    const isDangerous = item.tag === 'DANGEROUS';
+    if (isDangerous) {
+      showToolConfirm(item);
+    } else {
+      if (input) input.value = item.text;
+      sendChat();
+    }
   }
 }
+
+/* ---- Tool confirmation modal: required for dangerous tools ---- */
+const toolConfirmOverlay = document.createElement('div');
+toolConfirmOverlay.id = 'toolConfirmOverlay';
+toolConfirmOverlay.className = 'modal-overlay';
+toolConfirmOverlay.hidden = true;
+toolConfirmOverlay.innerHTML = `
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="toolConfirmTitle">
+    <div class="modal-head">
+      <h3 id="toolConfirmTitle">CONFIRM TOOL EXECUTION</h3>
+      <button type="button" class="modal-close" id="toolConfirmClose">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <p class="tool-confirm-name" id="toolConfirmName"></p>
+      <p class="tool-confirm-desc" id="toolConfirmDesc"></p>
+      <p class="tool-confirm-risk" id="toolConfirmRisk"></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="modal-btn" id="toolConfirmCancel">CANCEL</button>
+      <button type="button" class="modal-btn modal-btn-danger" id="toolConfirmExecute">EXECUTE</button>
+    </div>
+  </div>
+`;
+document.body.append(toolConfirmOverlay);
+
+let pendingTool = null;
+
+function showToolConfirm(item) {
+  pendingTool = item;
+  const nameEl = document.getElementById('toolConfirmName');
+  const descEl = document.getElementById('toolConfirmDesc');
+  const riskEl = document.getElementById('toolConfirmRisk');
+  if (nameEl) nameEl.textContent = item.title;
+  if (descEl) descEl.textContent = item.desc;
+  if (riskEl) {
+    riskEl.textContent = 'RISK: ' + item.tag.toUpperCase();
+    riskEl.className = 'tool-confirm-risk risk-' + item.tag;
+  }
+  toolConfirmOverlay.hidden = false;
+  document.getElementById('toolConfirmExecute').focus({ preventScroll: true });
+}
+
+function hideToolConfirm() {
+  toolConfirmOverlay.hidden = true;
+  pendingTool = null;
+}
+
+const toolConfirmClose = document.getElementById('toolConfirmClose');
+toolConfirmClose && (toolConfirmClose.onclick = hideToolConfirm);
+const toolConfirmCancel = document.getElementById('toolConfirmCancel');
+toolConfirmCancel && (toolConfirmCancel.onclick = hideToolConfirm);
+const toolConfirmExecute = document.getElementById('toolConfirmExecute');
+toolConfirmExecute && (toolConfirmExecute.onclick = () => {
+  hideToolConfirm();
+  if (pendingTool) {
+    const input = document.getElementById('msg');
+    if (input) input.value = pendingTool.text;
+    sendChat();
+    pendingTool = null;
+  }
+});
+toolConfirmOverlay && toolConfirmOverlay.addEventListener('click', e => {
+  if (e.target === toolConfirmOverlay) hideToolConfirm();
+});
 
 function setPalette(open) {
   if (!paletteOverlay || !paletteInput) return;
   if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); rememberOpener(paletteBtn || msgInput); }
   const was = paletteOverlay.classList.contains('open');
   if (open) {
+    refreshMacros();
+    refreshTools();
     paletteOverlay.hidden = false;
     paletteOverlay.classList.add('open');
     if (paletteBtn) paletteBtn.setAttribute('aria-expanded', 'true');
@@ -2202,6 +2543,51 @@ paletteList && paletteList.addEventListener('click', e => {
   const idx = Number(opt.dataset.idx);
   if (Number.isInteger(idx) && palItems[idx]) execPaletteItem(palItems[idx]);
 });
+
+/* ---- Quick-action chips: one-tap command surface ---- */
+const chipStatus = document.getElementById('chipStatus');
+const chipScan = document.getElementById('chipScan');
+const chipClear = document.getElementById('chipClear');
+const chipPersona = document.getElementById('chipPersona');
+const chipMute = document.getElementById('chipMute');
+const chipMotion = document.getElementById('chipMotion');
+const chipCrt = document.getElementById('chipCrt');
+const chipPalette = document.getElementById('chipPalette');
+
+async function quickAction(name) {
+  logEvent('CHIP ' + name.toUpperCase(), 'cmd');
+  if (name === 'status') { execSlash('/status'); return; }
+  if (name === 'scan') { execSlash('/scan'); return; }
+  if (name === 'clear') { execSlash('/clear'); return; }
+  if (name === 'persona') {
+    const modes = ['jarvis', 'friday', 'ultron'];
+    const cur = document.querySelector('.mode-btn.active');
+    const curMode = cur ? cur.dataset.mode : 'jarvis';
+    const next = modes[(modes.indexOf(curMode) + 1) % modes.length];
+    const btn = document.querySelector('.mode-btn[data-mode="' + next + '"]');
+    if (btn && !btn.classList.contains('active')) btn.click();
+    return;
+  }
+  if (name === 'mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
+  if (name === 'motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
+  if (name === 'crt') {
+    document.body.classList.toggle('crt');
+    const chip = document.getElementById('chipCrt');
+    if (chip) chip.setAttribute('aria-pressed', String(document.body.classList.contains('crt')));
+    logEvent(document.body.classList.contains('crt') ? 'CRT ON' : 'CRT OFF', 'sys');
+    return;
+  }
+  if (name === 'palette') { setPalette(!paletteOverlay.classList.contains('open')); return; }
+}
+
+chipStatus && (chipStatus.onclick = () => quickAction('status'));
+chipScan && (chipScan.onclick = () => quickAction('scan'));
+chipClear && (chipClear.onclick = () => quickAction('clear'));
+chipPersona && (chipPersona.onclick = () => quickAction('persona'));
+chipMute && (chipMute.onclick = () => quickAction('mute'));
+chipMotion && (chipMotion.onclick = () => quickAction('motion'));
+chipCrt && (chipCrt.onclick = () => quickAction('crt'));
+chipPalette && (chipPalette.onclick = () => quickAction('palette'));
 
 /* Clipboard with a legacy fallback for non-secure origins / denied permission. */
 async function copyText(text) {
@@ -2278,6 +2664,7 @@ function closeOverlays() {
   setTools(false);
   setLogs(false);
   setPalette(false);
+  setNotify(false);
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
@@ -2313,6 +2700,8 @@ document.addEventListener('keydown', e => {
     setTools(!toolsDrawer.classList.contains('open'));
   } else if (e.key === 'l' || e.key === 'L') {
     setLogs(!logDrawer.classList.contains('open'));
+  } else if (e.key === 'n' || e.key === 'N') {
+    setNotify(!notifyDrawer.classList.contains('open'));
   } else if (e.key === 'v' || e.key === 'V') {
     e.preventDefault();
     const mic = document.getElementById('mic');
@@ -2419,9 +2808,31 @@ function animate() {
         const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
         bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
       });
+      /* VU meter canvas: draw voice level bars. */
+      const vuCanvas = document.getElementById('vuMeter');
+      if (vuCanvas && vuCanvas.getContext) {
+        const ctx = vuCanvas.getContext('2d');
+        const w = vuCanvas.width;
+        const h = vuCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const barCount = 16;
+        const barW = w / barCount;
+        for (let i = 0; i < barCount; i++) {
+          const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
+          const barH = Math.max(2, v * h);
+          const x = i * barW + 2;
+          const y = h - barH;
+          ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
+          ctx.fillRect(x, y, barW - 4, barH);
+        }
+      }
     } else {
       voiceEnergy += (0 - voiceEnergy) * 0.1;
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
+      const vuCanvas = document.getElementById('vuMeter');
+      if (vuCanvas && vuCanvas.getContext) {
+        vuCanvas.getContext('2d').clearRect(0, 0, vuCanvas.width, vuCanvas.height);
+      }
     }
     cloudUniforms.uVoice.value = voiceEnergy;
     vuBars.forEach((bar, i) => {

@@ -271,6 +271,11 @@ class MemoryStore:
         self._conn.execute("UPDATE reminders SET done = 1 WHERE id = ?", (reminder_id,))
         self._conn.commit()
 
+    def cancel_reminder(self, reminder_id: int) -> bool:
+        cur = self._conn.execute("DELETE FROM reminders WHERE id = ?", (reminder_id,))
+        self._conn.commit()
+        return cur.rowcount > 0
+
     def log(self, role: str, content: str, mode: str) -> None:
         self._conn.execute(
             "INSERT INTO messages(role, content, mode, created_at) VALUES (?, ?, ?, ?)",
@@ -296,3 +301,52 @@ class MemoryStore:
         if not facts:
             return ""
         return "Known facts about the user: " + "; ".join(f"{k} is {v}" for k, v in facts) + "."
+
+    # ---- Saved directives / macros (stored as facts with "macro:" prefix) ----
+    MACRO_PREFIX = "macro:"
+
+    def add_macro(self, name: str, text: str) -> None:
+        name = name.strip()
+        if not name:
+            raise ValueError("macro name required")
+        self.remember(self.MACRO_PREFIX + name, text.strip())
+
+    def get_macros(self) -> list[dict]:
+        out = []
+        for key, value in self.all_facts():
+            if key.startswith(self.MACRO_PREFIX):
+                out.append({"name": key[len(self.MACRO_PREFIX):], "text": value})
+        return out
+
+    def delete_macro(self, name: str) -> bool:
+        return self.forget(self.MACRO_PREFIX + name.strip())
+
+    # ---- Session snapshots (stored as facts with "session:" prefix) ----
+    SESSION_PREFIX = "session:"
+
+    def save_session(self, name: str, snapshot: dict) -> None:
+        import json as _json
+        name = name.strip()
+        if not name:
+            raise ValueError("session name required")
+        self.remember(self.SESSION_PREFIX + name, _json.dumps(snapshot))
+
+    def load_session(self, name: str) -> dict | None:
+        import json as _json
+        val = self.recall(self.SESSION_PREFIX + name.strip())
+        if val is None:
+            return None
+        try:
+            return _json.loads(val)
+        except ValueError:
+            return None
+
+    def list_sessions(self) -> list[str]:
+        out = []
+        for key, _value in self.all_facts():
+            if key.startswith(self.SESSION_PREFIX):
+                out.append(key[len(self.SESSION_PREFIX):])
+        return out
+
+    def delete_session(self, name: str) -> bool:
+        return self.forget(self.SESSION_PREFIX + name.strip())

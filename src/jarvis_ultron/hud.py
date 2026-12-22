@@ -58,6 +58,18 @@ _PAGE = """<!doctype html>
   <span class="callout co-c"><span class="co-txt"><b>Voice core</b><em id="coOut">OUTPUT 34%</em></span><i></i></span>
 </div>
 
+<div id="health-quadrant" class="health-quadrant" aria-label="System health">
+  <div class="hq-head">SYSTEM HEALTH</div>
+  <div class="hq-grid">
+    <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink">-- MS</b></div>
+    <div class="hq-tile"><span class="hq-label">TOOLS</span><b class="hq-value" id="hqTools">--</b></div>
+    <div class="hq-tile"><span class="hq-label">VOICE</span><b class="hq-value" id="hqVoice">--%</b></div>
+    <div class="hq-tile"><span class="hq-label">UPTIME</span><b class="hq-value" id="hqUptime">00:00</b></div>
+    <div class="hq-tile"><span class="hq-label">JOBS</span><b class="hq-value" id="hqJobs">0</b></div>
+    <div class="hq-tile"><span class="hq-label">REMINDERS</span><b class="hq-value" id="hqReminders">0</b></div>
+  </div>
+</div>
+
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
 <div class="glitch-band" aria-hidden="true"></div>
@@ -131,6 +143,7 @@ _PAGE = """<!doctype html>
   <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
     <span class="head-tools">
       <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
+      <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="Notifications" title="Notification center">NOTIF</button>
       <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
       <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
       <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
@@ -164,17 +177,25 @@ _PAGE = """<!doctype html>
     <button id="motion" class="motion-btn" aria-pressed="true" aria-label="MOTION — pause interface motion">MOTION</button>
   </div>
   <div id="slashPop" class="slash-pop" role="listbox" aria-label="Command menu" hidden></div>
+  <div id="loadingOverlay" class="loading-overlay" hidden aria-label="Processing">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <span class="loading-text">CORE PROCESSING</span>
+  </div>
 </main>
 
+<div id="quick-chips" class="quick-chips" aria-label="Quick actions">
+  <button type="button" class="chip-btn" id="chipStatus">STATUS</button>
+  <button type="button" class="chip-btn" id="chipScan">SCAN</button>
+  <button type="button" class="chip-btn" id="chipClear">CLEAR</button>
+  <button type="button" class="chip-btn" id="chipPersona">PERSONA</button>
+  <button type="button" class="chip-btn" id="chipMute">MUTE</button>
+  <button type="button" class="chip-btn" id="chipMotion">MOTION</button>
+  <button type="button" class="chip-btn" id="chipCrt">CRT</button>
+  <button type="button" class="chip-btn" id="chipPalette">PALETTE</button>
+</div>
+
 <div class="waveform" aria-hidden="true">
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
-  <span class="wave-bar"></span><span class="wave-bar"></span>
+  <canvas id="vuMeter" width="200" height="40" aria-label="Voice level meter"></canvas>
 </div>
 <div id="reminders" class="reminders" aria-hidden="true"></div>
 
@@ -201,6 +222,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
     <div><dt><kbd>T</kbd></dt><dd>tool registry</dd></div>
     <div><dt><kbd>L</kbd></dt><dd>event log console</dd></div>
+    <div><dt><kbd>N</kbd></dt><dd>notification center</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
@@ -214,7 +236,7 @@ _PAGE = """<!doctype html>
     <div class="palette-bar">
       <span class="palette-glyph" aria-hidden="true"></span>
       <input id="paletteInput" class="palette-input" type="text" role="combobox" aria-label="Search commands and directives" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="SEARCH COMMANDS OR TYPE A DIRECTIVE" autocomplete="off" spellcheck="false">
-      <button type="button" class="palette-esc" id="paletteClose" aria-label="Close command palette">ESC</button>
+      <button type="button" class="palette-esc" id="paletteClose" title="Close command palette (ESC)">ESC</button>
     </div>
     <div class="palette-scope"><h2 id="paletteTitle">COMMAND PALETTE</h2><b id="paletteQuery" aria-hidden="true">FULL REGISTER</b></div>
     <div class="palette-list" id="paletteList" role="listbox" aria-label="Palette results"></div>
@@ -226,6 +248,22 @@ _PAGE = """<!doctype html>
     </div>
   </div>
 </div>
+
+<aside id="notifyDrawer" class="mem-drawer notify-drawer" aria-label="Notification center">
+  <div class="mem-head">
+    <p class="rail-label" id="notifyTitle">NOTIFICATION CENTER</p>
+    <button type="button" class="head-btn" id="notifyClose">CLOSE</button>
+    <button type="button" class="head-btn" id="notifyClear">CLEAR ALL</button>
+  </div>
+  <div class="tools-filter" id="notifyFilter" role="group" aria-label="Filter notifications by kind">
+    <button type="button" class="filter-chip" data-kind="all" aria-pressed="true">ALL</button>
+    <button type="button" class="filter-chip" data-kind="sys" aria-pressed="false">SYSTEM</button>
+    <button type="button" class="filter-chip" data-kind="alert" aria-pressed="false">ALERTS</button>
+    <button type="button" class="filter-chip" data-kind="cmd" aria-pressed="false">COMMANDS</button>
+  </div>
+  <p class="mem-count" id="notifyCount">0 NOTIFICATIONS</p>
+  <ul class="mem-list notify-list" id="notifyList" tabindex="0" aria-label="Notifications"></ul>
+</aside>
 
 <aside id="toolsDrawer" class="mem-drawer" aria-label="Tool registry">
   <div class="mem-head">
@@ -336,6 +374,13 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     pending = []
                 self._json({"pending": pending})
+            elif self.path == "/api/macros":
+                try:
+                    with assistant._lock:
+                        macros = assistant.memory.get_macros()
+                except Exception:
+                    macros = []
+                self._json({"macros": macros})
             elif self.path == "/api/memory":
                 try:
                     with assistant._lock:
@@ -458,6 +503,61 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                     self._json({"completed": True, "id": rid})
                 except (ValueError, TypeError, KeyError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/macros":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    action = str(data.get("action", "")).strip()
+                    with assistant._lock:
+                        if action == "add":
+                            name = str(data.get("name", "")).strip()
+                            text = str(data.get("text", "")).strip()
+                            if not name or not text:
+                                self._json({"error": "name and text required"}, 400)
+                                return
+                            assistant.memory.add_macro(name, text)
+                            self._json({"saved": True, "name": name})
+                        elif action == "delete":
+                            name = str(data.get("name", "")).strip()
+                            if not name:
+                                self._json({"error": "name required"}, 400)
+                                return
+                            gone = assistant.memory.delete_macro(name)
+                            self._json({"deleted": bool(gone)})
+                        else:
+                            self._json({"error": "unknown action"}, 400)
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/session/save":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    snapshot = data.get("snapshot")
+                    if not name or snapshot is None:
+                        self._json({"error": "name and snapshot required"}, 400)
+                        return
+                    with assistant._lock:
+                        assistant.memory.save_session(name, snapshot)
+                    self._json({"saved": True, "name": name})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/session/load":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    name = str(data.get("name", "")).strip()
+                    if not name:
+                        self._json({"error": "name required"}, 400)
+                        return
+                    with assistant._lock:
+                        snapshot = assistant.memory.load_session(name)
+                    if snapshot is None:
+                        self._json({"error": "session not found"}, 404)
+                        return
+                    self._json({"snapshot": snapshot, "name": name})
+                except (ValueError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/clear":
                 try:
                     with assistant._lock:
@@ -477,6 +577,28 @@ def make_server(host: str, port: int, assistant: Assistant) -> ThreadingHTTPServ
                 except Exception:
                     tools = []
                 self._json({"tools": tools})
+            elif self.path == "/api/macros":
+                try:
+                    with assistant._lock:
+                        macros = assistant.memory.get_macros()
+                except Exception:
+                    macros = []
+                self._json({"macros": macros})
+            else:
+                self._json({"error": "not found"}, 404)
+
+        def do_DELETE(self):
+            if self.path.startswith("/api/reminders/"):
+                try:
+                    rid = int(self.path.split("/api/reminders/")[1])
+                    with assistant._lock:
+                        if not any(int(r["id"]) == rid for r in assistant.memory.pending_reminders()):
+                            self._json({"error": "unknown reminder"}, 404)
+                            return
+                        gone = assistant.memory.cancel_reminder(rid)
+                    self._json({"deleted": bool(gone), "id": rid})
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
             else:
                 self._json({"error": "not found"}, 404)
 
