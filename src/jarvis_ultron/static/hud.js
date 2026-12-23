@@ -1133,11 +1133,11 @@ function paintServiceHealth() {
   serviceCache.forEach(s => {
     const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'alert' : 'warn';
     html += '<button type="button" class="hq-chip hq-service" data-name="' + s.name + '" ' +
-      'onclick="openServiceDrawer(\'' + s.name.replace(/'/g, "\\'") + '\')" ' +
-      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + s.name.replace(/'/g, "\\'") + '\')}" ' +
-      'title="' + (s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
+      'onclick="openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')" ' +
+      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')}" ' +
+      'title="' + escapeHtml(s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
       '<span class="hq-chip-dot ' + cls + '"></span>' +
-      '<span class="hq-chip-name">' + s.name + '</span>' +
+      '<span class="hq-chip-name">' + escapeHtml(s.name) + '</span>' +
       '<span class="hq-chip-status">' + s.status + '</span>' +
       '</button>';
   });
@@ -1258,15 +1258,15 @@ function renderServiceDetail(svc) {
     (errorMsg ? '<div class="svc-detail-row"><span class="svc-detail-label">Error</span><span class="svc-detail-value" style="color:var(--color-ultron)">' + escapeHtml(errorMsg) + '</span></div>' : '') +
     '<div class="svc-toggle-row">' +
     '<span class="svc-toggle-label">Enabled</span>' +
-    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleEnabled" ' + (enabled ? 'checked' : '') + ' onchange="serviceToggle(\'' + svc.name.replace(/'/g, "\\'") + '\', \'enabled\')"><div class="svc-toggle-slider"></div></div>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleEnabled" ' + (enabled ? 'checked' : '') + ' onchange="serviceToggle(\'' + escapeAttr(svc.name) + '\', \'enabled\')"><div class="svc-toggle-slider"></div></div>' +
     '</div>' +
     '<div class="svc-toggle-row">' +
     '<span class="svc-toggle-label">Auto Restart</span>' +
-    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleAutoRestart" ' + (autoRestart ? 'checked' : '') + ' onchange="serviceToggle(\'' + svc.name.replace(/'/g, "\\'") + '\', \'auto_restart\')"><div class="svc-toggle-slider"></div></div>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleAutoRestart" ' + (autoRestart ? 'checked' : '') + ' onchange="serviceToggle(\'' + escapeAttr(svc.name) + '\', \'auto_restart\')"><div class="svc-toggle-slider"></div></div>' +
     '</div>' +
     '<div class="svc-actions">' +
-    '<button class="svc-btn ' + (isOnline ? 'stop' : 'start') + '" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'' + (isOnline ? 'stop' : 'start') + '\')">' + (isOnline ? 'STOP' : 'START') + '</button>' +
-    '<button class="svc-btn restart" onclick="serviceAction(\'' + svc.name.replace(/'/g, "\\'") + '\', \'restart\')">RESTART</button>' +
+    '<button class="svc-btn ' + (isOnline ? 'stop' : 'start') + '" onclick="serviceAction(\'' + escapeAttr(svc.name) + '\', \'' + (isOnline ? 'stop' : 'start') + '\')">' + (isOnline ? 'STOP' : 'START') + '</button>' +
+    '<button class="svc-btn restart" onclick="serviceAction(\'' + escapeAttr(svc.name) + '\', \'restart\')">RESTART</button>' +
     '<button class="svc-btn toggle" onclick="closeServiceDrawer(); toast(\'sys\', \'Service drawer closed\')">CLOSE</button>' +
     '</div>' +
     (errorMsg ? '<div class="svc-output">' + escapeHtml(errorMsg) + '</div>' : '<div class="svc-output empty">no output</div>');
@@ -1782,6 +1782,10 @@ function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
   return div.innerHTML;
+}
+
+function escapeAttr(text) {
+  return escapeHtml(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
 }
 
 async function updateTelemetry() {
@@ -2514,6 +2518,22 @@ keysBtn && (keysBtn.onclick = () => setLegend(!keysOverlay.classList.contains('o
 const keysClose = document.getElementById('keysClose');
 keysClose && (keysClose.onclick = () => setLegend(false));
 focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
+
+/* ---- Dashboard toggle ---- */
+const dashBtn = document.getElementById('dashBtn');
+const dashGrid = document.getElementById('dashboard');
+dashBtn && dashGrid && (dashBtn.onclick = () => {
+  const isHidden = dashGrid.hasAttribute('hidden');
+  if (isHidden) {
+    dashGrid.removeAttribute('hidden');
+    dashBtn.setAttribute('aria-expanded', 'true');
+    dashBtn.setAttribute('aria-pressed', 'true');
+  } else {
+    dashGrid.setAttribute('hidden', '');
+    dashBtn.setAttribute('aria-expanded', 'false');
+    dashBtn.setAttribute('aria-pressed', 'false');
+  }
+});
 
 /* ---- Tool registry: every action the assistant can actually take ---- */
 const toolsBtn = document.getElementById('toolsBtn');

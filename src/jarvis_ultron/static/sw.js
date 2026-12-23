@@ -123,4 +123,4 @@ if (typeof self.addEventListener === 'function') {
       });
     });
   });
-})
+}

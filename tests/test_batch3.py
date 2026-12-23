@@ -21,6 +21,9 @@ from jarvis_ultron.modes import Mode
 
 class TestHudChat(unittest.TestCase):
     def test_chat_and_reminders_endpoints(self):
+        from jarvis_ultron.hud import _rate_limiter_ip, _rate_limiter_key
+        _rate_limiter_ip.reset()
+        _rate_limiter_key.reset()
         a = Assistant(settings=Settings(brain="mock", db_path=":memory:"), memory=MemoryStore(":memory:"))
         _dt = __import__("datetime")
         a.memory.add_reminder("test-reminder", _dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=1))

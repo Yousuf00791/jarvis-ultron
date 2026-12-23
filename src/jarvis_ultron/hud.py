@@ -44,6 +44,10 @@ class RateLimiter:
         window.append(now)
         return True
 
+    def reset(self) -> None:
+        """Clear all buckets (used by tests and server restarts)."""
+        self._buckets.clear()
+
 
 # Shared rate limiter instances: one per client IP, one per API key
 _rate_limiter_ip = RateLimiter(rate_per_min=120, burst=20)
