@@ -2519,6 +2519,22 @@ const keysClose = document.getElementById('keysClose');
 keysClose && (keysClose.onclick = () => setLegend(false));
 focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
 
+/* ---- Dashboard toggle ---- */
+const dashBtn = document.getElementById('dashBtn');
+const dashGrid = document.getElementById('dashboard');
+dashBtn && dashGrid && (dashBtn.onclick = () => {
+  const isHidden = dashGrid.hasAttribute('hidden');
+  if (isHidden) {
+    dashGrid.removeAttribute('hidden');
+    dashBtn.setAttribute('aria-expanded', 'true');
+    dashBtn.setAttribute('aria-pressed', 'true');
+  } else {
+    dashGrid.setAttribute('hidden', '');
+    dashBtn.setAttribute('aria-expanded', 'false');
+    dashBtn.setAttribute('aria-pressed', 'false');
+  }
+});
+
 /* ---- Tool registry: every action the assistant can actually take ---- */
 const toolsBtn = document.getElementById('toolsBtn');
 const toolsDrawer = document.getElementById('toolsDrawer');

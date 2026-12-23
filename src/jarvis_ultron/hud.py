@@ -216,7 +216,7 @@ _PAGE = """<!doctype html>
 </div>
 
 <!-- V18 Phase 2A: Live dashboard widget grid -->
-<div id="dashboard" class="dashboard-grid" role="region" aria-label="Live dashboard">
+<div id="dashboard" class="dashboard-grid" role="region" aria-label="Live dashboard" hidden>
   <div class="dash-head">DASHBOARD // LIVE</div>
   <div class="dash-row">
     <!-- Health donuts -->
@@ -346,6 +346,7 @@ _PAGE = """<!doctype html>
       <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
       <button type="button" class="head-btn" id="logBtn" aria-expanded="false" aria-controls="logDrawer">LOGS<b class="log-badge" id="logBadge" hidden aria-hidden="true"></b></button>
       <button type="button" class="head-btn" id="keysBtn" aria-expanded="false" aria-controls="keysOverlay">KEYS</button>
+      <button type="button" class="head-btn" id="dashBtn" aria-expanded="false" aria-controls="dashboard">DASH</button>
     </span>
   </div>
   <div id="standby" class="standby">
