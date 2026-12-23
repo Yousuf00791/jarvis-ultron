@@ -36,10 +36,11 @@ class RateLimiter:
             window.popleft()
         if len(window) >= self.rate_per_min:
             return False
-        # Burst check: last burst requests must fit in burst window
+        # Burst check: the burst-th most recent request must be outside the
+        # burst window (i.e. no more than `burst` requests per burst window).
         if len(window) >= self.burst:
-            burst_window = now - (60 * self.burst / self.rate_per_min)
-            if window and window[0] < burst_window:
+            burst_window = now - (60.0 * self.burst / self.rate_per_min)
+            if window[len(window) - self.burst] > burst_window:
                 return False
         window.append(now)
         return True
@@ -50,7 +51,7 @@ class RateLimiter:
 
 
 # Shared rate limiter instances: one per client IP, one per API key
-_rate_limiter_ip = RateLimiter(rate_per_min=120, burst=20)
+_rate_limiter_ip = RateLimiter(rate_per_min=600, burst=100)
 _rate_limiter_key = RateLimiter(rate_per_min=60, burst=10)
 
 
@@ -289,6 +290,17 @@ _PAGE = """<!doctype html>
     <span>MEM <b id="tmMem">--</b><i class="tm-meter" aria-hidden="true"><u id="mMem"></u></i></span>
     <span>DISK <b id="tmDisk">--</b><i class="tm-meter" aria-hidden="true"><u id="mDisk"></u></i></span>
   </div>
+  <span class="head-tools">
+    <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
+    <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="NOTIF">NOTIF</button>
+    <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
+    <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
+    <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
+    <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
+    <button type="button" class="head-btn" id="logBtn" aria-expanded="false" aria-controls="logDrawer">LOGS<b class="log-badge" id="logBadge" hidden aria-hidden="true"></b></button>
+    <button type="button" class="head-btn" id="keysBtn" aria-expanded="false" aria-controls="keysOverlay">KEYS</button>
+    <button type="button" class="head-btn" id="dashBtn" aria-expanded="false" aria-controls="dashboard">DASH</button>
+  </span>
   <div class="mobile-core" aria-hidden="true"><b id="mobileInitial">J</b><i></i></div>
 </header>
 <aside class="mode-rail" aria-label="Persona selection">
@@ -341,17 +353,6 @@ _PAGE = """<!doctype html>
 
 <main class="conversation" aria-label="Assistant conversation">
   <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
-    <span class="head-tools">
-      <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
-      <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="NOTIF">NOTIF</button>
-      <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
-      <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
-      <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
-      <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
-      <button type="button" class="head-btn" id="logBtn" aria-expanded="false" aria-controls="logDrawer">LOGS<b class="log-badge" id="logBadge" hidden aria-hidden="true"></b></button>
-      <button type="button" class="head-btn" id="keysBtn" aria-expanded="false" aria-controls="keysOverlay">KEYS</button>
-      <button type="button" class="head-btn" id="dashBtn" aria-expanded="false" aria-controls="dashboard">DASH</button>
-    </span>
   </div>
   <div id="standby" class="standby">
     <span class="standby-lead">AWAITING DIRECTIVE</span>
@@ -396,7 +397,7 @@ _PAGE = """<!doctype html>
   <button type="button" class="chip-btn" id="chipAudit">AUDIT</button>
 </div>
 
-<div id="macro-chips" class="macro-chips" role="region" aria-label="Saved macros"></div>
+<div id="macro-chips" class="macro-chips" role="region" aria-label="Saved macros" hidden></div>
 
 <div class="waveform" aria-hidden="true">
   <canvas id="vuMeter" width="200" height="40" role="img" aria-label="Voice level meter"></canvas>

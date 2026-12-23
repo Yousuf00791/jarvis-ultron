@@ -1072,19 +1072,19 @@ async function paintHealthQuadrant() {
     const rtt = tel ? Math.max(1, Math.round(Date.now() - Date.now())) : 0;
     if (linkEl) {
       linkEl.textContent = st ? (linkUp ? 'OK' : 'DOWN') : '--';
-      linkEl.className = 'hq-value ' + (st && linkUp ? 'ok' : st ? 'warn' : 'alert');
+      linkEl.className = 'hq-value ' + (st && linkUp ? 'ok' : st ? 'warn' : 'danger');
     }
     if (toolsEl && tools && tools.tools) {
       const rows = tools.tools;
       const risks = { safe: 0, confirm: 0, dangerous: 0 };
       rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
       toolsEl.textContent = risks.safe + ' S / ' + risks.confirm + ' C / ' + risks.dangerous + ' D';
-      toolsEl.className = 'hq-value ' + (risks.dangerous ? 'alert' : risks.confirm ? 'warn' : 'ok');
+      toolsEl.className = 'hq-value ' + (risks.dangerous ? 'danger' : risks.confirm ? 'warn' : 'ok');
     }
     if (voiceEl) {
       const pct = Math.round((0.34 + (voiceEnergy || 0) * 0.66) * 100);
       voiceEl.textContent = pct + '%';
-      voiceEl.className = 'hq-value ' + (pct > 60 ? 'alert' : pct > 25 ? 'warn' : 'ok');
+      voiceEl.className = 'hq-value ' + (pct > 60 ? 'danger' : pct > 25 ? 'warn' : 'ok');
     }
     if (upEl) upEl.textContent = uptimeText();
     if (jobsEl) jobsEl.textContent = '0';
@@ -1131,7 +1131,7 @@ function paintServiceHealth() {
   }
   let html = '';
   serviceCache.forEach(s => {
-    const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'alert' : 'warn';
+    const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'danger' : 'warn';
     html += '<button type="button" class="hq-chip hq-service" data-name="' + s.name + '" ' +
       'onclick="openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')" ' +
       'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')}" ' +
@@ -1467,13 +1467,13 @@ let currentWorkflow = null;
 async function refreshWorkflows() {
   const d = await fetchJson('/api/workflows', {}, 5000).catch(() => ({ workflows: [] }));
   workflowCache = d.workflows || [];
-  paintWorkflowDrawer();
+  if (typeof paintWorkflowDrawer === 'function') paintWorkflowDrawer();
 }
 
 async function refreshWorkflowHistory() {
   const d = await fetchJson('/api/workflows/history', {}, 5000).catch(() => ({ history: [] }));
   workflowRunCache = d.history || [];
-  paintWorkflowHistory();
+  if (typeof paintWorkflowHistory === 'function') paintWorkflowHistory();
 }
 
 async function executeWorkflow(name, inputText) {
@@ -1671,7 +1671,7 @@ function paintDashboardHealth(h) {
   const linkEl = document.getElementById('hqLink');
   if (linkEl) {
     linkEl.textContent = h.link_up ? 'OK' : 'DOWN';
-    linkEl.className = 'hq-value ' + (h.link_up ? 'ok' : 'alert');
+    linkEl.className = 'hq-value ' + (h.link_up ? 'ok' : 'danger');
   }
 }
 
@@ -1684,7 +1684,7 @@ function paintDashboardServices(s) {
     return;
   }
   list.innerHTML = items.map(svc => {
-    const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'alert' : 'warn';
+    const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'danger' : 'warn';
     return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')" ' +
       'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')}" ' +
       'title="' + (svc.description || '') + '">' +
@@ -1831,7 +1831,7 @@ async function refreshPendingTools() {
     const base = tag.dataset.base || tag.textContent.replace(/ \u2022.*/, '');
     if (!tag.dataset.base) tag.dataset.base = base;
     tag.textContent = pendingToolCount ? base + ' • ' + pendingToolCount + ' PENDING' : base;
-    tag.className = 'side-value ' + (pendingToolCount ? 'alert' : '') + ' ' + (tag.dataset.agentCls || 'agent-general');
+    tag.className = 'side-value ' + (pendingToolCount ? 'danger' : '') + ' ' + (tag.dataset.agentCls || 'agent-general');
   }
 }
 

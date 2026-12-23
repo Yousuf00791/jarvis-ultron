@@ -19,6 +19,32 @@ from jarvis_ultron.router import route
 from jarvis_ultron.modes import Mode
 
 
+class TestRateLimiter(unittest.TestCase):
+    def test_burst_then_deny(self):
+        from jarvis_ultron.hud import RateLimiter
+        rl = RateLimiter(rate_per_min=60, burst=10)
+        for _ in range(10):
+            self.assertTrue(rl.allow("k"), "burst requests must be allowed")
+        self.assertFalse(rl.allow("k"), "11th request inside burst window must be denied")
+        # A different key has its own bucket
+        self.assertTrue(rl.allow("other"))
+
+    def test_rate_cap(self):
+        from jarvis_ultron.hud import RateLimiter
+        rl = RateLimiter(rate_per_min=5, burst=5)
+        for _ in range(5):
+            self.assertTrue(rl.allow("x"))
+        self.assertFalse(rl.allow("x"), "requests beyond rate_per_min must be denied")
+
+    def test_reset_clears_buckets(self):
+        from jarvis_ultron.hud import RateLimiter
+        rl = RateLimiter(rate_per_min=1, burst=1)
+        self.assertTrue(rl.allow("y"))
+        self.assertFalse(rl.allow("y"))
+        rl.reset()
+        self.assertTrue(rl.allow("y"))
+
+
 class TestHudChat(unittest.TestCase):
     def test_chat_and_reminders_endpoints(self):
         from jarvis_ultron.hud import _rate_limiter_ip, _rate_limiter_key
