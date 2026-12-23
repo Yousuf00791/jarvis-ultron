@@ -46,8 +46,8 @@ class RateLimiter:
 
 
 # Shared rate limiter instances: one per client IP, one per API key
-_rate_limiter_ip = RateLimiter()
-_rate_limiter_key = RateLimiter()
+_rate_limiter_ip = RateLimiter(rate_per_min=120, burst=20)
+_rate_limiter_key = RateLimiter(rate_per_min=60, burst=10)
 
 
 # ---- V21 Phase 3: Metrics Collector ----
@@ -584,6 +584,9 @@ def make_server(
                     _metrics.record_request(self.command, self.path, status, duration_ms)
 
         def _rate_limited(self):
+            # Exempt static file requests (HTML, CSS, JS, images) from rate limiting
+            if not self.path.startswith("/api/"):
+                return False
             client = self.client_address[0] if self.client_address else "unknown"
             if not _rate_limiter_ip.allow(client):
                 self._json({"error": "rate limited", "retry_after": 60}, 429)
