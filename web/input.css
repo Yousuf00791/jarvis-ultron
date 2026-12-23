@@ -561,10 +561,13 @@ body.state-thinking .core-ring i:last-child { animation-duration:18s; }
 .reminders { position:fixed; z-index:8; top:84px; right:38px; font-size:10px; letter-spacing:.18em; color:var(--c); }
 
 /* ---- Command deck: head tools on their own row under the header line ---- */
-.head-tools { position:fixed; z-index:9; top:56px; right:38px;
+.head-tools { position:fixed; z-index:9; top:50px; right:38px;
   display:flex; flex-wrap:nowrap; justify-content:flex-end; gap:4px;
   overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -ms-overflow-style:none;
-  max-width:calc(100vw - 76px); }
+  max-width:calc(100vw - 76px); padding:4px 6px; border-radius:8px;
+  background:color-mix(in srgb, var(--bg) 45%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 12%, transparent);
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
 .head-tools::-webkit-scrollbar { display:none; }
 .head-btn { font:inherit; font-size:8px; font-weight:600; letter-spacing:.14em; color:var(--c);
   background:color-mix(in srgb, var(--c) 6%, transparent);
@@ -762,7 +765,7 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 
 /* ---- System health quadrant: fixed right-side status readout ---- */
 .health-quadrant { position:fixed; z-index:11; right:38px; bottom:170px; width:170px;
-  max-height:calc(100vh - 272px); overflow-y:auto; scrollbar-width:none;
+  max-height:calc(100vh - 280px); overflow-y:auto; scrollbar-width:none;
   padding:8px 10px; border-radius:6px;
   background:color-mix(in srgb, var(--bg) 92%, transparent);
   border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
@@ -942,10 +945,10 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 /* ---- Quick-action chips: one-tap command surface ---- */
 .quick-chips { position:fixed; z-index:11; left:170px; right:216px; top:108px; width:auto; transform:none;
   display:flex; justify-content:center; flex-wrap:wrap; gap:7px; padding:6px 4px; border-radius:8px;
-  background:color-mix(in srgb, var(--bg) 88%, transparent);
-  border:1px solid color-mix(in srgb, var(--c) 22%, transparent);
-  box-shadow:0 20px 48px rgba(0,0,0,.6), inset 0 1px 0 color-mix(in srgb, var(--c) 14%, transparent);
-  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  background:color-mix(in srgb, var(--bg) 55%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 16%, transparent);
+  box-shadow:0 20px 48px rgba(0,0,0,.35), inset 0 1px 0 color-mix(in srgb, var(--c) 10%, transparent);
+  -webkit-backdrop-filter:blur(22px) saturate(1.2); backdrop-filter:blur(22px) saturate(1.2);
   animation:chipsIn .3s cubic-bezier(.2,.8,.2,1) both; }
 .quick-chips[hidden], body.motion-paused .quick-chips { animation:none !important; }
 @keyframes chipsIn { from { opacity:0; transform:translateY(-14px); } to { opacity:1; transform:none; } }
@@ -966,10 +969,10 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 /* ---- Macro quick-chips: one-tap run of saved macros ---- */
 .macro-chips { position:fixed; z-index:11; left:170px; right:216px; top:176px; width:auto; transform:none;
   display:flex; justify-content:center; flex-wrap:wrap; gap:7px; padding:6px 4px; border-radius:8px;
-  background:color-mix(in srgb, var(--bg) 88%, transparent);
-  border:1px solid color-mix(in srgb, var(--c) 22%, transparent);
-  box-shadow:0 20px 48px rgba(0,0,0,.6), inset 0 1px 0 color-mix(in srgb, var(--c) 14%, transparent);
-  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  background:color-mix(in srgb, var(--bg) 55%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 16%, transparent);
+  box-shadow:0 20px 48px rgba(0,0,0,.35), inset 0 1px 0 color-mix(in srgb, var(--c) 10%, transparent);
+  -webkit-backdrop-filter:blur(22px) saturate(1.2); backdrop-filter:blur(22px) saturate(1.2);
   animation:chipsIn .3s cubic-bezier(.2,.8,.2,1) both;
   flex-wrap:wrap; justify-content:center; }
 .macro-chips[hidden] { display:none; }
