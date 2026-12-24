@@ -2120,4 +2120,78 @@ body { animation:starkFlicker 7s ease-in-out infinite; }
   .stark-ribbon-bottom { bottom:100px; padding:0 20px; gap:12px; font-size:6px; }
 }
 
+/* ========================================================================
+   PHASE 3 — CONVERSATION AS HOLOGRAM
+   AI responses feel projected: scan overlays, chromatic shift, type-in
+   reveal, depth layers, and state color wash across the whole stage.
+   ======================================================================== */
+
+/* ---- Persona color wash: full-screen tint on state changes ---- */
+body.state-jarvis::after { content:""; position:fixed; inset:0; z-index:16;
+  background:radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #5ff2ff 8%, transparent), transparent 70%);
+  pointer-events:none; animation:starkWashBreathe 11s ease-in-out infinite alternate; }
+body.state-friday::after { content:""; position:fixed; inset:0; z-index:16;
+  background:radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ffb545 8%, transparent), transparent 70%);
+  pointer-events:none; animation:starkWashBreathe 6s ease-in-out infinite alternate; }
+body.state-ultron::after { content:""; position:fixed; inset:0; z-index:16;
+  background:radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ff453a 8%, transparent), transparent 70%);
+  pointer-events:none; animation:starkWashBreathe 16s ease-in-out infinite alternate; }
+@keyframes starkWashBreathe { from { opacity:.35; } to { opacity:.65; } }
+
+/* ---- AI lines: projected with scan overlay and chromatic shift ---- */
+.line.ai { position:relative; }
+.line.ai::before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(to bottom,
+    transparent 0%, transparent 48%, color-mix(in srgb, var(--c) 14%, transparent) 50%,
+    transparent 52%, transparent 100%);
+  background-size:100% 2px;
+  animation:starkLineScan 1.2s ease-in-out infinite;
+  opacity:0; }
+.line.ai.projected::before { opacity:.5; }
+.line.ai.projected { text-shadow:0 0 20px color-mix(in srgb, var(--c) 50%, transparent);
+  filter:contrast(1.1); }
+@keyframes starkLineScan { from { transform:translateY(-100%); } to { transform:translateY(100%); } }
+
+/* ---- Type-in cursor for AI responses ---- */
+.line.ai .stark-cursor { display:inline-block; width:6px; height:1em;
+  background:var(--c); box-shadow:0 0 8px var(--c);
+  animation:starkCursorBlink 1s steps(2) infinite;
+  margin-left:2px; vertical-align:middle; }
+@keyframes starkCursorBlink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ---- Depth layer: soft data ribbon behind conversation ---- */
+.stark-conv-depth { position:fixed; top:140px; bottom:200px; left:12vw; right:12vw;
+  z-index:5; pointer-events:none;
+  background:linear-gradient(to bottom,
+    color-mix(in srgb, var(--c) 4%, transparent) 0%,
+    transparent 20%, transparent 80%,
+    color-mix(in srgb, var(--c) 4%, transparent) 100%);
+  opacity:.25; mix-blend-mode:screen;
+  animation:starkConvDepth 10s ease-in-out infinite alternate; }
+@keyframes starkConvDepth { from { opacity:.15; transform:scale(1); }
+  to { opacity:.35; transform:scale(1.02); } }
+
+/* ---- Orb-to-text connection: thin energy line when AI speaks ---- */
+.stark-conn { position:fixed; z-index:15; pointer-events:none;
+  background:linear-gradient(to top, transparent, var(--c));
+  opacity:0; transition:opacity 0.3s ease;
+  transform-origin:bottom center; }
+.stark-conn.active { opacity:.6; }
+
+/* ---- State transition color wash: full-screen flash on persona switch ---- */
+.stark-wash { position:fixed; inset:0; z-index:30; pointer-events:none;
+  opacity:0; transition:opacity 0.5s ease; }
+.stark-wash.active { opacity:0.45; }
+.stark-wash.jarvis { background:color-mix(in srgb, #5ff2ff 15%, transparent); }
+.stark-wash.friday { background:color-mix(in srgb, #ffb545 15%, transparent); }
+.stark-wash.ultron { background:color-mix(in srgb, #ff453a 15%, transparent); }
+
+/* ---- Glitch burst on alerts/errors ---- */
+.stark-glitch-burst { position:fixed; inset:0; z-index:31; pointer-events:none;
+  opacity:0; background:linear-gradient(45deg,
+    transparent 33%, var(--color-ultron) 33%, var(--color-ultron) 66%, transparent 66%);
+  background-size:200% 200%; animation:starkGlitchMove 0.2s linear; }
+.stark-glitch-burst.active { opacity:.35; }
+@keyframes starkGlitchMove { 0%{background-position:0 0} 100%{background-position:200% 0} }
+
 

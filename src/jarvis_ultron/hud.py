@@ -264,6 +264,11 @@ _PAGE = """<!doctype html>
 <div class="stark-noise" aria-hidden="true"></div>
 <div class="stark-rim" aria-hidden="true"></div>
 
+<!-- Phase 3 conversation hologram: depth layer, color wash, glitch burst. -->
+<div class="stark-conv-depth" aria-hidden="true"></div>
+<div class="stark-wash" aria-hidden="true"></div>
+<div class="stark-glitch-burst" aria-hidden="true"></div>
+
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>

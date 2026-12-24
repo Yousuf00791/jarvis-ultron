@@ -726,6 +726,8 @@ async function speak(text) {
     audioActive = false;
     revealAiLine();
     if (activity === 'speaking') setState('idle');
+    const starkConn = document.querySelector('.stark-conn');
+    if (starkConn) starkConn.classList.remove('active');
   };
   try {
     /* Skip the engine call once we know the backend has no TTS (mock brain),
@@ -743,6 +745,8 @@ async function speak(text) {
       audio.onended = finish;
       audioActive = true;
       setState('speaking');
+      const starkConn = document.querySelector('.stark-conn');
+      if (starkConn) starkConn.classList.add('active');
       await audio.play();
       ttsAvailable = true;
     } else {
@@ -890,8 +894,13 @@ function setState(next) {
     holo.classList.remove('glitch');
     void holo.offsetWidth;
     holo.classList.add('glitch');
+    const burst = document.querySelector('.stark-glitch-burst');
+    if (burst) burst.classList.add('active');
     clearTimeout(glitchTimer);
-    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
+    glitchTimer = setTimeout(() => {
+      holo.classList.remove('glitch');
+      if (burst) burst.classList.remove('active');
+    }, 320);
     glitchArmed = false;
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
@@ -973,11 +982,17 @@ function line(text, who, cls) {
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
+  if (cls === 'ai') el.classList.add('projected');
   /* Speaker is announced to assistive tech, never printed in the visual transcript. */
   if (who) { const w = document.createElement('span'); w.className = 'sr-only'; w.textContent = who + ' said: '; el.appendChild(w); }
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
+  if (cls === 'ai') {
+    const cursor = document.createElement('span');
+    cursor.className = 'stark-cursor';
+    el.appendChild(cursor);
+  }
   if (cls === 'ai' && text) lastAiText = text;
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
@@ -2110,6 +2125,14 @@ document.querySelectorAll('.mode-btn').forEach(b => {
     if (b.classList.contains('active')) return;
     const seq = ++modeSeq;
     glitchArmed = true;
+    /* Stark color wash: full-screen tint on persona switch. */
+    const wash = document.getElementById('stark-wash') || {};
+    const washEl = document.querySelector('.stark-wash');
+    if (washEl) {
+      washEl.className = 'stark-wash ' + b.dataset.mode;
+      washEl.classList.add('active');
+      setTimeout(() => washEl.classList.remove('active'), 900);
+    }
     if (activity === 'speaking' || audioActive) stopSpeech();
     if (hasGsap && !motionOff()) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });

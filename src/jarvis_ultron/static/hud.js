@@ -444,6 +444,56 @@ const ChromaticShader = {
 const chroma = new ShaderPass(ChromaticShader);
 composer.addPass(chroma);
 
+/* ---- Volumetric Stark lighting: an internal point light casts god rays
+   through the point cloud, and lens flares float around the core like a real
+   optical instrument. ---- */
+const coreLight = new THREE.PointLight(0x5ff2ff, 2, 10);
+coreLight.position.set(0, 0, 0);
+scene.add(coreLight);
+const coreLightHelper = new THREE.PointLightHelper(coreLight, 0.15, 0x5ff2ff);
+coreLightHelper.visible = false;
+scene.add(coreLightHelper);
+
+/* Lens flare sprites: drifting glints that track voice energy and camera. */
+const flareGeo = new THREE.Sprite();
+const flareMat = (c) => new THREE.SpriteMaterial({
+  color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+  depthWrite: false, depthTest: false,
+});
+const flares = [];
+const flareData = [
+  { color: 0x5ff2ff, radius: 0.9, speed: 0.7, offset: 0 },
+  { color: 0x9df9ff, radius: 1.3, speed: 0.5, offset: 2 },
+  { color: 0xffb545, radius: 0.7, speed: 0.9, offset: 4 },
+  { color: 0xff453a, radius: 0.5, speed: 1.1, offset: 6 },
+];
+flareData.forEach((fd, i) => {
+  const s = new THREE.Sprite(flareMat(fd.color));
+  s.scale.setScalar(fd.radius);
+  s.position.set(Math.cos(fd.offset) * 1.5, Math.sin(fd.offset) * 1.5, 0);
+  s.renderOrder = 5;
+  orb.add(s);
+  flares.push({ sprite: s, base: fd, phase: Math.random() * Math.PI * 2 });
+});
+
+/* Depth fog: particles fade into the distance, giving real atmospheric depth. */
+scene.fog = new THREE.FogExp2(0x03060b, 0.06);
+
+/* Core pulse rings: expanding rings that ripple out on voice / state change. */
+const pulseRingGeo = new THREE.RingGeometry(0.95, 1.05, 64);
+const pulseRingMat = new THREE.MeshBasicMaterial({
+  color: 0x5ff2ff, transparent: true, opacity: 0, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+pulseRing.rotation.x = -Math.PI / 2;
+pulseRing.visible = false;
+orb.add(pulseRing);
+let pulseRingLife = 0;
+
+/* Camera breathing: subtle drift and pulse for living depth. */
+let camPhase = 0;
+let camTargetX = 0, camTargetY = 0, camTargetZ = 4.6;
 let color = '#5ff2ff';
 let state = { mode: 'jarvis', display: 'JARVIS', greeting: 'At your service.' };
 let activity = 'idle';
@@ -463,6 +513,7 @@ let motionPaused = motionQuery.matches;
 let glitchArmed = false;
 let speakSeq = 0;
 let modeSeq = 0;
+let chromaBurst = 0;
 let pendingAiLine = null;
 let objectUrl = null;
 let voiceEnergy = 0;
@@ -675,6 +726,8 @@ async function speak(text) {
     audioActive = false;
     revealAiLine();
     if (activity === 'speaking') setState('idle');
+    const starkConn = document.querySelector('.stark-conn');
+    if (starkConn) starkConn.classList.remove('active');
   };
   try {
     /* Skip the engine call once we know the backend has no TTS (mock brain),
@@ -692,6 +745,8 @@ async function speak(text) {
       audio.onended = finish;
       audioActive = true;
       setState('speaking');
+      const starkConn = document.querySelector('.stark-conn');
+      if (starkConn) starkConn.classList.add('active');
       await audio.play();
       ttsAvailable = true;
     } else {
@@ -829,13 +884,23 @@ function setState(next) {
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
+  /* Volumetric ignition on state change. */
+  if (!motionOff()) {
+    const pulseMap = { listening: 0.8, thinking: 0.6, speaking: 1.0 };
+    if (pulseMap[next]) starkPulseCore(pulseMap[next]);
+  }
   /* Glitch is an explicit accent, not a metronome for every state change. */
   if (glitchArmed && !motionOff() && holo) {
     holo.classList.remove('glitch');
     void holo.offsetWidth;
     holo.classList.add('glitch');
+    const burst = document.querySelector('.stark-glitch-burst');
+    if (burst) burst.classList.add('active');
     clearTimeout(glitchTimer);
-    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
+    glitchTimer = setTimeout(() => {
+      holo.classList.remove('glitch');
+      if (burst) burst.classList.remove('active');
+    }, 320);
     glitchArmed = false;
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
@@ -917,11 +982,17 @@ function line(text, who, cls) {
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
+  if (cls === 'ai') el.classList.add('projected');
   /* Speaker is announced to assistive tech, never printed in the visual transcript. */
   if (who) { const w = document.createElement('span'); w.className = 'sr-only'; w.textContent = who + ' said: '; el.appendChild(w); }
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
+  if (cls === 'ai') {
+    const cursor = document.createElement('span');
+    cursor.className = 'stark-cursor';
+    el.appendChild(cursor);
+  }
   if (cls === 'ai' && text) lastAiText = text;
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
@@ -2054,6 +2125,14 @@ document.querySelectorAll('.mode-btn').forEach(b => {
     if (b.classList.contains('active')) return;
     const seq = ++modeSeq;
     glitchArmed = true;
+    /* Stark color wash: full-screen tint on persona switch. */
+    const wash = document.getElementById('stark-wash') || {};
+    const washEl = document.querySelector('.stark-wash');
+    if (washEl) {
+      washEl.className = 'stark-wash ' + b.dataset.mode;
+      washEl.classList.add('active');
+      setTimeout(() => washEl.classList.remove('active'), 900);
+    }
     if (activity === 'speaking' || audioActive) stopSpeech();
     if (hasGsap && !motionOff()) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });
@@ -4362,8 +4441,71 @@ function animate() {
     }
     /* The floor light pool breathes with voice energy. */
     if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+
+    /* ---- Volumetric camera breathing: the whole instrument slowly drifts,
+       creating living depth that reacts to voice and persona. ---- */
+    camPhase += 0.008 * fx.spin;
+    const camBreathe = Math.sin(camPhase) * 0.03 * fx.spin;
+    const camSway = Math.cos(camPhase * 0.7) * 0.02 * fx.spin;
+    camera.position.x = camTargetX + camSway + personaJitter * 0.02;
+    camera.position.y = camTargetY + camBreathe;
+    camera.position.z = camTargetZ + camBreathe * 0.5;
+    camera.lookAt(0, 0, 0);
+
+    /* ---- Core light: god rays through the point cloud, colored by persona
+       and pulsed by voice energy. ---- */
+    const lightIntensity = 1.5 + voiceEnergy * 2 + Math.abs(personaJitter) * 0.5;
+    coreLight.intensity = lightIntensity;
+    coreLight.color.setHex(fx.core ? parseInt(fx.core.replace('#', ''), 16) : 0x5ff2ff);
+
+    /* ---- Lens flares: drift around the core, flare up on voice transients. ---- */
+    flares.forEach((f, i) => {
+      f.phase += 0.015 * f.base.speed * fx.spin;
+      const r = f.base.radius + voiceEnergy * 0.15 + Math.sin(f.phase) * 0.05;
+      f.sprite.position.set(
+        Math.cos(f.phase + f.base.offset) * r,
+        Math.sin(f.phase + f.base.offset) * r,
+        Math.sin(f.phase * 0.5) * 0.1
+      );
+      f.sprite.material.opacity = Math.max(0, Math.min(1,
+        0.25 + voiceEnergy * 0.6 + Math.sin(f.phase * 2) * 0.25));
+      f.sprite.material.color.setHex(f.base.color);
+    });
+
+    /* ---- Core pulse ring: expands on voice activity and state changes. ---- */
+    if (pulseRingLife > 0) {
+      pulseRingLife -= 0.02;
+      const s = 1 + (1 - pulseRingLife) * 1.5;
+      pulseRing.scale.setScalar(s);
+      pulseRingMat.opacity = Math.max(0, pulseRingLife * 0.6);
+      if (pulseRingLife <= 0) pulseRing.visible = false;
+    } else {
+      pulseRing.visible = false;
+    }
+
+    /* ---- Chromatic burst: persona switches and alerts shake the aberration. ---- */
+    if (chromaBurst > 0) {
+      chromaBurst -= 0.02;
+      chroma.uniforms.amount.value = 0.0008 + chromaBurst * 0.015;
+    } else {
+      chroma.uniforms.amount.value = 0.0008 + voiceEnergy * 0.001;
+    }
+
     composer.render();
   });
+}
+
+/* ---- Stark core pulse: an expanding ring + chromatic burst that fires on
+   state changes and voice transients, giving the orb a real "ignition" feel. ---- */
+function starkPulseCore(intensity = 1) {
+  if (motionOff()) return;
+  pulseRingLife = Math.min(1, 0.5 + intensity * 0.5);
+  pulseRing.visible = true;
+  pulseRing.scale.setScalar(1);
+  pulseRingMat.opacity = 0.7 * intensity;
+  chromaBurst = Math.min(1, 0.4 + intensity * 0.6);
+  coreLight.intensity = 4 * intensity;
+  setTimeout(() => { coreLight.intensity = 1.5; }, 300);
 }
 
 /* ---- Sound design: procedural UI audio via Web Audio API (no new deps) ----
