@@ -797,3 +797,46 @@ JS adds `personaJitter`/`personaSpeed`/`personaIntensity` modifiers in `animate(
 - **Decorative density**: unchanged by design (visual richness is intentional).
 - **Real-device FPS**: unverified (no physical devices available; WebKit covers Safari's engine on Windows).
 
+
+## 15. Deep Command - cinematic Stark HUD (2026-12-24)
+
+### Scope
+Took the interface from a "sci-fi costume" to a true cinematic command center — minimal, volumetric, and alive. The orb is the brain; everything else is projection. No new dependencies; all changes local-first; tests untouched; locked markers preserved.
+
+### What changed across all three phases
+
+**Phase 1: Volumetric Three.js orb (`web/hud.js`)**
+- **Internal point light** casts god rays through the 5,200-particle cloud, colored by persona and pulsed by voice energy
+- **Lens flare sprites** (4) drift around the core, flaring up on voice transients
+- **Depth fog** (`FogExp2`) gives real atmospheric depth — particles fade into distance
+- **Core pulse rings** expand outward on state changes and voice transients
+- **Camera breathing** — subtle drift and pulse for living depth, responsive to voice and persona
+- **Dynamic chromatic aberration** — bursts on persona switches and alerts
+- **Bloom modulation** by voice energy and persona intensity
+
+**Phase 2: CSS holographic depth (`web/input.css` + `hud.py`)**
+- **Data ribbons** — flowing hex data streams at top and bottom screen edges
+- **Interference scanlines** — drifting moiré pattern over the whole stage
+- **Focal depth** — center sharp, edges softly blurred (radial depth-of-field)
+- **Projection flicker** — subtle brightness/color shifts on the entire HUD
+- **Holographic noise overlay** — fine grain texture for projection realism
+- **Chromatic rim** — shifting edge glows that respond to persona
+
+**Phase 3: Conversation as hologram (`web/hud.js`, `web/input.css`, `hud.py`)**
+- **Persona color wash** — full-screen radial tint on state changes (jarvis/friday/ultron)
+- **AI lines projected** — scan overlay, chromatic shift, glow, type-in cursor
+- **Depth layer** — soft data ribbon behind conversation
+- **Orb-to-text connection** — energy line when AI speaks
+- **State transition color wash** — full-screen flash on persona switch
+- **Glitch burst** on alerts/errors
+
+### Re-measured after the pass (Playwright + axe-core, Chromium + Firefox + WebKit)
+
+| Audit | Browsers × Viewports | Result |
+|---|---|---|
+| `axe_multi.py` | Chromium, Firefox, WebKit × 1440×900, 768×1024, 390×844 | axe 0 / touch 0 everywhere; 0 overlaps; hq_clearance 44 (tablet) / 228 (phone); console errors 0 |
+| Unit tests | 80 tests (`test_p1_visual`, `v14`, `v15`, `p0_review`, `holo`, `cinematic`, `energy`, `batch3`, `memory_ext`, `actions`, `test_router_memory`) | 80 / 80 OK |
+
+### Still open (not part of this pass)
+- **Real-device FPS**: unverified (no physical devices available; WebKit covers Safari's engine on Windows).
+
