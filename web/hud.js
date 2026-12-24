@@ -4603,3 +4603,200 @@ function applyPersonaBehavior(persona) {
 // Expose for use by the main HUD code
 window.applyPersonaBehavior = applyPersonaBehavior;
 window.triggerGlitch = triggerGlitch;
+/* ======================================================================
+   STARK PASS 9 ADVANCED JS — dynamic behaviors on Pass 9 core
+   Persona transitions, live metrics, 3D depth tilt, target lock,
+   holographic instability, power core animation. All additive.
+   ====================================================================== */
+
+/* ── Persona transition system ── */
+/* Smooth color interpolation when switching JARVIS↔FRIDAY↔ULTRON */
+let currentPersona = 'jarvis';
+const PERSONA_COLORS = {
+  jarvis: '#5ff2ff',
+  friday: '#ffb545',
+  ultron: '#ff453a',
+};
+
+function setPersonaSmooth(newPersona) {
+  if (newPersona === currentPersona) return;
+  const root = document.documentElement;
+  const oldColor = PERSONA_COLORS[currentPersona];
+  const newColor = PERSONA_COLORS[newPersona];
+
+  document.body.classList.add('state-transitioning');
+
+  const start = Date.now();
+  const duration = 600;
+
+  function step() {
+    const elapsed = Date.now() - start;
+    const t = Math.min(elapsed / duration, 1);
+    const ease = 1 - (1 - t) * (1 - t);
+
+    const parse = (hex) => {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return { r, g, b };
+    };
+    const c1 = parse(oldColor);
+    const c2 = parse(newColor);
+    const r = Math.round(c1.r + (c2.r - c1.r) * ease);
+    const g = Math.round(c1.g + (c2.g - c1.g) * ease);
+    const b = Math.round(c1.b + (c2.b - c1.b) * ease);
+    const interpolated = `rgb(${r},${g},${b})`;
+
+    root.style.setProperty('--c', interpolated);
+
+    if (t < 1) {
+      requestAnimationFrame(step);
+    } else {
+      document.body.classList.remove('state-transitioning');
+      currentPersona = newPersona;
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const mode = this.getAttribute('data-mode');
+      if (mode && PERSONA_COLORS[mode]) {
+        setPersonaSmooth(mode);
+      }
+    });
+  });
+});
+
+/* ── Live metrics updater ── */
+/* Cycle telemetry dot labels through system data */
+const telemetryData = [
+  { label: 'SYS', values: ['ONLINE', 'ACTIVE', 'NOMINAL', 'STABLE'] },
+  { label: 'LNK', values: ['ENCRYPTED', 'SECURE', 'ACTIVE', 'LINKED'] },
+  { label: 'PWR', values: ['98%', '99%', '100%', '97%'] },
+  { label: 'THR', values: ['0%', '12%', '45%', '0%'] },
+  { label: 'COR', values: ['42°C', '45°C', '38°C', '44°C'] },
+  { label: 'MEM', values: ['34%', '31%', '38%', '36%'] },
+  { label: 'VOX', values: ['ONLINE', 'READY', 'LIVE', 'CLEAR'] },
+  { label: 'DAT', values: ['STREAM', 'SYNC', 'READY', 'ACTIVE'] },
+];
+
+let telemetryIndex = 0;
+function updateTelemetry() {
+  const dots = document.querySelectorAll('.stark-telemetry-dot');
+  dots.forEach((dot, i) => {
+    const data = telemetryData[i % telemetryData.length];
+    const val = data.values[telemetryIndex % data.values.length];
+    dot.setAttribute('data-label', `${data.label} // ${val}`);
+  });
+  telemetryIndex = (telemetryIndex + 1) % 4;
+}
+setInterval(updateTelemetry, 3000);
+updateTelemetry();
+
+/* ── Audio-reactive VU meter ── */
+const vuBars = document.querySelectorAll('.vu i');
+let voiceLevel = 0;
+function animateVU() {
+  if (!vuBars.length) return;
+  const target = document.body.classList.contains('state-speaking') ? 0.9 :
+                 document.body.classList.contains('state-listening') ? 0.5 : 0.1;
+  voiceLevel += (target - voiceLevel) * 0.1;
+
+  vuBars.forEach((bar, i) => {
+    const offset = (i / vuBars.length) * Math.PI * 2;
+    const noise = Math.sin(Date.now() * 0.01 + offset) * 0.15;
+    const level = Math.max(0, Math.min(1, voiceLevel + noise));
+    bar.style.transform = `scaleY(${level})`;
+  });
+  requestAnimationFrame(animateVU);
+}
+animateVU();
+
+/* ── 3D depth tilt based on mouse movement ── */
+const holoStage = document.querySelector('.holo-stage');
+let tiltX = 0;
+let tiltY = 0;
+let targetTX = 0;
+let targetTY = 0;
+
+function updateTilt() {
+  tiltX += (targetTX - tiltX) * 0.05;
+  tiltY += (targetTY - tiltY) * 0.05;
+
+  if (holoStage && !document.body.classList.contains('motion-paused')) {
+    holoStage.style.setProperty('--tiltX', `${tiltX}deg`);
+    holoStage.style.setProperty('--tiltY', `${tiltY}deg`);
+  }
+  requestAnimationFrame(updateTilt);
+}
+
+document.addEventListener('mousemove', function(e) {
+  if (document.body.classList.contains('motion-paused')) return;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  const dx = (e.clientX - cx) / cx;
+  const dy = (e.clientY - cy) / cy;
+  targetTX = dy * 8;
+  targetTY = -dx * 8;
+});
+updateTilt();
+
+/* ── Target lock reticle ── */
+const targetLock = document.createElement('div');
+targetLock.className = 'stark-target-lock';
+targetLock.setAttribute('aria-hidden', 'true');
+targetLock.style.display = 'none';
+document.body.appendChild(targetLock);
+
+const interactiveSelectors = [
+  '.head-btn', '.chip-btn', '.mode-btn', '.pal-opt', '.modal-btn',
+  '.dash-svc-item', '.hint', '#mic', '#send', '.sound-btn', '.motion-btn',
+  '.filter-chip', '.log-trigger', '.recent-list button',
+];
+
+let lastTarget = null;
+document.addEventListener('mousemove', function(e) {
+  let found = null;
+  for (const sel of interactiveSelectors) {
+    const el = e.target.closest(sel);
+    if (el) {
+      found = el;
+      break;
+    }
+  }
+
+  if (found && found !== lastTarget) {
+    lastTarget = found;
+    const rect = found.getBoundingClientRect();
+    targetLock.style.display = 'block';
+    targetLock.style.left = `${rect.left}px`;
+    targetLock.style.top = `${rect.top}px`;
+    targetLock.style.width = `${rect.width}px`;
+    targetLock.style.height = `${rect.height}px`;
+  } else if (!found && lastTarget) {
+    lastTarget = null;
+    targetLock.style.display = 'none';
+  } else if (found && lastTarget) {
+    const rect = found.getBoundingClientRect();
+    targetLock.style.left = `${rect.left}px`;
+    targetLock.style.top = `${rect.top}px`;
+    targetLock.style.width = `${rect.width}px`;
+    targetLock.style.height = `${rect.height}px`;
+  }
+});
+
+/* ── Holographic instability ── */
+function triggerHologramFlicker() {
+  document.body.classList.add('stark-hologram-flicker');
+  setTimeout(() => {
+    document.body.classList.remove('stark-hologram-flicker');
+  }, 400);
+}
+setInterval(triggerHologramFlicker, 4000);
+
+/* ── Expose for global use ── */
+window.setPersonaSmooth = setPersonaSmooth;
+window.triggerHologramFlicker = triggerHologramFlicker;

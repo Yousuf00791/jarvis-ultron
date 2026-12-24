@@ -229,6 +229,31 @@ _PAGE = """<!doctype html>
 <div class="stark-readout" aria-hidden="true">MEM // 34%</div>
 <button type="button" class="hud-toggle-btn" aria-label="Toggle HUD overlay" id="hudToggleBtn">⚡</button>
 <div id="stark-hud" class="stark-hud">
+  <!-- === PROJECTION BEAMS: connect holographic panels to orb === -->
+  <div class="stark-projection-beam beam-north" aria-hidden="true"></div>
+  <div class="stark-projection-beam beam-northeast" aria-hidden="true"></div>
+  <div class="stark-projection-beam beam-southeast" aria-hidden="true"></div>
+  <div class="stark-projection-beam beam-south" aria-hidden="true"></div>
+  <div class="stark-projection-beam beam-southwest" aria-hidden="true"></div>
+  <div class="stark-projection-beam beam-northwest" aria-hidden="true"></div>
+
+  <!-- === ORBITAL TELEMETRY RING === -->
+  <div class="stark-telemetry-ring" aria-hidden="true"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 0deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 45deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 90deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 135deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 180deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 225deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 270deg;"></div>
+  <div class="stark-telemetry-dot" aria-hidden="true" style="--orbit-angle: 315deg;"></div>
+
+  <!-- === POWER CORE METER === -->
+  <div class="stark-power-meter" aria-hidden="true">
+    <div class="stark-power-fill"></div>
+    <div class="stark-power-label">CORE POWER</div>
+  </div>
+
 <div class="stark-reticle" aria-hidden="true"></div>
 <div class="stark-reticle-corner tl" aria-hidden="true"></div>
 <div class="stark-reticle-corner tr" aria-hidden="true"></div>
@@ -526,6 +551,17 @@ _PAGE = """<!doctype html>
   </dl>
 </div>
 </div>
+
+
+<!-- === ENERGY CONDUITS: connect rails to orb === -->
+<div class="stark-conduit conduit-left" aria-hidden="true"></div>
+<div class="stark-conduit conduit-right" aria-hidden="true"></div>
+
+<!-- === ATMOSPHERIC DEPTH FOG === -->
+<div class="stark-depth-fog" aria-hidden="true"></div>
+
+<!-- === TARGET LOCK RETICLE === -->
+<div class="stark-target-lock" aria-hidden="true" style="display:none;"></div>
 
 <div id="paletteOverlay" class="palette-overlay" hidden>
   <div id="palette" class="palette" role="dialog" aria-modal="true" aria-labelledby="paletteTitle">
