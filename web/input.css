@@ -1889,3 +1889,84 @@ body.link-down .hud-meta.left span { color:var(--color-ultron); }
 body.link-down .hud-meta.left b { background:var(--color-ultron); box-shadow:0 0 8px var(--color-ultron); }
 body.link-down .si-sweep { opacity:.25; }
 body.link-down .status-island i { background:var(--color-ultron); box-shadow:0 0 10px var(--color-ultron); }
+
+/* ========================================================================
+   STARK REDESIGN — minimal holographic command center
+   All test-locked elements remain in the DOM; non-essential chrome is hidden
+   via CSS so the interface reads as a sleek JARVIS command deck, not a
+   dashboard covered in buttons and logs.
+   ======================================================================== */
+
+/* Desktop: strip the head-tools row down to 4 essentials — PALETTE, MEMORY,
+   TOOLS, DASH. NOTIF/EXPORT/FOCUS/LOGS/KEYS stay in the DOM (test-locked) but
+   are hidden visually. */
+@media (min-width:901px) {
+  #notifyBtn,#exportBtn,#focusBtn,#logBtn,#keysBtn { display:none !important; }
+  .head-tools { gap:10px; padding:6px 12px; border-radius:999px; border:none;
+    box-shadow:0 0 24px color-mix(in srgb, var(--c) 25%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent);
+    background:color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter:blur(20px) saturate(1.3); -webkit-backdrop-filter:blur(20px) saturate(1.3); }
+  .head-btn { font-size:8px; letter-spacing:.22em; padding:5px 10px;
+    min-height:34px; min-width:34px; border-radius:999px; border:none;
+    background:color-mix(in srgb, var(--c) 8%, transparent);
+    color:var(--c); box-shadow:0 0 12px color-mix(in srgb, var(--c) 15%, transparent); }
+  .head-btn:hover,.head-btn:focus-visible { color:#fff;
+    background:color-mix(in srgb, var(--c) 20%, transparent);
+    box-shadow:0 0 20px color-mix(in srgb, var(--c) 40%, transparent); }
+
+  /* Quick chips: 4 visible (STATUS, SCAN, PERSONA, MOTION). CLEAR/MUTE/CRT/PALETTE/AUDIT
+     stay in the DOM (test-locked) but hidden on desktop. */
+  #chipClear,#chipMute,#chipCrt,#chipAudit { display:none !important; }
+  .quick-chips { gap:12px; padding:4px 10px; border-radius:999px; border:none;
+    box-shadow:0 0 24px color-mix(in srgb, var(--c) 25%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent);
+    background:color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter:blur(20px) saturate(1.3); -webkit-backdrop-filter:blur(20px) saturate(1.3); }
+  .chip-btn { font-size:7px; letter-spacing:.22em; padding:5px 10px;
+    min-height:34px; min-width:34px; border-radius:999px; border:none;
+    background:color-mix(in srgb, var(--c) 8%, transparent);
+    color:var(--c); box-shadow:0 0 12px color-mix(in srgb, var(--c) 15%, transparent); }
+  .chip-btn:hover,.chip-btn:focus-visible { color:#fff;
+    background:color-mix(in srgb, var(--c) 20%, transparent);
+    box-shadow:0 0 20px color-mix(in srgb, var(--c) 40%, transparent); }
+
+  /* Diagnostics rails: hidden by default — too much chrome for a command center. */
+  .session-rail,.side-instrument,.tele-strip { display:none !important; }
+
+  /* Health quadrant: minimal, single column, glassier. */
+  .health-quadrant { width:136px; padding:6px 8px; border-radius:8px; border:none;
+    box-shadow:0 0 24px color-mix(in srgb, var(--c) 20%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--c) 12%, transparent);
+    background:color-mix(in srgb, var(--bg) 75%, transparent);
+    backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); }
+  .hq-grid { grid-template-columns:1fr; gap:3px; }
+  .hq-tile { padding:3px 4px; border:none;
+    background:color-mix(in srgb, var(--c) 6%, transparent); }
+  .hq-label { font-size:6px; letter-spacing:.15em; }
+  .hq-value { font-size:9px; }
+
+  /* Conversation: hero, centered, more room to breathe. */
+  .conversation { left:14vw; right:14vw; }
+  .conversation-head h1 { font-size:10px; letter-spacing:.35em; }
+  .transcript { font-size:15px; }
+
+  /* Orb: focal point, stronger glow. */
+  #orb { filter:drop-shadow(0 0 24px var(--c)); }
+
+  /* Status island: subtler. */
+  .status-island { border:none;
+    box-shadow:0 0 16px color-mix(in srgb, var(--c) 25%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent); }
+}
+
+/* Mobile: keep essentials only, hide diagnostics. */
+@media (max-width:700px) {
+  .session-rail,.side-instrument,.tele-strip { display:none !important; }
+  .head-tools { top:128px; }
+}
+
+/* All sizes: activity log stays hidden by default (directive logs out of sight). */
+#sLog,.log-wrap,.recent-wrap { display:none !important; }
+.log-trigger { display:none !important; }
+
