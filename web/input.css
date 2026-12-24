@@ -1891,82 +1891,147 @@ body.link-down .si-sweep { opacity:.25; }
 body.link-down .status-island i { background:var(--color-ultron); box-shadow:0 0 10px var(--color-ultron); }
 
 /* ========================================================================
-   STARK REDESIGN — minimal holographic command center
+   STARK REDESIGN — JARVIS holographic command center
+   Philosophy: minimal. The orb is the brain. Everything else is projection.
    All test-locked elements remain in the DOM; non-essential chrome is hidden
-   via CSS so the interface reads as a sleek JARVIS command deck, not a
-   dashboard covered in buttons and logs.
+   via CSS so the interface reads as a sleek command deck, not an admin UI.
    ======================================================================== */
 
-/* Desktop: strip the head-tools row down to 4 essentials — PALETTE, MEMORY,
-   TOOLS, DASH. NOTIF/EXPORT/FOCUS/LOGS/KEYS stay in the DOM (test-locked) but
-   are hidden visually. */
-@media (min-width:901px) {
-  #notifyBtn,#exportBtn,#focusBtn,#logBtn,#keysBtn { display:none !important; }
-  .head-tools { gap:10px; padding:6px 12px; border-radius:999px; border:none;
-    box-shadow:0 0 24px color-mix(in srgb, var(--c) 25%, transparent),
-                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent);
-    background:color-mix(in srgb, var(--bg) 70%, transparent);
-    backdrop-filter:blur(20px) saturate(1.3); -webkit-backdrop-filter:blur(20px) saturate(1.3); }
-  .head-btn { font-size:8px; letter-spacing:.22em; padding:5px 10px;
-    min-height:34px; min-width:34px; border-radius:999px; border:none;
-    background:color-mix(in srgb, var(--c) 8%, transparent);
-    color:var(--c); box-shadow:0 0 12px color-mix(in srgb, var(--c) 15%, transparent); }
-  .head-btn:hover,.head-btn:focus-visible { color:#fff;
-    background:color-mix(in srgb, var(--c) 20%, transparent);
-    box-shadow:0 0 20px color-mix(in srgb, var(--c) 40%, transparent); }
-
-  /* Quick chips: 4 visible (STATUS, SCAN, PERSONA, MOTION). CLEAR/MUTE/CRT/PALETTE/AUDIT
-     stay in the DOM (test-locked) but hidden on desktop. */
-  #chipClear,#chipMute,#chipCrt,#chipAudit { display:none !important; }
-  .quick-chips { gap:12px; padding:4px 10px; border-radius:999px; border:none;
-    box-shadow:0 0 24px color-mix(in srgb, var(--c) 25%, transparent),
-                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent);
-    background:color-mix(in srgb, var(--bg) 70%, transparent);
-    backdrop-filter:blur(20px) saturate(1.3); -webkit-backdrop-filter:blur(20px) saturate(1.3); }
-  .chip-btn { font-size:7px; letter-spacing:.22em; padding:5px 10px;
-    min-height:34px; min-width:34px; border-radius:999px; border:none;
-    background:color-mix(in srgb, var(--c) 8%, transparent);
-    color:var(--c); box-shadow:0 0 12px color-mix(in srgb, var(--c) 15%, transparent); }
-  .chip-btn:hover,.chip-btn:focus-visible { color:#fff;
-    background:color-mix(in srgb, var(--c) 20%, transparent);
-    box-shadow:0 0 20px color-mix(in srgb, var(--c) 40%, transparent); }
-
-  /* Diagnostics rails: hidden by default — too much chrome for a command center. */
-  .session-rail,.side-instrument,.tele-strip { display:none !important; }
-
-  /* Health quadrant: minimal, single column, glassier. */
-  .health-quadrant { width:136px; padding:6px 8px; border-radius:8px; border:none;
-    box-shadow:0 0 24px color-mix(in srgb, var(--c) 20%, transparent),
-                inset 0 0 0 1px color-mix(in srgb, var(--c) 12%, transparent);
-    background:color-mix(in srgb, var(--bg) 75%, transparent);
-    backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); }
-  .hq-grid { grid-template-columns:1fr; gap:3px; }
-  .hq-tile { padding:3px 4px; border:none;
-    background:color-mix(in srgb, var(--c) 6%, transparent); }
-  .hq-label { font-size:6px; letter-spacing:.15em; }
-  .hq-value { font-size:9px; }
-
-  /* Conversation: hero, centered, more room to breathe. */
-  .conversation { left:14vw; right:14vw; }
-  .conversation-head h1 { font-size:10px; letter-spacing:.35em; }
-  .transcript { font-size:15px; }
-
-  /* Orb: focal point, stronger glow. */
-  #orb { filter:drop-shadow(0 0 24px var(--c)); }
-
-  /* Status island: subtler. */
-  .status-island { border:none;
-    box-shadow:0 0 16px color-mix(in srgb, var(--c) 25%, transparent),
-                inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent); }
+/* ---- Hide all admin chrome (kept in DOM for tests) ---- */
+.head-tools, .health-quadrant, .quick-chips, .macro-chips,
+.mode-rail, .session-rail, .side-instrument, .tele-strip,
+.status-chips, .reminders, .core-callouts, .hud-frame, .hud-meta,
+#sLog, .log-wrap, .recent-wrap, .log-trigger,
+.mobile-core, .status-island {
+  display:none !important;
 }
 
-/* Mobile: keep essentials only, hide diagnostics. */
+/* ---- Stark HUD overlay: targeting reticle, scan arcs, data points ---- */
+.stark-hud { position:fixed; inset:0; z-index:20; pointer-events:none; }
+.stark-hud[hidden] { display:none; }
+
+/* Reticle rings around the orb — signature Stark targeting visual. */
+.stark-reticle { position:absolute; left:50%; top:var(--orb-top,37%);
+  transform:translate(-50%,-50%);
+  width:calc(var(--orb-size,min(56vh,580px)) * 1.9);
+  height:calc(var(--orb-size,min(56vh,580px)) * 1.9);
+  border-radius:50%;
+  border:1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  box-shadow:inset 0 0 24px color-mix(in srgb, var(--c) 15%, transparent),
+             0 0 40px color-mix(in srgb, var(--c) 10%, transparent);
+  animation:starkReticleRotate 12s linear infinite;
+  pointer-events:none; }
+@keyframes starkReticleRotate { from { transform:translate(-50%,-50%) rotate(0deg); }
+  to { transform:translate(-50%,-50%) rotate(360deg); } }
+
+/* Sweeping scan arc — passes over the orb like a targeting sweep. */
+.stark-scan-arc { position:absolute; left:50%; top:var(--orb-top,37%);
+  transform:translate(-50%,-50%);
+  width:calc(var(--orb-size,min(56vh,580px)) * 2.1);
+  height:calc(var(--orb-size,min(56vh,580px)) * 2.1);
+  border-radius:50%;
+  border:2px solid transparent;
+  border-top:2px solid var(--c);
+  border-right:2px solid color-mix(in srgb, var(--c) 40%, transparent);
+  box-shadow:0 0 30px var(--c);
+  animation:starkScanArc 4s linear infinite;
+  pointer-events:none; }
+@keyframes starkScanArc { from { transform:translate(-50%,-50%) rotate(0deg); }
+  to { transform:translate(-50%,-50%) rotate(360deg); } }
+
+/* Floating data points with leader lines — Stark's signature floating telemetry. */
+.stark-data { position:absolute; display:flex; flex-direction:column; gap:6px;
+  font-family:var(--font-mono); font-size:8px; letter-spacing:.22em;
+  color:var(--c); text-shadow:0 0 10px var(--c); pointer-events:none; }
+.stark-data-top { left:50%; top:8%; transform:translateX(-50%); text-align:center; }
+.stark-data-right { right:6%; top:22%; text-align:right; }
+.stark-data-left { left:6%; top:22%; text-align:left; }
+.stark-dp { display:flex; justify-content:space-between; gap:8px; padding:2px 6px;
+  background:color-mix(in srgb, var(--c) 8%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 18%, transparent);
+  border-left:2px solid var(--c);
+  border-radius:0; box-shadow:0 0 12px color-mix(in srgb, var(--c) 20%, transparent);
+  animation:starkDataPulse 3s ease-in-out infinite; }
+.stark-dl { color:color-mix(in srgb, var(--c) 50%, transparent); }
+.stark-dv { font-weight:700; color:#fff; }
+@keyframes starkDataPulse { 0%,100%{opacity:.8} 50%{opacity:1} }
+
+/* Targeting brackets at screen corners — Stark's framing device. */
+.stark-bracket { position:absolute; width:40px; height:40px; pointer-events:none;
+  opacity:.6; animation:starkBracketPulse 4s ease-in-out infinite; }
+.stark-bracket::before,.stark-bracket::after { content:""; position:absolute;
+  width:18px; height:18px; border:1px solid var(--c); box-shadow:0 0 8px var(--c); }
+.stark-bracket-tl { top:8%; left:8%; }
+.stark-bracket-tl::before { top:0; left:0; border-right:0; border-bottom:0; }
+.stark-bracket-tl::after { bottom:0; left:0; border-top:0; border-right:0; }
+.stark-bracket-tr { top:8%; right:8%; }
+.stark-bracket-tr::before { top:0; right:0; border-left:0; border-bottom:0; }
+.stark-bracket-tr::after { bottom:0; right:0; border-top:0; border-left:0; }
+.stark-bracket-bl { bottom:12%; left:8%; }
+.stark-bracket-bl::before { top:0; left:0; border-right:0; border-top:0; }
+.stark-bracket-bl::after { bottom:0; left:0; border-left:0; border-bottom:0; }
+.stark-bracket-br { bottom:12%; right:8%; }
+.stark-bracket-br::before { top:0; right:0; border-left:0; border-top:0; }
+.stark-bracket-br::after { bottom:0; right:0; border-top:0; border-left:0; }
+@keyframes starkBracketPulse { 0%,100%{opacity:.5;transform:scale(1)} 50%{opacity:.9;transform:scale(1.02)} }
+
+/* ---- Brand: tiny, top-left, Stark-minimal ---- */
+.brand { font-size:8px; letter-spacing:.3em; padding:4px 0 4px 10px;
+  border-left:2px solid var(--c); box-shadow:0 0 12px color-mix(in srgb, var(--c) 20%, transparent); }
+.brand span { font-size:7px; letter-spacing:.15em; }
+
+/* ---- Conversation: hero, centered, holographic projection ---- */
+.conversation { left:12vw; right:12vw; bottom:140px; top:auto;
+  display:flex; flex-direction:column; }
+.conversation-head { display:none !important; }
+.standby { padding:16px 4px 4px; gap:8px; text-align:center; }
+.standby-lead { font-size:10px; letter-spacing:.35em; color:var(--c);
+  text-shadow:0 0 16px color-mix(in srgb, var(--c) 40%, transparent); }
+.standby-options { gap:12px; justify-content:center; }
+.hint { font-size:8px; letter-spacing:.18em; padding:6px 10px;
+  border-radius:0; border:1px solid color-mix(in srgb, var(--c) 25%, transparent);
+  background:transparent; color:var(--c); box-shadow:0 0 10px color-mix(in srgb, var(--c) 15%, transparent); }
+.hint:hover,.hint:focus-visible { color:#fff;
+  border-color:var(--c); box-shadow:0 0 18px color-mix(in srgb, var(--c) 35%, transparent); }
+.transcript { max-height:none; padding:0; font-size:14px; line-height:1.8; }
+.line.ai { font-size:1.4em; text-shadow:0 0 24px color-mix(in srgb, var(--c) 30%, transparent); }
+.line.you { font-size:.9em; border-left:2px solid var(--c); padding-left:10px; }
+
+/* ---- Input line: minimal command line at bottom ---- */
+.in { position:fixed; bottom:24px; left:12vw; right:12vw;
+  display:flex; align-items:center; gap:10px; padding:0;
+  border:none; border-bottom:1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  background:transparent; box-shadow:none; }
+.in input { flex:1; font-size:13px; letter-spacing:.15em; padding:8px 0;
+  background:transparent; border:none; border-bottom:0;
+  color:#fff; caret-color:var(--c); }
+#send, #mic, #sound, #motion { display:none !important; }
+.in > span[aria-hidden="true"] { display:none !important; }
+.in input::placeholder { color:color-mix(in srgb, var(--c) 40%, transparent); }
+
+/* ---- Orb: focal point, stronger holographic glow ---- */
+#orb { filter:drop-shadow(0 0 32px var(--c)); }
+
+/* ---- Orb caption: minimal, floating above orb ---- */
+.orbit-caption { top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 14px);
+  font-size:12px; letter-spacing:.4em; }
+.orbit-caption small { display:none; }
+
+/* ---- Vignette deeper for focus ---- */
+.vignette { background:radial-gradient(ellipse at center,transparent 30%,rgba(0,0,0,.85) 75%); }
+
+/* ---- Loading overlay: Stark style ---- */
+.loading-text { font-size:9px; letter-spacing:.3em; }
+
+/* ---- Mobile: same minimal ethos ---- */
 @media (max-width:700px) {
-  .session-rail,.side-instrument,.tele-strip { display:none !important; }
-  .head-tools { top:128px; }
+  .conversation { left:8vw; right:8vw; bottom:120px; }
+  .in { left:8vw; right:8vw; bottom:20px; }
+  .orbit-caption { font-size:9px; }
 }
 
-/* All sizes: activity log stays hidden by default (directive logs out of sight). */
-#sLog,.log-wrap,.recent-wrap { display:none !important; }
-.log-trigger { display:none !important; }
+/* ---- Focus mode: even more minimal ---- */
+body.focus-mode .conversation { left:8vw; right:8vw; }
+body.focus-mode .in { left:8vw; right:8vw; }
+
 

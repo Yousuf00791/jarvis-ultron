@@ -939,8 +939,12 @@ function applyState(s) {
   if (loggedMode !== state.mode) { logEvent('MODE ' + state.display); loggedMode = state.mode; }
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
+  const starkModeEl = document.getElementById('starkMode');
+  const starkCoreEl = document.getElementById('starkCore');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
+  if (starkModeEl) starkModeEl.textContent = state.display;
+  if (starkCoreEl) starkCoreEl.textContent = state.activity.toUpperCase();
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
   /* The idle suggestion cycles away from the persona the user is already in. */
@@ -1841,8 +1845,12 @@ async function updateTelemetry() {
     const telCpuEl = document.getElementById('telCpu');
     const telMemEl = document.getElementById('telMem');
     const telDiskEl = document.getElementById('telDisk');
+    const starkCpuEl = document.getElementById('starkCpu');
+    const starkMemEl = document.getElementById('starkMem');
     if (telCpuEl) telCpuEl.textContent = String(Number(d.cpu_cores) || 0) + ' CORES';
     if (telMemEl) telMemEl.textContent = Math.round(Number(d.memory_percent) || 0) + '%';
+    if (starkCpuEl) starkCpuEl.textContent = String(Number(d.cpu_cores) || 0);
+    if (starkMemEl) starkMemEl.textContent = Math.round(Number(d.memory_percent) || 0) + '%';
     if (telDiskEl) {
       const dg = Number(d.disk_used_gb) || 0, dt = Number(d.disk_total_gb) || 1;
       telDiskEl.textContent = Math.round((dg / dt) * 100) + '%';
@@ -1850,10 +1858,12 @@ async function updateTelemetry() {
     pushTeleTrend('cpu', Number(d.cpu_cores) || 0);
     pushTeleTrend('mem', Number(d.memory_percent) || 0);
     const telLinkEl = document.getElementById('telLink');
+    const starkLinkEl = document.getElementById('starkLink');
     const linkNow = Date.now();
     const linkRtt = teleLastLink ? Math.max(1, Math.round(linkNow - teleLastLink)) : 1;
     teleLastLink = linkNow;
     if (telLinkEl) telLinkEl.textContent = linkRtt + ' MS';
+    if (starkLinkEl) starkLinkEl.textContent = linkRtt + ' MS';
     pushTeleTrend('link', linkRtt);
     if (mCpu && !mCpu.childElementCount) {
       const pips = Math.max(1, Math.min(12, Number(d.cpu_cores) || 0));
@@ -4338,7 +4348,9 @@ function animate() {
     /* Root-level voice energy drives the status-island signal meter. */
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     const telVoiceEl = document.getElementById('telVoice');
+    const starkVoiceEl = document.getElementById('starkVoice');
     if (telVoiceEl) telVoiceEl.textContent = Math.round((0.34 + voiceEnergy * 0.66) * 100) + '%';
+    if (starkVoiceEl) starkVoiceEl.textContent = Math.round((0.34 + voiceEnergy * 0.66) * 100) + '%';
     pushTeleTrend('voice', Math.round((0.34 + voiceEnergy * 0.66) * 100));
     const telFpsEl = document.getElementById('telFps');
     if (telFpsEl && fpsEl) telFpsEl.textContent = fpsEl.textContent;

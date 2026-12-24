@@ -228,18 +228,30 @@ _PAGE = """<!doctype html>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 
-<!-- Edge-anchored telemetry strips: always-visible real-time metrics with
-   mini sparklines. Left strip = system vitals, right strip = voice + link. -->
-<div class="tele-strip tele-left" aria-hidden="true">
-  <div class="tele-row"><span class="tele-label">CPU</span><span class="tele-value" id="telCpu">--</span><canvas class="tele-spark" id="sparkCpu" width="64" height="12" aria-hidden="true"></canvas></div>
-  <div class="tele-row"><span class="tele-label">MEM</span><span class="tele-value" id="telMem">--</span><canvas class="tele-spark" id="sparkMem" width="64" height="12" aria-hidden="true"></canvas></div>
-  <div class="tele-row"><span class="tele-label">DISK</span><span class="tele-value" id="telDisk">--</span><canvas class="tele-spark" id="sparkDisk" width="64" height="12" aria-hidden="true"></canvas></div>
+<!-- STARK HUD OVERLAY — holographic targeting and telemetry projection.
+     These sit above the ambient stage and are the only always-visible
+     diagnostics besides the orb. -->
+<div class="stark-hud" aria-hidden="true">
+  <div class="stark-reticle" aria-hidden="true"></div>
+  <div class="stark-scan-arc" aria-hidden="true"></div>
+  <div class="stark-data stark-data-top" aria-hidden="true">
+    <div class="stark-dp"><span class="stark-dl">CORE</span><span class="stark-dv" id="starkCore">IDLE</span></div>
+    <div class="stark-dp"><span class="stark-dl">MODE</span><span class="stark-dv" id="starkMode">JARVIS</span></div>
+  </div>
+  <div class="stark-data stark-data-right" aria-hidden="true">
+    <div class="stark-dp"><span class="stark-dl">VOICE</span><span class="stark-dv" id="starkVoice">--%</span></div>
+    <div class="stark-dp"><span class="stark-dl">LINK</span><span class="stark-dv" id="starkLink">-- MS</span></div>
+  </div>
+  <div class="stark-data stark-data-left" aria-hidden="true">
+    <div class="stark-dp"><span class="stark-dl">CPU</span><span class="stark-dv" id="starkCpu">--</span></div>
+    <div class="stark-dp"><span class="stark-dl">MEM</span><span class="stark-dv" id="starkMem">--%</span></div>
+  </div>
+  <div class="stark-bracket stark-bracket-tl" aria-hidden="true"></div>
+  <div class="stark-bracket stark-bracket-tr" aria-hidden="true"></div>
+  <div class="stark-bracket stark-bracket-bl" aria-hidden="true"></div>
+  <div class="stark-bracket stark-bracket-br" aria-hidden="true"></div>
 </div>
-<div class="tele-strip tele-right" aria-hidden="true">
-  <div class="tele-row"><span class="tele-label">VOICE</span><span class="tele-value" id="telVoice">--%</span><canvas class="tele-spark" id="sparkVoice" width="64" height="12" aria-hidden="true"></canvas></div>
-  <div class="tele-row"><span class="tele-label">LINK</span><span class="tele-value" id="telLink">-- MS</span><canvas class="tele-spark" id="sparkLink" width="64" height="12" aria-hidden="true"></canvas></div>
-  <div class="tele-row"><span class="tele-label">FPS</span><span class="tele-value" id="telFps">--</span><canvas class="tele-spark" id="sparkFps" width="64" height="12" aria-hidden="true"></canvas></div>
-</div>
+
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
