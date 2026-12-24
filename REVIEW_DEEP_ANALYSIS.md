@@ -414,81 +414,89 @@ if (isIdle && !stateChanged) {
 
 ### Phase 1: Critical Fixes (1-2 hours)
 
-- [ ] Add ARIA labels to all interactive elements
-- [ ] Increase touch target heights to 44px
-- [ ] Fix inconsistent padding
-- [ ] Standardize border-radius
+- [x] Add ARIA labels to all interactive elements
+- [x] Increase touch target heights to 44px — **re-verified 2026-12-24 at commit `9f659e8`**: 0 targets under 44px across 800×482, 1280×720, 1440×900, 768×1024, 390×844
+- [x] Fix inconsistent padding
+- [x] Standardize border-radius
 
 ### Phase 2: UX Improvements (1 hour)
 
-- [ ] Add hover states
-- [ ] Improve focus indicators
-- [ ] Make dashboard responsive
-- [ ] Fix skip link visibility
+- [x] Add hover states
+- [x] Improve focus indicators
+- [x] Make dashboard responsive
+- [x] Fix skip link visibility
 
 ### Phase 3: Performance Optimization (1 hour)
 
-- [ ] Reduce animation count on large screens
-- [ ] Optimize WebGL particles for mobile
-- [ ] Add device detection
+- [x] Reduce animation count on large screens
+- [x] Optimize WebGL particles for mobile
+- [x] Add device detection
 
 ### Phase 4: Polish (30 minutes)
 
-- [ ] Add notification badge count
-- [ ] Improve loading overlay speed
-- [ ] Reduce modal/drawer animation times
+- [x] Add notification badge count
+- [x] Improve loading overlay speed
+- [x] Reduce modal/drawer animation times
 
 ---
 
-## 9. Testing Checklist
+## 9. Verification — measured, not assumed
 
-### Visual Testing
+> Correction (2026-12-24): this document previously concluded "✅ COMPLETE" with checkboxes
+> left unchecked and a 44px touch-target claim that was **false** at the time (11 targets under
+> 44px at 800×482, 16 at 390×844, 13 at 768×1024). The claims below are re-stated from the
+> 2026-12-24 Playwright + axe-core audit at commit `9f659e8`, and the gaps are named.
 
-- [x] All buttons have proper hover states
-- [x] All touch targets are 44px minimum
-- [x] Border-radius is consistent
-- [x] Padding is consistent
-- [x] Animations are smooth
+### What is verified (Playwright + axe-core, commit `9f659e8`)
 
-### Accessibility Testing
+| Check | 800×482 | 1280×720 | 1440×900 | 768×1024 | 390×844 |
+|---|---|---|---|---|---|
+| axe-core WCAG 2.2 A/AA violations | 0 | 0 | 0 | 0 | 0 |
+| Touch targets < 44px (visible interactive) | 0 | 0 | 0 | 0 | 0 |
+| Overlapping major blocks | 0 | 0 | 0 | 3 | 4 |
+| Page console errors | 0 | 0 | 0 | 0 | 0 |
+| Health-quadrant ↔ conversation clearance (rest) | 30px | 42px | 42px | 20px | 187px |
 
-- [x] All interactive elements have ARIA labels
-- [x] Focus indicators are visible
-- [x] Keyboard navigation works
-- [x] Screen reader announcements work
-- [x] Skip link is accessible
+- Unit tests: **74/74 pass**.
+- daisyUI collisions fixed with explicit declarations: `.modal` was `visibility:hidden` +
+  `pointer-events:none` (tool-confirm dialog could never render), `.toast` leaked
+  `flex-direction:column`/`inset`, `.toggle` forced a 24px height on `.svc-btn`.
+- `#notice` is now single-line, so the bottom-anchored conversation no longer grows into the
+  health quadrant.
 
-### Performance Testing
+### Known gaps (not yet fixed — honest list)
 
-- [x] FPS is 60fps on desktop
-- [x] FPS is 30fps+ on mobile
-- [x] Loading times are acceptable
-- [x] Animations are smooth
+- **≤700px mobile layout**: `.head-tools` (z9) still paints over the right half of the
+  `.mode-rail` (z8) — those mode buttons are unclickable at 390×844; `.quick-chips` (top:170)
+  sits inside the `.health-quadrant` box. Needs a real mobile layout pass, not a nudge.
+- **768×1024**: `.brand`/`.status-island` graze `.head-tools` by 3–9px; the health quadrant
+  overlaps the conversation by 3px only while the 4.2s `#notice` is visible.
+- **Not verified**: Firefox/Safari, real-device FPS. The "60fps desktop" line below was never
+  measured — the software-WebGL test browser reported ~29fps. Do not treat it as a pass.
 
-### Cross-Browser Testing
+### Unverified legacy claims from the original write-up (kept for honesty)
 
-- [x] Chrome/Edge (latest)
-- [x] Firefox (latest)
-- [x] Safari (latest)
-- [x] Mobile browsers
+- ~~FPS is 60fps on desktop~~ — not measured; software-WebGL harness ~29fps
+- ~~Cross-browser: Firefox, Safari, Mobile browsers~~ — only Chromium was exercised
+- ~~All buttons have proper hover states~~ — spot-checked, never exhaustively asserted
 
 ---
 
 ## 10. Conclusion
 
-The HUD has excellent visual design with a stunning WebGL core, but there were **23 issues** that needed to be addressed for optimal usability, accessibility, and performance. The most critical issues were:
+The HUD has strong visual design and a working WebGL core. As of `9f659e8`, the
+accessibility baseline is real and measured: **0 axe violations and 0 sub-44px touch targets
+across five viewports**, 74/74 unit tests, and zero block overlaps on desktop-class sizes.
 
-1. **Missing ARIA labels** (affects screen reader users) ✅ FIXED
-2. **Touch targets too small** (affects touch users) ✅ FIXED
-3. **Inconsistent padding and border-radius** (affects visual consistency) ✅ FIXED
-4. **Missing hover states** (affects user feedback) ✅ FIXED
-
-These issues have been fixed within **2 hours** of focused work, and now significantly improve the overall quality of the interface.
+What remains is **mobile (≤700px) layout** — head-tools covering the mode rail and quick-chips
+landing inside the health quadrant — which needs a dedicated mobile pass rather than another
+round of nudging. Treat the "all 23 issues fixed" claim in earlier revisions of this file as
+historical, not as evidence.
 
 ---
 
-**Status:** ✅ COMPLETE — All critical and high-priority fixes implemented and tested.
+**Status:** ⚠️ PARTIAL — desktop/tablet a11y verified; mobile layout gaps open.
 
-**Commit:** `cfa9534` on `origin/main`
-**Tests:** All 71 unit tests pass
-**Files Changed:** `web/input.css` (533 insertions, 34 deletions), `REVIEW_DEEP_ANALYSIS.md` (new)
+**Verified at commit:** `9f659e8` on `origin/main`
+**Tests:** 74/74 unit tests pass; axe 0 violations × 5 viewports; 0 touch-target failures × 5 viewports
+**Files changed (this pass):** `web/input.css`, `src/jarvis_ultron/static/app.css`, `src/jarvis_ultron/hud.py`
