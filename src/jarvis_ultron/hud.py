@@ -760,6 +760,83 @@ _PAGE = """<!doctype html>
   <div class="stark-core-pulse" aria-hidden="true"></div>
 
 </body></html>
+
+  <!-- === QUANTUM ENTANGLEMENT NETWORK === -->
+  <div class="stark-quantum-entangle qe-a1" aria-hidden="true"></div>
+  <div class="stark-quantum-entangle qe-b1" aria-hidden="true"></div>
+  <div class="stark-quantum-entangle qe-a2" aria-hidden="true"></div>
+  <div class="stark-quantum-entangle qe-b2" aria-hidden="true"></div>
+  <div class="stark-quantum-entangle qe-a3" aria-hidden="true"></div>
+  <div class="stark-quantum-entangle qe-b3" aria-hidden="true"></div>
+
+  <!-- === QUANTUM ENTANGLEMENT LINES === -->
+  <div class="stark-entanglement-line-x qe-a1" aria-hidden="true"></div>
+  <div class="stark-entanglement-line-x qe-b1" aria-hidden="true"></div>
+  <div class="stark-entanglement-line-x qe-a2" aria-hidden="true"></div>
+  <div class="stark-entanglement-line-x qe-b2" aria-hidden="true"></div>
+
+  <!-- === NEURAL SYNAPSE NETWORK === -->
+  <div class="stark-neural-net-x" aria-hidden="true">
+    <div class="stark-nn-node-x n1" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n2" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n3" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n4" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n5" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n6" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n7" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n8" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n9" aria-hidden="true"></div>
+    <div class="stark-nn-node-x n10" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l1" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l2" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l3" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l4" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l5" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l6" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l7" aria-hidden="true"></div>
+    <div class="stark-nn-line-x l8" aria-hidden="true"></div>
+  </div>
+
+  <!-- === PLASMA ENERGY FIELD === -->
+  <div class="stark-plasma-field-x pf-p1" aria-hidden="true"></div>
+  <div class="stark-plasma-field-x pf-p2" aria-hidden="true"></div>
+  <div class="stark-plasma-field-x pf-p3" aria-hidden="true"></div>
+
+  <!-- === CHRONOS TIME DILATION === -->
+  <div class="stark-time-dilation td-t1" aria-hidden="true"></div>
+  <div class="stark-time-dilation td-t2" aria-hidden="true"></div>
+  <div class="stark-time-dilation td-t3" aria-hidden="true"></div>
+
+  <!-- === QUANTUM ENTANGLEMENT PAIRS === -->
+  <div class="stark-entanglement-pair ep-a1" aria-hidden="true"></div>
+  <div class="stark-entanglement-pair ep-b1" aria-hidden="true"></div>
+  <div class="stark-entanglement-pair ep-a2" aria-hidden="true"></div>
+  <div class="stark-entanglement-pair ep-b2" aria-hidden="true"></div>
+  <div class="stark-entanglement-pair ep-a3" aria-hidden="true"></div>
+  <div class="stark-entanglement-pair ep-b3" aria-hidden="true"></div>
+
+  <!-- === CRYSTALLINE REFRACTION === -->
+  <div class="stark-crystal c1" aria-hidden="true"></div>
+  <div class="stark-crystal c2" aria-hidden="true"></div>
+  <div class="stark-crystal c3" aria-hidden="true"></div>
+
+  <!-- ── NEURAL SYNAPSE FLASHES ── -->
+  <div class="stark-synapse-x s1" aria-hidden="true"></div>
+  <div class="stark-synapse-x s2" aria-hidden="true"></div>
+  <div class="stark-synapse-x s3" aria-hidden="true"></div>
+  <div class="stark-synapse-x s4" aria-hidden="true"></div>
+
+  <!-- ── DATA STREAM WATERFALL ── -->
+  <div class="stark-data-stream left" aria-hidden="true"></div>
+  <div class="stark-data-stream right" aria-hidden="true"></div>
+
+  <!-- ── PHASE SHIFT OVERLAY ── -->
+  <div class="stark-phase-shift-x" aria-hidden="true"></div>
+
+  <!-- ── CORE PULSE ── -->
+  <div class="stark-core-pulse" aria-hidden="true"></div>
+
+</body></html>
 </body></html>
 """
 
