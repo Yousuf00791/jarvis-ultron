@@ -2078,13 +2078,9 @@ body.focus-mode .in { left:8vw; right:8vw; }
     color-mix(in srgb, rgba(0,0,0,.35) 40%, transparent) 42%,
     rgba(0,0,0,.55) 100%); }
 .stark-dof::before { content:""; position:absolute; inset:0;
-  background:linear-gradient(to top,
-    color-mix(in srgb, var(--bg) 100%, transparent) 0%,
-    var(--bg) 120px); }
+  background:linear-gradient(to top, transparent 0%, transparent 120px, var(--bg) 120px, var(--bg) 100%); }
 .stark-dof::after { content:""; position:absolute; inset:0;
-  background:linear-gradient(to bottom,
-    color-mix(in srgb, var(--bg) 100%, transparent) 0%,
-    var(--bg) 120px); }
+  background:linear-gradient(to bottom, transparent 0%, transparent 120px, var(--bg) 120px, var(--bg) 100%); }
 .stark-dof[hidden] { display:none; }
 
 /* ---- Projection flicker: subtle brightness/color shifts on the whole HUD ---- */
