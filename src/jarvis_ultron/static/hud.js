@@ -1,8 +1,8 @@
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import * as THREE from '/static/three.module.js';
+import { EffectComposer } from '/static/three-addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '/static/three-addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '/static/three-addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from '/static/three-addons/postprocessing/ShaderPass.js';
 import { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } from './paper/index.js';
 
 const gsap = window.gsap;
@@ -52,7 +52,8 @@ startBackdrop().catch(err => console.warn('Paper Shaders backdrop unavailable:',
 
 /* Volumetric particle core: a morphing nebula inside a thin projection ring. */
 const canvas = document.getElementById('orb');
-const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
+const glContext = canvas.getContext('webgl2');
+const renderer = new THREE.WebGLRenderer({ canvas, context: glContext, alpha: true, antialias: false });
 renderer.setClearColor(0x000000, 0);
 renderer.setClearAlpha(0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -4308,6 +4309,9 @@ function animate() {
     cloud.rotation.x = Math.sin(t * 0.22 + personaJitter) * 0.12;
     ring2.rotation.z -= personaSpeed * fx.ring2Speed;
     ticks.rotation.z += personaSpeed * 0.5;
+    /* Spectrum band modifiers declared before use (TDZ safety). */
+    let low = 0, mid = 0, high = 0, peak = 0;
+    let ringPulse = 1, dustPulse = 1, bloomFlash = 1;
     dust.rotation.z -= 0.0012 * personaSpeed * fx.spin * dustPulse;
     /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
@@ -4342,8 +4346,6 @@ function animate() {
       fpsFrames = 0;
       fpsLast = now;
     }
-    let low = 0, mid = 0, high = 0, peak = 0;
-    let ringPulse = 1, dustPulse = 1, bloomFlash = 1;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
       /* Split the spectrum into low / mid / high bands so different parts of

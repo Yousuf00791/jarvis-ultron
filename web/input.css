@@ -2190,4 +2190,78 @@ body.state-ultron::after { content:""; position:fixed; inset:0; z-index:16;
 .stark-glitch-burst.active { opacity:.35; }
 @keyframes starkGlitchMove { 0%{background-position:0 0} 100%{background-position:200% 0} }
 
+/* ========================================================================
+   PHASE 4 — ORB VISUAL FALLBACK & ENERGY CONNECTIONS
+   When Three.js WebGL isn't available, CSS provides a holographic orb.
+   Energy beams connect the core to the HUD data points.
+   ======================================================================== */
+
+/* CSS Orb fallback: holographic sphere when WebGL core isn't available */
+.stark-orb-fallback { position:absolute; left:50%; top:var(--orb-top,37%);
+  transform:translate(-50%,-50%);
+  width:calc(var(--orb-size,min(56vh,580px)) * 1.0);
+  height:calc(var(--orb-size,min(56vh,580px)) * 1.0);
+  border-radius:50%;
+  border:1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--c) 40%, transparent),
+    0 0 40px color-mix(in srgb, var(--c) 20%, transparent),
+    inset 0 0 20px color-mix(in srgb, var(--c) 30%, transparent);
+  background:radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%);
+  animation:starkOrbBreathe 8s ease-in-out infinite;
+  pointer-events:none;
+  z-index:5; }
+.stark-orb-fallback::before { content:""; position:absolute; inset:-8px;
+  border-radius:50%;
+  border:1px solid color-mix(in srgb, var(--c) 20%, transparent);
+  box-shadow:0 0 30px color-mix(in srgb, var(--c) 50%, transparent);
+  animation:starkOrbRing 6s linear infinite; }
+.stark-orb-fallback::after { content:""; position:absolute; inset:-15px;
+  border-radius:50%;
+  border:1px dashed color-mix(in srgb, var(--c) 15%, transparent);
+  animation:starkOrbRing 10s linear infinite reverse; }
+@keyframes starkOrbBreathe { 0%,100%{opacity:.8;transform:translate(-50%,-50%) scale(1);}
+  50%{opacity:1;transform:translate(-50%,-50%) scale(1.05);} }
+@keyframes starkOrbRing { 0%{transform:translate(-50%,-50%) rotate(0deg);}
+  100%{transform:translate(-50%,-50%) rotate(360deg);} }
+
+/* Energy beams: connect orb to Stark HUD data points */
+.stark-beam { position:absolute; z-index:14; pointer-events:none;
+  background:linear-gradient(to top, transparent, var(--c));
+  opacity:0; transition:opacity 0.3s ease;
+  transform-origin:bottom center; }
+.stark-beam.active { opacity:0.5; }
+.stark-beam-top { left:50%; top:14%; width:2px; height:30vh;
+  transform:translateX(-50%); }
+.stark-beam-right { right:4%; top:22%; height:2px; width:18vw;
+  transform-origin:left center; }
+.stark-beam-left { left:4%; top:22%; height:2px; width:18vw;
+  transform-origin:right center; }
+
+/* Enhanced reticle: spoke lines extending from orb center */
+.stark-reticle-spoke { position:absolute; left:50%; top:var(--orb-top,37%);
+  transform:translate(-50%,-50%);
+  width:calc(var(--orb-size,min(56vh,580px)) * 2.2);
+  height:calc(var(--orb-size,min(56vh,580px)) * 2.2);
+  pointer-events:none; }
+.stark-reticle-spoke::before, .stark-reticle-spoke::after { content:""; position:absolute;
+  left:50%; top:50%; width:1px; height:50%; background:linear-gradient(to top, transparent, var(--c));
+  transform-origin:bottom center; }
+.stark-reticle-spoke::after { transform:translateX(-50%) rotate(90deg); }
+
+/* Persona ring: colored ring around orb that pulses with persona color */
+.stark-persona-ring { position:absolute; left:50%; top:var(--orb-top,37%);
+  transform:translate(-50%,-50%);
+  width:calc(var(--orb-size,min(56vh,580px)) * 1.15);
+  height:calc(var(--orb-size,min(56vh,580px)) * 1.15);
+  border-radius:50%;
+  border:2px solid transparent;
+  border-top:2px solid var(--c);
+  box-shadow:0 0 20px var(--c);
+  animation:starkPersonaRing 3s linear infinite;
+  pointer-events:none; }
+@keyframes starkPersonaRing { 0%{transform:translate(-50%,-50%) rotate(0deg);}
+  100%{transform:translate(-50%,-50%) rotate(360deg);} }
+
+
 

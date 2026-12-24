@@ -264,6 +264,14 @@ _PAGE = """<!doctype html>
 <div class="stark-noise" aria-hidden="true"></div>
 <div class="stark-rim" aria-hidden="true"></div>
 
+<!-- Phase 4 orb visual fallback & energy connections -->
+<div class="stark-orb-fallback" aria-hidden="true"></div>
+<div class="stark-beam stark-beam-top" aria-hidden="true"></div>
+<div class="stark-beam stark-beam-right" aria-hidden="true"></div>
+<div class="stark-beam stark-beam-left" aria-hidden="true"></div>
+<div class="stark-reticle-spoke" aria-hidden="true"></div>
+<div class="stark-persona-ring" aria-hidden="true"></div>
+
 <!-- Phase 3 conversation hologram: depth layer, color wash, glitch burst. -->
 <div class="stark-conv-depth" aria-hidden="true"></div>
 <div class="stark-wash" aria-hidden="true"></div>
