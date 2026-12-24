@@ -2597,3 +2597,288 @@ body.state-speaking .stark-persona-ring {
 .head-tools { opacity: 0.4; transition: opacity 0.3s ease; }
 .head-tools:hover { opacity: 1; }
 
+/* ======================================================================
+   STARK ADVANCED v2 â€” deep holographic command center
+   Adds depth layers, parallax, targeting reticles, holographic panels,
+   chromatic aberration, scanlines, and reactive depth effects.
+   All additive â€” no existing rules touched.
+   ====================================================================== */
+
+/* â”€â”€ Depth layer system â”€â”€ */
+/* Background depth layer â€” subtle parallax field */
+.stark-depth-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 60% at 50% 35%,
+    color-mix(in srgb, var(--c) 4%, transparent) 0%,
+    transparent 55%
+  ),
+  radial-gradient(
+    ellipse 60% 40% at 20% 70%,
+    color-mix(in srgb, var(--c) 3%, transparent) 0%,
+    transparent 50%
+  );
+  animation: starkDepthPulse 10s ease-in-out infinite alternate;
+}
+@keyframes starkDepthPulse {
+  0% { opacity: 0.4; transform: scale(1); }
+  100% { opacity: 0.8; transform: scale(1.05); }
+}
+
+/* Mid-ground depth layer â€” orbital field */
+.stark-depth-mid {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 2%, transparent) 0%, transparent 40%);
+  opacity: 0.3;
+  animation: starkDepthMidRotate 20s linear infinite;
+}
+@keyframes starkDepthMidRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* â”€â”€ Targeting reticle system â”€â”€ */
+.stark-reticle {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--orb-top) - 40px);
+  transform: translate(-50%, -50%);
+  z-index: 28;
+  pointer-events: none;
+  width: calc(var(--orb-size) * 2.4);
+  height: calc(var(--orb-size) * 2.1);
+  border: 2px solid color-mix(in srgb, var(--c) 35%, transparent);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 60px color-mix(in srgb, var(--c) 15%, transparent),
+    0 0 80px color-mix(in srgb, var(--c) 10%, transparent);
+  animation: starkReticleRotate 12s linear infinite;
+  opacity: 0.6;
+}
+.stark-reticle::before,
+.stark-reticle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.stark-reticle::before {
+  width: 70%;
+  height: 70%;
+  transform: translate(-50%, -50%) rotate(18deg);
+  animation: starkReticleSpin 5s linear infinite reverse;
+}
+.stark-reticle::after {
+  width: 45%;
+  height: 45%;
+  transform: translate(-50%, -50%) rotate(-22deg);
+  animation: starkReticleSpin 8s linear infinite;
+}
+@keyframes starkReticleRotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes starkReticleSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* Reticle corner brackets â€” targeting frame */
+.stark-reticle-corner {
+  position: fixed;
+  z-index: 29;
+  pointer-events: none;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 15px var(--c);
+  width: 40px;
+  height: 40px;
+}
+.stark-reticle-corner.tl { top: 12%; left: 8%; border-right: none; border-bottom: none; }
+.stark-reticle-corner.tr { top: 12%; right: 8%; border-left: none; border-bottom: none; }
+.stark-reticle-corner.bl { bottom: 12%; left: 8%; border-right: none; border-top: none; }
+.stark-reticle-corner.br { bottom: 12%; right: 8%; border-left: none; border-top: none; }
+
+/* â”€â”€ Holographic scanlines â”€â”€ */
+.stark-scanline {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 50%,
+    rgba(0,0,0,0.08) 50%,
+    transparent
+  );
+  background-size: 100% 4px;
+  opacity: 0.25;
+  animation: starkScanMove 10s linear infinite;
+  mix-blend-mode: overlay;
+}
+@keyframes starkScanMove {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 100%; }
+}
+
+/* â”€â”€ Chromatic aberration overlay â”€â”€ */
+.stark-chromatic {
+  position: fixed;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--c) 1px, transparent 1px),
+    linear-gradient(90deg, var(--c) 1px, transparent 1px);
+  background-size: 3px 3px;
+  opacity: 0.02;
+  mix-blend-mode: screen;
+  animation: starkChromaticDrift 3s ease-in-out infinite alternate;
+}
+@keyframes starkChromaticDrift {
+  0% { transform: translate(0, 0); opacity: 0.015; }
+  100% { transform: translate(2px, -1px); opacity: 0.03; }
+}
+
+/* â”€â”€ Holographic command panels â”€â”€ */
+.stark-panel {
+  position: fixed;
+  z-index: 20;
+  pointer-events: auto;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
+  background: color-mix(in srgb, var(--c) 5%, #000);
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--c) 25%, transparent),
+    inset 0 0 15px color-mix(in srgb, var(--c) 10%, transparent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--c);
+  text-shadow: 0 0 10px var(--c);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  animation: starkPanelFade 1s ease-out forwards;
+}
+.stark-panel h4 {
+  margin: 0 0 6px 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  border-bottom: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  padding-bottom: 4px;
+  letter-spacing: 0.2em;
+}
+.stark-panel p {
+  margin: 3px 0;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+.stark-panel span.val {
+  font-weight: bold;
+  text-shadow: 0 0 12px var(--c);
+}
+
+.stark-panel.top-left { top: 18%; left: 6%; width: 260px; animation-delay: 0.6s; }
+.stark-panel.top-right { top: 18%; right: 6%; width: 260px; animation-delay: 1s; }
+.stark-panel.mid-left { top: 42%; left: 5%; width: 220px; animation-delay: 1.4s; }
+.stark-panel.mid-right { top: 42%; right: 5%; width: 220px; animation-delay: 1.7s; }
+.stark-panel.bottom-left { bottom: 14%; left: 6%; width: 240px; animation-delay: 0.9s; }
+.stark-panel.bottom-right { bottom: 14%; right: 6%; width: 240px; animation-delay: 1.2s; }
+
+@keyframes starkPanelFade {
+  0% { opacity: 0; transform: translateY(15px); }
+  100% { opacity: 0.85; transform: translateY(0); }
+}
+
+/* â”€â”€ Energy field rings around orb â”€â”€ */
+.stark-energy-ring {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 4;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--c) 20%, transparent);
+  animation: starkEnergyRing 6s linear infinite;
+  opacity: 0;
+  animation-fill-mode: forwards;
+}
+.stark-energy-ring:nth-child(1) { width: calc(var(--orb-size) * 1.8); height: calc(var(--orb-size) * 1.6); animation-duration: 5s; animation-delay: 0s; opacity: 0.4; }
+.stark-energy-ring:nth-child(2) { width: calc(var(--orb-size) * 2.4); height: calc(var(--orb-size) * 2.1); animation-duration: 7s; animation-delay: 1s; animation-direction: reverse; opacity: 0.25; }
+.stark-energy-ring:nth-child(3) { width: calc(var(--orb-size) * 3.0); height: calc(var(--orb-size) * 2.6); animation-duration: 9s; animation-delay: 2s; opacity: 0.15; }
+@keyframes starkEnergyRing {
+  from { transform: translate(-50%, -50%) rotate(0deg); opacity: var(--o, 0.4); }
+  to { transform: translate(-50%, -50%) rotate(360deg); opacity: var(--o, 0.4); }
+}
+
+/* â”€â”€ Voice-reactive energy burst â”€â”€ */
+body.state-speaking .stark-energy-ring {
+  animation-duration: 2s;
+  opacity: 0.6 !important;
+  box-shadow: 0 0 60px var(--c);
+}
+
+/* â”€â”€ Orb core glow intensification â”€â”€ */
+body.state-speaking #orb::before {
+  box-shadow: 0 0 60px color-mix(in srgb, var(--c) 100%, transparent);
+  opacity: 1;
+}
+
+/* â”€â”€ Depth-based floating elements â”€â”€ */
+.stark-float-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  overflow: hidden;
+}
+.stark-float-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkDotFloat 5s ease-in-out infinite;
+}
+.stark-float-dot.n1 { left: 10%; top: 30%; width: 3px; height: 3px; animation-delay: 0s; }
+.stark-float-dot.n2 { left: 20%; top: 60%; width: 2px; height: 2px; animation-delay: 1s; }
+.stark-float-dot.n3 { left: 35%; top: 40%; width: 4px; height: 4px; animation-delay: 2s; }
+.stark-float-dot.n4 { left: 55%; top: 25%; width: 3px; height: 3px; animation-delay: 0.5s; }
+.stark-float-dot.n5 { left: 70%; top: 55%; width: 2px; height: 2px; animation-delay: 1.5s; }
+.stark-float-dot.n6 { left: 85%; top: 45%; width: 4px; height: 4px; animation-delay: 2.5s; }
+.stark-float-dot.n7 { left: 90%; top: 20%; width: 3px; height: 3px; animation-delay: 1s; }
+.stark-float-dot.n8 { left: 5%; top: 75%; width: 2px; height: 2px; animation-delay: 0.8s; }
+@keyframes starkDotFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.4; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.4); opacity: 0.9; }
+}
+
+/* â”€â”€ Persona-specific intensity â”€â”€ */
+body.state-ultron .stark-scanline { animation-duration: 4s; opacity: 0.4; }
+body.state-ultron .stark-glitch-band { animation-duration: 0.15s; }
+body.state-friday .stark-reticle { border-color: color-mix(in srgb, var(--c) 50%, transparent); }
+body.state-jarvis .stark-reticle { opacity: 0.7; }
+
+/* â”€â”€ Quick chips & head tools hover reveal â”€â”€ */
+.quick-chips { opacity: 0.25; transition: opacity 0.35s ease, transform 0.35s ease; }
+.quick-chips:hover { opacity: 1; transform: scale(1.02); }
+.head-tools { opacity: 0.35; transition: opacity 0.35s ease; }
+.head-tools:hover { opacity: 1; }
+
+/* Panel unit labels - smaller, slightly dimmer */
+.stark-panel span.unit {
+  font-size: 8px;
+  opacity: 0.65;
+  margin-left: 1px;
+}

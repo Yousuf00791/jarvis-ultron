@@ -179,6 +179,20 @@ _PAGE = """<!doctype html>
 <body class="bg-base-100 text-base-content state-idle">
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div>
+<div class="stark-depth-bg" aria-hidden="true"></div>
+<div class="stark-depth-mid" aria-hidden="true"></div>
+<div class="stark-chromatic" aria-hidden="true"></div>
+<div class="stark-scanline" aria-hidden="true"></div>
+<div class="stark-float-layer" aria-hidden="true">
+  <div class="stark-float-dot n1" style="--dx: 20px; --dy: -15px;"></div>
+  <div class="stark-float-dot n2" style="--dx: -15px; --dy: 25px;"></div>
+  <div class="stark-float-dot n3" style="--dx: 30px; --dy: 20px;"></div>
+  <div class="stark-float-dot n4" style="--dx: -25px; --dy: -20px;"></div>
+  <div class="stark-float-dot n5" style="--dx: 18px; --dy: 30px;"></div>
+  <div class="stark-float-dot n6" style="--dx: -35px; --dy: -12px;"></div>
+  <div class="stark-float-dot n7" style="--dx: 28px; --dy: 18px;"></div>
+  <div class="stark-float-dot n8" style="--dx: -22px; --dy: 28px;"></div>
+</div>
 <div class="aurora" aria-hidden="true"><i></i><i></i></div>
 <div class="cosmos" aria-hidden="true"></div>
 <div class="radar" aria-hidden="true"><span>045</span><span>135</span><span>225</span><span>315</span></div>
@@ -195,6 +209,9 @@ _PAGE = """<!doctype html>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div id="orb-visual" aria-hidden="true"></div>
+<div class="stark-energy-ring" aria-hidden="true"></div>
+<div class="stark-energy-ring" aria-hidden="true"></div>
+<div class="stark-energy-ring" aria-hidden="true"></div>
 <div class="orb-particles" aria-hidden="true"></div>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
@@ -212,6 +229,49 @@ _PAGE = """<!doctype html>
 <div class="stark-readout" aria-hidden="true">MEM // 34%</div>
 <button type="button" class="hud-toggle-btn" aria-label="Toggle HUD overlay" id="hudToggleBtn">⚡</button>
 <div id="stark-hud" class="stark-hud">
+<div class="stark-reticle" aria-hidden="true"></div>
+<div class="stark-reticle-corner tl" aria-hidden="true"></div>
+<div class="stark-reticle-corner tr" aria-hidden="true"></div>
+<div class="stark-reticle-corner bl" aria-hidden="true"></div>
+<div class="stark-reticle-corner br" aria-hidden="true"></div>
+
+<div class="stark-panel top-left" aria-hidden="true">
+  <h4>SYSTEM DIAGNOSTIC</h4>
+  <p><span class="val">CORE TEMP</span> // 42<span class="unit">°C</span></p>
+  <p><span class="val">CORE LOAD</span> // 12<span class="unit">%</span></p>
+  <p><span class="val">CONTAINMENT</span> // STABLE</p>
+</div>
+<div class="stark-panel top-right" aria-hidden="true">
+  <h4>LINK STATUS</h4>
+  <p><span class="val">VOICE LINK</span> // ACTIVE</p>
+  <p><span class="val">DATA LINK</span> // ENCRYPTED</p>
+  <p><span class="val">LATENCY</span> // 14<span class="unit">MS</span></p>
+</div>
+<div class="stark-panel mid-left" aria-hidden="true">
+  <h4>POWER CORE</h4>
+  <p><span class="val">ARC REACTOR</span> // 98<span class="unit">%</span></p>
+  <p><span class="val">OUTPUT</span> // NOMINAL</p>
+  <p><span class="val">CYCLES</span> // 3421</p>
+</div>
+<div class="stark-panel mid-right" aria-hidden="true">
+  <h4>SENSOR ARRAY</h4>
+  <p><span class="val">RANGE</span> // 12.4<span class="unit">KM</span></p>
+  <p><span class="val">TARGETS</span> // 0</p>
+  <p><span class="val">THREAT</span> // NONE</p>
+</div>
+<div class="stark-panel bottom-left" aria-hidden="true">
+  <h4>VOICE INTERFACE</h4>
+  <p><span class="val">MODE</span> // LISTEN</p>
+  <p><span class="val">SAMPLE</span> // 44.1<span class="unit">KHZ</span></p>
+  <p><span class="val">GAIN</span> // -6<span class="unit">DB</span></p>
+</div>
+<div class="stark-panel bottom-right" aria-hidden="true">
+  <h4>ORBITAL STATUS</h4>
+  <p><span class="val">POSITION</span> // GEO</p>
+  <p><span class="val">ALTITUDE</span> // 35786<span class="unit">KM</span></p>
+  <p><span class="val">VELOCITY</span> // 3.07<span class="unit">KM/S</span></p>
+</div>
+
 <div class="mobile-instruments" aria-hidden="true">
   <span>TURNS <b id="mTurns">00</b></span>
   <span>RESPONSE <b id="mLatency">--</b><small>MS</small></span>
