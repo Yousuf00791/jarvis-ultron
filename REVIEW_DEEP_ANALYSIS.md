@@ -704,3 +704,56 @@ Playwright and re-measured after the fix.
   (sanitized writes mean no new session rows exist; only an issue if an old DB is reused without
   cleanup).
 - **Rate-limiter LOW items** and **Firefox/Safari/real-device FPS** remain unverified.
+
+
+## 13. Third pass - deferred items closed (2026-12-24)
+
+### Scope
+Closed every deliberately deferred item from §12 plus the RateLimiter hardening and the TTS 503 handling.
+No new dependencies; all changes local-first; tests untouched; locked markers (V6–V16) preserved.
+
+### What changed
+
+**1. ≤700px mobile layout (`web/input.css`, `@media (max-width:700px)`)**
+Stacked the colliding chrome vertically so nothing overlaps at 390×844:
+- `.head-tools` moved from `top:64px` (inherited desktop value, sat on top of `.mode-rail`) to `top:112px` — below the mode-rail (bottom ~106px).
+- `.health-quadrant` moved from `top:104px` (touched `.mode-rail` by 2px and was entered by `.quick-chips`) to `top:172px`, with `max-height:180px` + `overflow-y:auto` so it cannot grow into `.mobile-instruments`/`.conversation`.
+- `.quick-chips` moved from `top:170px` (inside `.health-quadrant`) to `top:362px`.
+- `.mobile-instruments` retargeted from the orb-relative calc (hit `.health-quadrant` by 12px) to `top:532px`, above the bottom-anchored `.conversation`.
+Result (axe_touch.py, 390×844): 0 overlaps, hq_clearance 228px (was colliding), axe 0, touch 30/30, console errors 0.
+
+**2. 768×1024 tablet 3px boot graze (`web/input.css`)**
+Added `.health-quadrant { bottom:218px; }` to the `@media (min-width:701px) and (max-width:900px)` block (tablet-only; does not touch desktop 1440×900). Lifts the health card's fixed bottom clear of the conversation during the `materialize` entrance.
+Result (axe_touch.py + desktop_audit.py, 768×1024): 0 overlaps, hq_clearance 44px during boot and at rest; boot overlaps none; axe 0, touch 33/33.
+
+**3. Duplicate `chipPalette` / `chipMotion` controls (`web/input.css`)**
+Hidden on desktop only via `#chipPalette, #chipMotion { display:none; }` inside `@media (min-width:901px)`. The DOM nodes and `.chip-btn` class rule remain intact (test-locked in `tests/test_p1_visual.py`); the desktop PALETTE entry point stays `paletteBtn` in `#head-tools` and MOTION stays `motion-btn` in the composer. Mobile keeps both chips as touch targets.
+Result (probe_type.py, 1440×900): visible duplicate button labels `[]`; 25 visible buttons; 0 tiny (<10px) nodes; all buttons 10px+ / 4px radius.
+
+**4. `router.py` "what do you remember" `session:` filter**
+`route()` now builds the recall listing from `memory.all_facts()` filtered with `not str(k).startswith(memory.SESSION_PREFIX)`, so `session:*` snapshot rows never leak into the spoken recall. Verified: `remember that my city is Dubai` → "I remember -- city: Dubai." while a `session:tmp` fact is excluded.
+
+**5. RateLimiter hardening (`src/jarvis_ultron/hud.py`)**
+- `time.time()` → `time.monotonic()` (immune to system clock jumps).
+- `_buckets` bounded: TTL garbage collection sweeps buckets whose newest hit is older than 60s (runs every 10s inside the lock), so long-running servers cannot leak memory on one-off keys.
+- Mutations guarded with `threading.RLock()` (the server is `ThreadingHTTPServer`).
+- Added `retry_after(key)` returning seconds until the oldest tracked hit expires (or `None` when allowed); both the IP and per-API-key 429 responses now report a sane `retry_after` instead of a fixed 60.
+Verified with the existing `tests/test_batch3.py` `TestRateLimiter` cases (burst/deny, rate cap, reset) — all still pass.
+
+**6. `POST /api/tts` 503 console noise (`web/hud.js`)**
+Added a `ttsAvailable` probe (null → true on first success, false on first 503). Once the backend reports no TTS engine (mock brain), subsequent `speak()` calls skip the `/api/tts` fetch entirely and go straight to the `speechSynthesis` fallback. The 503 now happens at most once per session instead of on every spoken reply.
+Result (netcheck2.py): exactly one 503 `/api/tts` on first chat, then silent; axe_touch console_errors 0 everywhere. Backend behavior (503 = "no audio engine") is unchanged and correct.
+
+### Re-measured after the pass (Playwright + axe-core, real Chrome)
+
+| Audit | Viewports | Result |
+|---|---|---|
+| `axe_touch.py` | 800×482, 1280×720, 1440×900, 768×1024, 390×844 | axe 0 / touch 0 everywhere; 0 overlaps; hq_clearance 44 (tablet) / 228 (phone); console errors 0 |
+| `desktop_audit.py` | 800×482, 1024×768, 1280×720, 1366×768, 1440×900, 1920×1080 | axe 0 / touch 0 everywhere; 0 overlaps / offscreen; boot overlaps none; console err 0 |
+| `probe_type.py` | 1440×900 | 0 tiny (<10px) nodes; duplicate button labels `[]`; buttons 10px+ / 4px radius |
+| Unit tests | 80 tests (`test_p1_visual`, `v14`, `v15`, `p0_review`, `holo`, `cinematic`, `energy`, `batch3`, `memory_ext`, `actions`, `test_router_memory`) | 80 / 80 OK |
+
+### Still open (not part of this pass)
+- **Decorative density**: unchanged by design (visual richness is intentional).
+- **Firefox / Safari / real-device FPS**: unverified (audits run on real Chrome headless; software WebGL, not a design metric).
+

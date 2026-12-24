@@ -1563,6 +1563,9 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .quick-chips { left:178px; right:20px; margin-inline:0; width:auto; max-width:none;
     justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
   .quick-chips::-webkit-scrollbar { display:none; }
+  /* Tablet boot: lift the health card so its entrance never grazes the
+     conversation (rest clearance ~20px, zero overlap during the materialize). */
+  .health-quadrant { bottom:218px; }
 }
 /* Desktop rail budget: the health card and side instrument never share the same pixels.
    Tall screens: full rail + trend. 900-class: rail without the sparklines. 720-class: card only. */
@@ -1608,7 +1611,7 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .conversation-head{padding:2px 4px 8px}
   .conversation-head h1{font-size:9px;letter-spacing:.22em;white-space:normal}
   .head-meta{display:none}
-  .head-tools{gap:4px}
+  .head-tools{top:112px;gap:4px}
   .head-btn{padding:4px 6px;letter-spacing:.1em}
   .head-tools #exportBtn,.head-tools #focusBtn,.head-tools #keysBtn{display:none}
   .palette-overlay{padding:78px 10px 12px}
@@ -1622,12 +1625,12 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .pal-kind{min-width:50px;font-size:7.5px;letter-spacing:.1em;padding:2px 4px}
   .palette-foot{gap:5px 10px;padding:8px 12px;font-size:7.5px;letter-spacing:.12em}
   /* Mobile: stack health quadrant + quick-chips vertically to avoid overlap. */
-  .health-quadrant{left:12px;right:12px;width:auto;top:104px;bottom:auto;max-height:calc(100vh - 320px);}
+  .health-quadrant{left:12px;right:12px;width:auto;top:172px;bottom:auto;max-height:180px;overflow-y:auto;}
   .health-quadrant .hq-grid{grid-template-columns:1fr;}
-  .quick-chips{left:12px;right:12px;width:auto;transform:none;top:170px;justify-content:flex-start;}
+  .quick-chips{left:12px;right:12px;width:auto;transform:none;top:362px;justify-content:flex-start;}
   .macro-chips{left:12px;right:12px;width:auto;transform:none;top:220px;justify-content:flex-start;}
   .mobile-instruments{display:flex;position:fixed;z-index:6;left:12px;right:12px;
-    top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 70px);justify-content:center;
+    top:532px;justify-content:center;
     font-size:8px;letter-spacing:.16em;color:var(--muted);pointer-events:none}
   .mobile-instruments span{display:inline-flex;align-items:baseline;gap:5px;padding:0 10px;
     border-left:1px solid color-mix(in srgb,var(--c) 20%,transparent)}
@@ -1728,6 +1731,10 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 /* ---- Desktop finish pass: 10px type floor, one button language, calmer chrome ---- */
 .mode-btn, .log-trigger, .hint, #msg, #send, .sound-btn, .motion-btn, .skip-link { border-radius:4px; }
 @media (min-width:901px) {
+  /* Dedup: palette & motion already have dedicated header/composer controls on
+     desktop, so hide the redundant quick-chips entries there (they stay in the
+     DOM and on mobile). */
+  #chipPalette, #chipMotion { display:none; }
   .head-btn, .chip-btn { font-size:10px; letter-spacing:.12em; }
   .chip-btn { padding:8px 13px; }
   .hq-head { font-size:10px; letter-spacing:.2em; }

@@ -610,6 +610,11 @@ let analyser = null;
 let freqData = null;
 let audioActive = false;
 let speakEnabled = true;
+/* true once we know /api/tts works, false once it has 503'd (mock brain), null
+   until the first probe. Avoids hammering an unavailable TTS endpoint on every
+   reply and keeps the console quiet; the browser speechSynthesis fallback still
+   speaks the reply. */
+let ttsAvailable = null;
 
 function ensureAudioGraph() {
   if (audioCtx) return;
@@ -672,23 +677,31 @@ async function speak(text) {
     if (activity === 'speaking') setState('idle');
   };
   try {
-    const r = await fetch('/api/tts', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-    });
-    if (!r.ok) throw new Error('tts unavailable');
-    const url = URL.createObjectURL(await r.blob());
-    if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = url;
-    audio.src = objectUrl;
-    audio.onended = finish;
-    audioActive = true;
-    setState('speaking');
-    await audio.play();
+    /* Skip the engine call once we know the backend has no TTS (mock brain),
+       avoiding repeated 503s; the browser fallback below still speaks. */
+    if (ttsAvailable !== false) {
+      const r = await fetch('/api/tts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+      });
+      if (!r.ok) throw new Error('tts unavailable');
+      const url = URL.createObjectURL(await r.blob());
+      if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = url;
+      audio.src = objectUrl;
+      audio.onended = finish;
+      audioActive = true;
+      setState('speaking');
+      await audio.play();
+      ttsAvailable = true;
+    } else {
+      throw new Error('tts unavailable');
+    }
   } catch (e) {
     if (seq !== speakSeq) return;
     audioActive = false;
     revealAiLine();
+    ttsAvailable = false;
     if (!('speechSynthesis' in window)) { setState('idle'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);

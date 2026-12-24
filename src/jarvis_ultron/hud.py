@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import ssl
+import threading
 import time
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,33 +22,66 @@ class RateLimiter:
     """Token-bucket rate limiter keyed by an arbitrary identifier (IP or API key).
 
     Default: 60 requests per minute, burst of 10.
+
+    Uses a monotonic clock (immune to system time changes), bounds the bucket
+    table with TTL garbage collection so long-running servers never leak memory
+    for one-off keys, guards mutations with a lock (the server is threaded), and
+    reports a sane retry_after based on when the oldest tracked request expires.
     """
 
     def __init__(self, rate_per_min: int = 60, burst: int = 10):
         self.rate_per_min = rate_per_min
         self.burst = burst
         self._buckets: dict[str, deque] = defaultdict(deque)
+        self._lock = threading.RLock()
+        self._last_gc: float = time.monotonic()
 
     def allow(self, key: str) -> bool:
-        now = time.time()
-        window = self._buckets[key]
-        # Remove timestamps older than 1 minute
-        while window and window[0] < now - 60:
-            window.popleft()
-        if len(window) >= self.rate_per_min:
-            return False
-        # Burst check: the burst-th most recent request must be outside the
-        # burst window (i.e. no more than `burst` requests per burst window).
-        if len(window) >= self.burst:
-            burst_window = now - (60.0 * self.burst / self.rate_per_min)
-            if window[len(window) - self.burst] > burst_window:
+        now = time.monotonic()
+        with self._lock:
+            window = self._buckets[key]
+            # Remove timestamps older than 1 minute
+            cutoff = now - 60.0
+            while window and window[0] < cutoff:
+                window.popleft()
+            if len(window) >= self.rate_per_min:
                 return False
-        window.append(now)
-        return True
+            # Burst check: the burst-th most recent request must be outside the
+            # burst window (i.e. no more than `burst` requests per burst window).
+            if len(window) >= self.burst:
+                burst_window = now - (60.0 * self.burst / self.rate_per_min)
+                if window[len(window) - self.burst] > burst_window:
+                    return False
+            window.append(now)
+            # Bounded buckets: occasionally sweep empty/aged buckets so the table
+            # cannot grow without bound from one-off keys.
+            if now - self._last_gc > 10.0:
+                self._gc(now)
+            return True
+
+    def _gc(self, now: float) -> None:
+        """Drop buckets whose newest hit is older than a minute."""
+        cutoff = now - 60.0
+        stale = [k for k, w in self._buckets.items() if not w or w[-1] < cutoff]
+        for k in stale:
+            del self._buckets[k]
+        self._last_gc = now
+
+    def retry_after(self, key: str) -> float | None:
+        """Seconds until the next request for `key` is allowed, or None if allowed now."""
+        now = time.monotonic()
+        with self._lock:
+            window = self._buckets.get(key)
+            if not window or len(window) < self.rate_per_min:
+                return None
+            oldest = window[0]
+            return max(0.0, (oldest + 60.0) - now)
 
     def reset(self) -> None:
         """Clear all buckets (used by tests and server restarts)."""
-        self._buckets.clear()
+        with self._lock:
+            self._buckets.clear()
+            self._last_gc = time.monotonic()
 
 
 # Shared rate limiter instances: one per client IP, one per API key
@@ -609,7 +643,11 @@ def make_server(
                 return False
             client = self.client_address[0] if self.client_address else "unknown"
             if not _rate_limiter_ip.allow(client):
-                self._json({"error": "rate limited", "retry_after": 60}, 429)
+                ra = _rate_limiter_ip.retry_after(client)
+                self._json(
+                    {"error": "rate limited", "retry_after": int(ra) if ra is not None else 60},
+                    429,
+                )
                 return True
             return False
 
@@ -962,7 +1000,14 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    ra = _rate_limiter_key.retry_after(key_id)
+                    self._json(
+                        {
+                            "error": "rate limited per API key",
+                            "retry_after": int(ra) if ra is not None else 60,
+                        },
+                        429,
+                    )
                     return
             if self.path in ("/api/chat", "/api/trigger"):
                 length = int(self.headers.get("Content-Length") or 0)
@@ -1368,7 +1413,14 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    ra = _rate_limiter_key.retry_after(key_id)
+                    self._json(
+                        {
+                            "error": "rate limited per API key",
+                            "retry_after": int(ra) if ra is not None else 60,
+                        },
+                        429,
+                    )
                     return
             if self.path.startswith("/api/reminders/"):
                 try:
@@ -1437,7 +1489,14 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
+                    ra = _rate_limiter_key.retry_after(key_id)
+                    self._json(
+                        {
+                            "error": "rate limited per API key",
+                            "retry_after": int(ra) if ra is not None else 60,
+                        },
+                        429,
+                    )
                     return
             if self.path.startswith("/api/reminders/"):
                 try:

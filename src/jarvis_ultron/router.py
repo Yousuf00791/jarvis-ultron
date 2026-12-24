@@ -92,7 +92,10 @@ def route(text: str, memory: MemoryStore | None, current_mode: Mode) -> RouteRes
             return RouteResult(True, f"Your {key} is {value}.", "recall")
         return RouteResult(True, f"You haven't told me your {key} yet.", "recall")
     if "what do you remember" in low and memory is not None:
-        facts = memory.all_facts()
+        facts = [
+            (k, v) for k, v in memory.all_facts()
+            if not str(k).startswith(memory.SESSION_PREFIX)
+        ]
         if not facts:
             return RouteResult(True, "I don't have anything stored yet.", "recall_all")
         listing = "; ".join(f"{k}: {v}" for k, v in facts)
