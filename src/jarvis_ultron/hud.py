@@ -252,6 +252,18 @@ _PAGE = """<!doctype html>
   <div class="stark-bracket stark-bracket-br" aria-hidden="true"></div>
 </div>
 
+<!-- Phase 2 holographic depth: data ribbons, scanlines, DOF, noise, rim. -->
+<div class="stark-ribbon stark-ribbon-top" aria-hidden="true">
+  <span class="stark-ribbon-seg">0x4F1A</span><span class="stark-ribbon-seg">0x8C3E</span><span class="stark-ribbon-seg">0xB2D7</span><span class="stark-ribbon-seg">0x1E9A</span><span class="stark-ribbon-seg">0x6F4C</span><span class="stark-ribbon-seg">0xA3B1</span><span class="stark-ribbon-seg">0xD8F2</span><span class="stark-ribbon-seg">0x27C4</span><span class="stark-ribbon-seg">0x5E91</span><span class="stark-ribbon-seg">0xF0A3</span>
+</div>
+<div class="stark-ribbon stark-ribbon-bottom" aria-hidden="true">
+  <span class="stark-ribbon-seg">0x9B7E</span><span class="stark-ribbon-seg">0xC4D1</span><span class="stark-ribbon-seg">0x3F8A</span><span class="stark-ribbon-seg">0x6E2B</span><span class="stark-ribbon-seg">0xA1F4</span><span class="stark-ribbon-seg">0xD5C9</span><span class="stark-ribbon-seg">0x4B73</span><span class="stark-ribbon-seg">0x82E6</span><span class="stark-ribbon-seg">0x1D4F</span><span class="stark-ribbon-seg">0x7A9C</span>
+</div>
+<div class="stark-scan" aria-hidden="true"></div>
+<div class="stark-dof" aria-hidden="true"></div>
+<div class="stark-noise" aria-hidden="true"></div>
+<div class="stark-rim" aria-hidden="true"></div>
+
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
