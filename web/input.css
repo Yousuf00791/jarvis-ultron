@@ -1877,6 +1877,8 @@ body.motion-paused .callout { animation:none !important; opacity:1 !important; t
   .health-quadrant,.quick-chips,.notify-drawer,.notify-item,.loading-overlay,.loading-spinner,
   .modal-overlay,.modal,.head-btn::before,.chip-btn::before,.pal-opt::before,.modal-btn::before { animation:none !important; }
   body.crt .scanline { animation:none !important; opacity:.035 !important; }
+  body { animation:none !important; }
+  .stark-noise { animation:none !important; opacity:.03 !important; }
   .notify-item { opacity:1 !important; transform:none !important; }
 }
 

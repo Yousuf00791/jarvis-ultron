@@ -1,9 +1,11 @@
-import * as THREE from '/static/three.module.js';
-import { EffectComposer } from '/static/three-addons/postprocessing/EffectComposer.js';
-import { RenderPass } from '/static/three-addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '/static/three-addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from '/static/three-addons/postprocessing/ShaderPass.js';
-import { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } from './paper/index.js';
+// Three.js loaded via dynamic import (importmap bare specifiers not supported
+// in this environment; direct module import works).
+const THREE = await import('/static/three.module.js');
+const { EffectComposer } = await import('/static/three-addons/postprocessing/EffectComposer.js');
+const { RenderPass } = await import('/static/three-addons/postprocessing/RenderPass.js');
+const { UnrealBloomPass } = await import('/static/three-addons/postprocessing/UnrealBloomPass.js');
+const { ShaderPass } = await import('/static/three-addons/postprocessing/ShaderPass.js');
+const { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } = await import('./paper/index.js');
 
 const gsap = window.gsap;
 const hasGsap = !!window.gsap;
@@ -519,6 +521,9 @@ let pendingAiLine = null;
 let objectUrl = null;
 let voiceEnergy = 0;
 let lastOutPct = 34;        // coOut callout only repaints on a real change
+let lastVoicePct = -1;      // tele trend sparkline only redraws on real change
+let voicePeak = 0;          // fast-attack/slow-decay peak hold for transient response
+let audioFrame = 0;         // throttle expensive audio analysis to every other frame
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
@@ -4368,31 +4373,38 @@ function animate() {
       ringPulse = 1 + mid * 0.6;
       dustPulse = 1 + high * 1.0;
       /* Instant bloom flash from the loudest single frequency bin. */
-      bloomFlash = 1 + peak * 0.9;
-      waveBars.forEach((bar, i) => {
-        const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
-        bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
-      });
-      /* VU meter canvas: draw voice level bars. */
-      const vuCanvas = document.getElementById('vuMeter');
-      if (vuCanvas && vuCanvas.getContext) {
-        const ctx = vuCanvas.getContext('2d');
-        const w = vuCanvas.width;
-        const h = vuCanvas.height;
-        ctx.clearRect(0, 0, w, h);
-        const barCount = 16;
-        const barW = w / barCount;
-        for (let i = 0; i < barCount; i++) {
-          const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
-          const barH = Math.max(2, v * h);
-          const x = i * barW + 2;
-          const y = h - barH;
-          ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
-          ctx.fillRect(x, y, barW - 4, barH);
+      bloomFlash = 1 + Math.max(peak, voicePeak) * 0.9;
+      /* Fast-attack/slow-decay peak hold for transient-locked bloom and pulse. */
+      voicePeak = Math.max(voicePeak, peak);
+      voicePeak *= 0.92; // decay per frame (~250ms half-life)
+      /* Throttle expensive DOM updates to every other frame (30fps). */
+      if (audioFrame % 2 === 0) {
+        waveBars.forEach((bar, i) => {
+          const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
+          bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
+        });
+        /* VU meter canvas: draw voice level bars. */
+        const vuCanvas = document.getElementById('vuMeter');
+        if (vuCanvas && vuCanvas.getContext) {
+          const ctx = vuCanvas.getContext('2d');
+          const w = vuCanvas.width;
+          const h = vuCanvas.height;
+          ctx.clearRect(0, 0, w, h);
+          const barCount = 16;
+          const barW = w / barCount;
+          for (let i = 0; i < barCount; i++) {
+            const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
+            const barH = Math.max(2, v * h);
+            const x = i * barW + 2;
+            const y = h - barH;
+            ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
+            ctx.fillRect(x, y, barW - 4, barH);
+          }
         }
       }
     } else {
       voiceEnergy += (0 - voiceEnergy) * 0.08;
+      voicePeak *= 0.92;
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
       const vuCanvas = document.getElementById('vuMeter');
       if (vuCanvas && vuCanvas.getContext) {
@@ -4400,7 +4412,7 @@ function animate() {
       }
     }
     cloudUniforms.uVoice.value = voiceEnergy;
-    cloud.scale.setScalar(0.88 + voiceEnergy * 0.2 + mid * 0.12);
+    cloud.scale.setScalar(0.88 + voiceEnergy * 0.2 + mid * 0.12 + voicePeak * 0.1);
     dust.rotation.z -= 0.0012 * fx.spin * dustPulse;
     ring2.rotation.z -= ringSpin * fx.ring2Speed * ringPulse;
     bloom.strength = Math.min(1.6, fx.bloom * bloomFlash);
@@ -4409,7 +4421,7 @@ function animate() {
       bar.style.transform = 'scaleY(' + Math.max(0.1, Math.min(1, lift)).toFixed(2) + ')';
     });
     haloMat.opacity = haloBase + voiceEnergy * 0.1 + mid * 0.05 + 0.025 * Math.sin(t * 1.5);
-    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16 + mid * 0.08);
+    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16 + mid * 0.08 + voicePeak * 0.12);
     ringMat.opacity = ringBase + voiceEnergy * 0.08 + mid * 0.04;
     glintMat.opacity = glintBase + voiceEnergy * 0.34 + high * 0.3 + 0.04 * Math.sin(t * 1.1);
     glint.scale.set(2.35 + voiceEnergy * 0.3 + high * 0.15, 0.5 + voiceEnergy * 0.06, 1);
@@ -4430,9 +4442,13 @@ function animate() {
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
     const telVoiceEl = document.getElementById('telVoice');
     const starkVoiceEl = document.getElementById('starkVoice');
-    if (telVoiceEl) telVoiceEl.textContent = Math.round((0.34 + voiceEnergy * 0.66) * 100) + '%';
-    if (starkVoiceEl) starkVoiceEl.textContent = Math.round((0.34 + voiceEnergy * 0.66) * 100) + '%';
-    pushTeleTrend('voice', Math.round((0.34 + voiceEnergy * 0.66) * 100));
+    const voicePct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
+    if (telVoiceEl) telVoiceEl.textContent = voicePct + '%';
+    if (starkVoiceEl) starkVoiceEl.textContent = voicePct + '%';
+    if (voicePct !== lastVoicePct) {
+      lastVoicePct = voicePct;
+      pushTeleTrend('voice', voicePct);
+    }
     const telFpsEl = document.getElementById('telFps');
     if (telFpsEl && fpsEl) telFpsEl.textContent = fpsEl.textContent;
     /* The voice-core callout reports the same energy instead of a fixed number. */
@@ -4494,6 +4510,7 @@ function animate() {
     }
 
     composer.render();
+    audioFrame++;
   });
 }
 
