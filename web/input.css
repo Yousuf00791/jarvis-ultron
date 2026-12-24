@@ -2598,306 +2598,355 @@ body.state-speaking .stark-persona-ring {
 .head-tools:hover { opacity: 1; }
 
 /* ======================================================================
-   STARK PASS 8 ADVANCED â€” features on Pass 8 core
-   Persona transitions, telemetry ring, projection beams, holographic
-   instability, power meter, target lock, 3D tilt, energy conduits.
-   All additive â€” Pass 8 core layout and orb design unchanged.
+   STARK PASS 8 ADVANCED â€” next-level holographic command center
+   Purely additive features on Pass 8 core. No changes to #orb, .core-ring,
+   .orbit-caption, or layout. New z-index layers: 7-10.
    ====================================================================== */
 
-/* â”€â”€ Persona transition system â”€â”€ */
-body { transition: --c 0.6s ease; }
-body.state-transitioning { transition: none !important; }
-
-/* â”€â”€ Projection beams â”€â”€ */
-.stark-projection-beam {
-  position: absolute;
-  z-index: 18;
-  pointer-events: none;
-  opacity: 0;
-  animation: projectionBeamFade 1.2s ease-out forwards;
-}
-.stark-projection-beam::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom, transparent, var(--c));
-  transform: scaleY(0);
-  transform-origin: top;
-  animation: projectionDraw 0.8s ease-out 0.2s forwards;
-}
-.stark-projection-beam.beam-north {
-  top: calc(var(--orb-top) - var(--orb-size) * 0.9 - 45px);
-  left: 50%;
-  width: 2px;
-  height: 45px;
-  transform: translateX(-50%);
-}
-.stark-projection-beam.beam-northeast {
-  top: calc(var(--orb-top) - var(--orb-size) * 0.45 - 40px);
-  right: calc(var(--orb-size) * 0.45 + 25px);
-  width: 40px;
-  height: 40px;
-  transform: rotate(45deg);
-}
-.stark-projection-beam.beam-southeast {
-  bottom: calc(var(--orb-top) + var(--orb-size) * 0.5 + 50px);
-  right: calc(var(--orb-size) * 0.45 + 25px);
-  width: 40px;
-  height: 40px;
-  transform: rotate(-45deg);
-}
-.stark-projection-beam.beam-south {
-  bottom: calc(var(--orb-top) + var(--orb-size) * 0.5 + 60px);
-  left: 50%;
-  width: 2px;
-  height: 45px;
-  transform: translateX(-50%);
-}
-.stark-projection-beam.beam-southwest {
-  bottom: calc(var(--orb-top) + var(--orb-size) * 0.5 + 50px);
-  left: calc(var(--orb-size) * 0.45 + 25px);
-  width: 40px;
-  height: 40px;
-  transform: rotate(45deg);
-}
-.stark-projection-beam.beam-northwest {
-  top: calc(var(--orb-top) - var(--orb-size) * 0.45 - 40px);
-  left: calc(var(--orb-size) * 0.45 + 25px);
-  width: 40px;
-  height: 40px;
-  transform: rotate(-45deg);
-}
-@keyframes projectionBeamFade {
-  0% { opacity: 0; transform: scale(0.5); }
-  100% { opacity: 0.35; transform: scale(1); }
-}
-@keyframes projectionDraw {
-  to { transform: scaleY(1); }
-}
-
-/* â”€â”€ Orbital telemetry ring â”€â”€ */
-.stark-telemetry-ring {
-  position: absolute;
+/* â”€â”€ TARGETING RETICLE â”€â”€
+   Crosshair targeting frame around the orb with corner brackets
+   and pulsing center dot. z-index: 7 */
+.stark-reticle {
+  position: fixed;
   left: 50%;
   top: var(--orb-top);
   transform: translate(-50%, -50%);
-  width: calc(var(--orb-size) * 1.9);
-  height: calc(var(--orb-size) * 1.9);
+  width: calc(var(--orb-size) * 2.2);
+  height: calc(var(--orb-size) * 2.2);
   border-radius: 50%;
   z-index: 7;
   pointer-events: none;
-  border: 1px solid color-mix(in srgb, var(--c) 15%, transparent);
-  animation: starkTelemetryRotate 10s linear infinite;
+  border: 2px solid color-mix(in srgb, var(--c) 30%, transparent);
+  box-shadow:
+    inset 0 0 60px color-mix(in srgb, var(--c) 10%, transparent),
+    0 0 80px color-mix(in srgb, var(--c) 5%, transparent);
+  animation: starkReticlePulse 6s ease-in-out infinite;
 }
-.stark-telemetry-ring::before {
+.stark-reticle::before,
+.stark-reticle::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  top: 50%;
+  left: 50%;
+  border: 2px solid color-mix(in srgb, var(--c) 40%, transparent);
   border-radius: 50%;
-  border: 1px dashed color-mix(in srgb, var(--c) 8%, transparent);
-  animation: starkTelemetryRotate 14s linear infinite reverse;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--c) 30%, transparent);
 }
-.stark-telemetry-dot {
+.stark-reticle::before {
+  width: 70%;
+  height: 70%;
+  transform: translate(-50%, -50%) rotate(18deg);
+  animation: starkReticleSpin 5s linear infinite reverse;
+}
+.stark-reticle::after {
+  width: 45%;
+  height: 45%;
+  transform: translate(-50%, -50%) rotate(-22deg);
+  animation: starkReticleSpin 8s linear infinite;
+}
+.stark-reticle-corner {
+  position: fixed;
+  z-index: 8;
+  pointer-events: none;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 15px var(--c);
+  width: 40px;
+  height: 40px;
+}
+.stark-reticle-corner.tl { top: calc(var(--orb-top) - var(--orb-size) * 1.1 - 20px); left: calc(50% - var(--orb-size) * 1.1 - 20px); border-right: none; border-bottom: none; }
+.stark-reticle-corner.tr { top: calc(var(--orb-top) - var(--orb-size) * 1.1 - 20px); right: calc(50% - var(--orb-size) * 1.1 - 20px); border-left: none; border-bottom: none; }
+.stark-reticle-corner.bl { bottom: calc(var(--orb-top) + var(--orb-size) * 1.1 - 20px); left: calc(50% - var(--orb-size) * 1.1 - 20px); border-right: none; border-top: none; }
+.stark-reticle-corner.br { bottom: calc(var(--orb-top) + var(--orb-size) * 1.1 - 20px); right: calc(50% - var(--orb-size) * 1.1 - 20px); border-left: none; border-top: none; }
+.stark-reticle-center {
   position: absolute;
   left: 50%;
-  top: 0;
+  top: var(--orb-top);
   transform: translate(-50%, -50%);
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
-  transform-origin: 50% calc(var(--orb-size) * 0.95 + 3px);
-  animation: starkTelemetryOrbit 8s linear infinite;
+  box-shadow: 0 0 15px var(--c), 0 0 30px color-mix(in srgb, var(--c) 50%, transparent);
+  z-index: 9;
+  pointer-events: none;
+  animation: starkReticleCenterPulse 2s ease-in-out infinite;
 }
-.stark-telemetry-label {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--orb-size) * -1.05);
-  transform: translate(-50%, -50%);
-  font-family: var(--font-mono);
-  font-size: 7px;
-  letter-spacing: 0.15em;
-  color: var(--c);
-  text-shadow: 0 0 8px var(--c);
-  white-space: nowrap;
-  opacity: 0.6;
-  transform-origin: 50% calc(var(--orb-size) * 1.05);
-  animation: starkTelemetryOrbit 8s linear infinite;
+@keyframes starkReticlePulse {
+  0%, 100% { opacity: 0.5; border-color: color-mix(in srgb, var(--c) 30%, transparent); }
+  50% { opacity: 0.8; border-color: color-mix(in srgb, var(--c) 50%, transparent); }
 }
-@keyframes starkTelemetryRotate {
+@keyframes starkReticleSpin {
   from { transform: translate(-50%, -50%) rotate(0deg); }
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
-@keyframes starkTelemetryOrbit {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+@keyframes starkReticleCenterPulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.8; box-shadow: 0 0 15px var(--c); }
+  50% { transform: translate(-50%, -50%) scale(1.4); opacity: 1; box-shadow: 0 0 25px var(--c), 0 0 50px color-mix(in srgb, var(--c) 60%, transparent); }
 }
 
-/* â”€â”€ Holographic instability â”€â”€ */
-.stark-hologram-flicker {
-  animation: hologramFlicker 4s ease-in-out infinite;
-}
-@keyframes hologramFlicker {
-  0%, 92%, 100% { opacity: 1; filter: brightness(1); }
-  94% { opacity: 0.85; filter: brightness(1.3); }
-  96% { opacity: 0.95; filter: brightness(0.7); }
-}
-body.state-ultron .stark-hologram-flicker {
-  animation-duration: 2s;
-}
-
-/* â”€â”€ Power core meter â”€â”€ */
-.stark-power-meter {
+/* â”€â”€ NEURAL NETWORK NODES â”€â”€
+   Floating nodes with connecting lines around the orb. z-index: 8 */
+.stark-neural-layer {
   position: fixed;
-  z-index: 21;
   left: 50%;
-  bottom: 60px;
-  transform: translateX(-50%);
-  width: 300px;
-  height: 4px;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 2.8);
+  height: calc(var(--orb-size) * 2.8);
+  border-radius: 50%;
+  z-index: 8;
   pointer-events: none;
-  background: color-mix(in srgb, var(--c) 10%, transparent);
-  border-radius: 2px;
-  border: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
-  box-shadow: 0 0 15px color-mix(in srgb, var(--c) 20%, transparent);
 }
-.stark-power-fill {
+.stark-neural-node {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 60%;
-  background: linear-gradient(90deg, transparent, var(--c), transparent);
-  border-radius: 2px;
-  box-shadow: 0 0 12px var(--c);
-  animation: starkPowerPulse 3s ease-in-out infinite;
-}
-.stark-power-label {
-  position: absolute;
-  left: 50%;
-  top: -20px;
-  transform: translateX(-50%);
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  color: var(--c);
-  text-transform: uppercase;
-  text-shadow: 0 0 8px var(--c);
-}
-@keyframes starkPowerPulse {
-  0%, 100% { width: 60%; opacity: 0.6; }
-  50% { width: 85%; opacity: 1; }
-}
-body.state-speaking .stark-power-fill {
-  animation-duration: 1s;
-  width: 95% !important;
-  opacity: 1 !important;
-}
-
-/* â”€â”€ Target lock reticle â”€â”€ */
-.stark-target-lock {
-  position: absolute;
-  z-index: 35;
-  pointer-events: none;
-  border: 2px solid var(--c);
-  box-shadow: 0 0 20px var(--c);
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
   opacity: 0;
-  transform: scale(0.8);
-  animation: targetLockAppear 0.3s ease-out forwards;
+  animation: starkNodePulse 4s ease-in-out infinite;
 }
-.stark-target-lock::before,
-.stark-target-lock::after {
-  content: "";
+.stark-neural-node:nth-child(1) { left: 10%; top: 15%; width: 4px; height: 4px; animation-delay: 0s; }
+.stark-neural-node:nth-child(2) { left: 25%; top: 35%; width: 3px; height: 3px; animation-delay: 0.7s; }
+.stark-neural-node:nth-child(3) { left: 40%; top: 20%; width: 5px; height: 5px; animation-delay: 1.4s; }
+.stark-neural-node:nth-child(4) { left: 60%; top: 30%; width: 3px; height: 3px; animation-delay: 2.1s; }
+.stark-neural-node:nth-child(5) { left: 75%; top: 15%; width: 4px; height: 4px; animation-delay: 2.8s; }
+.stark-neural-node:nth-child(6) { left: 85%; top: 40%; width: 3px; height: 3px; animation-delay: 3.5s; }
+.stark-neural-node:nth-child(7) { left: 90%; top: 60%; width: 4px; height: 4px; animation-delay: 4.2s; }
+.stark-neural-node:nth-child(8) { left: 80%; top: 75%; width: 3px; height: 3px; animation-delay: 0.3s; }
+.stark-neural-node:nth-child(9) { left: 60%; top: 85%; width: 5px; height: 5px; animation-delay: 1.0s; }
+.stark-neural-node:nth-child(10) { left: 40%; top: 90%; width: 4px; height: 4px; animation-delay: 1.7s; }
+.stark-neural-node:nth-child(11) { left: 20%; top: 80%; width: 3px; height: 3px; animation-delay: 2.4s; }
+.stark-neural-node:nth-child(12) { left: 10%; top: 65%; width: 4px; height: 4px; animation-delay: 3.1s; }
+.stark-neural-line {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--c);
+  border-top: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--c) 20%, transparent);
+  opacity: 0;
+  animation: starkNodeLinePulse 5s ease-in-out infinite;
 }
-.stark-target-lock::before {
-  top: -10px;
-  left: -10px;
-  border-right: none;
-  border-bottom: none;
+@keyframes starkNodePulse {
+  0%, 100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.5); opacity: 0.9; }
 }
-.stark-target-lock::after {
-  bottom: -10px;
-  right: -10px;
-  border-left: none;
-  border-top: none;
-}
-@keyframes targetLockAppear {
-  0% { opacity: 0; transform: scale(0.8); }
-  100% { opacity: 1; transform: scale(1); }
+@keyframes starkNodeLinePulse {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.7; }
 }
 
-/* â”€â”€ Energy conduits â”€â”€ */
-.stark-conduit {
+/* â”€â”€ POWER SURGE RINGS â”€â”€
+   Expanding concentric rings that flare on voice activity. z-index: 9 */
+.stark-power-ring {
   position: absolute;
-  z-index: 16;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 9;
   pointer-events: none;
-  opacity: 0.3;
-  animation: conduitPulse 3s ease-in-out infinite;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 30px var(--c);
+  opacity: 0;
+  animation: starkPowerRingExpand 3s ease-out forwards;
 }
-.stark-conduit.conduit-left {
-  left: 150px;
-  top: var(--orb-top);
-  width: calc(50vw - 150px - var(--orb-size) / 2);
-  height: 1px;
-  background: linear-gradient(to right, transparent, var(--c), transparent);
-  transform-origin: left center;
+.stark-power-ring:nth-child(1) { width: calc(var(--orb-size) * 1.5); height: calc(var(--orb-size) * 1.5); animation-delay: 0s; }
+.stark-power-ring:nth-child(2) { width: calc(var(--orb-size) * 2.2); height: calc(var(--orb-size) * 2.2); animation-delay: 0.4s; }
+.stark-power-ring:nth-child(3) { width: calc(var(--orb-size) * 2.9); height: calc(var(--orb-size) * 2.9); animation-delay: 0.8s; }
+.stark-power-ring:nth-child(4) { width: calc(var(--orb-size) * 3.6); height: calc(var(--orb-size) * 3.6); animation-delay: 1.2s; }
+@keyframes starkPowerRingExpand {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) scale(1.4); opacity: 0; }
 }
-.stark-conduit.conduit-right {
-  right: 260px;
-  top: var(--orb-top);
-  width: calc(50vw - 260px - var(--orb-size) / 2);
-  height: 1px;
-  background: linear-gradient(to left, transparent, var(--c), transparent);
-  transform-origin: right center;
-}
-@keyframes conduitPulse {
-  0%, 100% { opacity: 0.2; transform: scaleX(1); }
-  50% { opacity: 0.5; transform: scaleX(1.05); }
+body.state-speaking .stark-power-ring {
+  animation: starkPowerRingExpand 2.5s ease-out infinite;
 }
 
-/* â”€â”€ Atmospheric depth fog â”€â”€ */
+/* â”€â”€ ATMOSPHERIC DEPTH FOG â”€â”€
+   Vertical fog layers for depth perception. z-index: 3 (below orb) */
 .stark-depth-fog {
   position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: 3;
   pointer-events: none;
   background:
-    linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg) 30%, transparent) 40%, var(--bg) 100%),
-    linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--c) 4%, transparent) 50%, transparent 100%);
-  opacity: 0.6;
-  animation: starkDepthFogPulse 8s ease-in-out infinite alternate;
+    linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg) 40%, transparent) 50%, var(--bg) 100%),
+    linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--c) 3%, transparent) 60%, transparent 100%);
+  opacity: 0.5;
+  animation: starkDepthFogPulse 10s ease-in-out infinite alternate;
 }
 @keyframes starkDepthFogPulse {
-  0% { opacity: 0.5; }
-  100% { opacity: 0.8; }
+  0% { opacity: 0.4; }
+  100% { opacity: 0.7; }
 }
 
-/* â”€â”€ 3D depth tilt â”€â”€ */
-.holo-stage {
-  transition: transform 0.1s ease-out;
+/* â”€â”€ SCROLLING DATA TICKER â”€â”€
+   Diagnostic data streaming at top and bottom edges */
+.stark-data-ticker {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  opacity: 0.3;
+  animation: starkDataTickerMove 15s linear infinite;
+}
+.stark-data-ticker.top { top: 100px; }
+.stark-data-ticker.bottom { bottom: 100px; }
+.stark-data-ticker::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.2em;
+  color: var(--c);
+  text-shadow: 0 0 6px var(--c);
+  white-space: nowrap;
+}
+.stark-data-ticker.top::after { top: -14px; }
+.stark-data-ticker.bottom::after { bottom: -14px; }
+@keyframes starkDataTickerMove {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
 }
 
-/* â”€â”€ Orbital telemetry labels position â”€â”€ */
-.stark-telemetry-label.n { animation-delay: 0s; }
-.stark-telemetry-label.ne { animation-delay: 1s; }
-.stark-telemetry-label.e { animation-delay: 2s; }
-.stark-telemetry-label.se { animation-delay: 3s; }
-.stark-telemetry-label.s { animation-delay: 4s; }
-.stark-telemetry-label.sw { animation-delay: 5s; }
-.stark-telemetry-label.w { animation-delay: 6s; }
-.stark-telemetry-label.nw { animation-delay: 7s; }
+/* â”€â”€ FLOATING COMMAND GLYPHS â”€â”€
+   Rotating symbolic glyphs around the orb. z-index: 8 */
+.stark-glyph-layer {
+  position: fixed;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 2.4);
+  height: calc(var(--orb-size) * 2.4);
+  border-radius: 50%;
+  z-index: 8;
+  pointer-events: none;
+}
+.stark-glyph {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border-radius: 50%;
+  color: var(--c);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent);
+  opacity: 0;
+  animation: starkGlyphFade 5s ease-in-out infinite;
+}
+.stark-glyph:nth-child(1) { left: 15%; top: 10%; animation-delay: 0s; transform: rotate(0deg); }
+.stark-glyph:nth-child(2) { left: 35%; top: 5%; animation-delay: 0.6s; transform: rotate(45deg); }
+.stark-glyph:nth-child(3) { left: 60%; top: 10%; animation-delay: 1.2s; transform: rotate(90deg); }
+.stark-glyph:nth-child(4) { left: 80%; top: 35%; animation-delay: 1.8s; transform: rotate(135deg); }
+.stark-glyph:nth-child(5) { left: 85%; top: 60%; animation-delay: 2.4s; transform: rotate(180deg); }
+.stark-glyph:nth-child(6) { left: 75%; top: 80%; animation-delay: 3.0s; transform: rotate(225deg); }
+.stark-glyph:nth-child(7) { left: 55%; top: 90%; animation-delay: 3.6s; transform: rotate(270deg); }
+.stark-glyph:nth-child(8) { left: 35%; top: 90%; animation-delay: 4.2s; transform: rotate(315deg); }
+.stark-glyph:nth-child(9) { left: 15%; top: 80%; animation-delay: 4.8s; transform: rotate(0deg); }
+.stark-glyph:nth-child(10) { left: 5%; top: 60%; animation-delay: 5.4s; transform: rotate(45deg); }
+@keyframes starkGlyphFade {
+  0%, 100% { opacity: 0.2; transform: scale(0.8) rotate(var(--glyph-rot)); }
+  50% { opacity: 0.8; transform: scale(1.2) rotate(var(--glyph-rot)); }
+}
 
-.stark-telemetry-dot.n { animation-delay: 0s; }
-.stark-telemetry-dot.ne { animation-delay: 1s; }
-.stark-telemetry-dot.e { animation-delay: 2s; }
-.stark-telemetry-dot.se { animation-delay: 3s; }
-.stark-telemetry-dot.s { animation-delay: 4s; }
-.stark-telemetry-dot.sw { animation-delay: 5s; }
-.stark-telemetry-dot.w { animation-delay: 6s; }
-.stark-telemetry-dot.nw { animation-delay: 7s; }
+/* â”€â”€ REACTIVE SCAN FIELD â”€â”€
+   Sweeping scan lines across screen */
+.stark-scan-field {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--c) 2%, transparent) 50%, transparent 100%),
+    linear-gradient(to right, transparent 0%, color-mix(in srgb, var(--c) 2%, transparent) 50%, transparent 100%);
+  opacity: 0;
+  animation: starkScanFieldSweep 8s linear infinite;
+}
+.stark-scan-field::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  box-shadow: 0 0 15px var(--c);
+  animation: starkScanLineMove 4s linear infinite;
+}
+@keyframes starkScanFieldSweep {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 0.3; }
+}
+@keyframes starkScanLineMove {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* â”€â”€ CHROMATIC DEPTH â”€â”€
+   RGB split effect on orb when speaking */
+.stark-chromatic-depth {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.1);
+  height: calc(var(--orb-size) * 1.1);
+  border-radius: 50%;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  animation: starkChromaticDepth 0.15s ease-in-out;
+}
+body.state-speaking .stark-chromatic-depth {
+  opacity: 0.6;
+}
+.stark-chromatic-depth.r { filter: hue-rotate(0deg); }
+.stark-chromatic-depth.g { filter: hue-rotate(120deg); }
+.stark-chromatic-depth.b { filter: hue-rotate(240deg); }
+@keyframes starkChromaticDepth {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  50% { transform: translate(-50%, -50%) scale(1.02); opacity: 0.6; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+/* â”€â”€ HOLOGRAPHIC PARTICLES â”€â”€
+   Tiny glowing dust motes floating around orb */
+.stark-holo-particle {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 6px var(--c);
+  opacity: 0;
+  animation: starkHoloParticleFloat 5s ease-in-out infinite;
+  z-index: 8;
+  pointer-events: none;
+}
+.stark-holo-particle:nth-child(1) { left: 30%; top: 25%; width: 2px; height: 2px; animation-delay: 0s; }
+.stark-holo-particle:nth-child(2) { left: 70%; top: 35%; width: 3px; height: 3px; animation-delay: 0.7s; }
+.stark-holo-particle:nth-child(3) { left: 80%; top: 60%; width: 2px; height: 2px; animation-delay: 1.4s; }
+.stark-holo-particle:nth-child(4) { left: 60%; top: 80%; width: 3px; height: 3px; animation-delay: 2.1s; }
+.stark-holo-particle:nth-child(5) { left: 35%; top: 85%; width: 2px; height: 2px; animation-delay: 2.8s; }
+.stark-holo-particle:nth-child(6) { left: 15%; top: 70%; width: 3px; height: 3px; animation-delay: 3.5s; }
+.stark-holo-particle:nth-child(7) { left: 10%; top: 45%; width: 2px; height: 2px; animation-delay: 4.2s; }
+.stark-holo-particle:nth-child(8) { left: 25%; top: 55%; width: 3px; height: 3px; animation-delay: 4.9s; }
+@keyframes starkHoloParticleFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.3; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.4); opacity: 0.9; }
+}
+.stark-holo-particle:nth-child(1) { --dx: 40px; --dy: -30px; }
+.stark-holo-particle:nth-child(2) { --dx: -30px; --dy: 40px; }
+.stark-holo-particle:nth-child(3) { --dx: 50px; --dy: -20px; }
+.stark-holo-particle:nth-child(4) { --dx: -40px; --dy: 30px; }
+.stark-holo-particle:nth-child(5) { --dx: 35px; --dy: -45px; }
+.stark-holo-particle:nth-child(6) { --dx: -25px; --dy: 35px; }
+.stark-holo-particle:nth-child(7) { --dx: 45px; --dy: 25px; }
+.stark-holo-particle:nth-child(8) { --dx: -35px; --dy: -25px; }
 

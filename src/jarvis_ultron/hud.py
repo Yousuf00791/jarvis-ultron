@@ -195,41 +195,73 @@ _PAGE = """<!doctype html>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div id="orb-visual" aria-hidden="true"></div>
-<div class="orb-particles" aria-hidden="true"></div>
-<div class="core-ring" aria-hidden="true"><i></i><i></i></div>
-  <!-- === PROJECTION BEAMS: connect holographic panels to orb === -->
-  <div class="stark-projection-beam beam-north" aria-hidden="true"></div>
-  <div class="stark-projection-beam beam-northeast" aria-hidden="true"></div>
-  <div class="stark-projection-beam beam-southeast" aria-hidden="true"></div>
-  <div class="stark-projection-beam beam-south" aria-hidden="true"></div>
-  <div class="stark-projection-beam beam-southwest" aria-hidden="true"></div>
-  <div class="stark-projection-beam beam-northwest" aria-hidden="true"></div>
+  <!-- === CHROMATIC DEPTH LAYERS (RGB split on voice) === -->
+  <div class="stark-chromatic-depth r" aria-hidden="true"></div>
+  <div class="stark-chromatic-depth g" aria-hidden="true"></div>
+  <div class="stark-chromatic-depth b" aria-hidden="true"></div>
 
-  <!-- === ORBITAL TELEMETRY RING === -->
-  <div class="stark-telemetry-ring" aria-hidden="true"></div>
-  <div class="stark-telemetry-dot n" aria-hidden="true" style="--orbit-angle: 0deg;"></div>
-  <div class="stark-telemetry-dot ne" aria-hidden="true" style="--orbit-angle: 45deg;"></div>
-  <div class="stark-telemetry-dot e" aria-hidden="true" style="--orbit-angle: 90deg;"></div>
-  <div class="stark-telemetry-dot se" aria-hidden="true" style="--orbit-angle: 135deg;"></div>
-  <div class="stark-telemetry-dot s" aria-hidden="true" style="--orbit-angle: 180deg;"></div>
-  <div class="stark-telemetry-dot sw" aria-hidden="true" style="--orbit-angle: 225deg;"></div>
-  <div class="stark-telemetry-dot w" aria-hidden="true" style="--orbit-angle: 270deg;"></div>
-  <div class="stark-telemetry-dot nw" aria-hidden="true" style="--orbit-angle: 315deg;"></div>
-  <div class="stark-telemetry-label n" aria-hidden="true">SYS</div>
-  <div class="stark-telemetry-label ne" aria-hidden="true">LNK</div>
-  <div class="stark-telemetry-label e" aria-hidden="true">PWR</div>
-  <div class="stark-telemetry-label se" aria-hidden="true">THR</div>
-  <div class="stark-telemetry-label s" aria-hidden="true">COR</div>
-  <div class="stark-telemetry-label sw" aria-hidden="true">MEM</div>
-  <div class="stark-telemetry-label w" aria-hidden="true">VOX</div>
-  <div class="stark-telemetry-label nw" aria-hidden="true">DAT</div>
+  <!-- === TARGETING RETICLE SYSTEM === -->
+  <div class="stark-reticle" aria-hidden="true"></div>
+  <div class="stark-reticle-corner tl" aria-hidden="true"></div>
+  <div class="stark-reticle-corner tr" aria-hidden="true"></div>
+  <div class="stark-reticle-corner bl" aria-hidden="true"></div>
+  <div class="stark-reticle-corner br" aria-hidden="true"></div>
+  <div class="stark-reticle-center" aria-hidden="true"></div>
 
-  <!-- === POWER CORE METER === -->
-  <div class="stark-power-meter" aria-hidden="true">
-    <div class="stark-power-fill"></div>
-    <div class="stark-power-label">CORE POWER</div>
+  <!-- === NEURAL NETWORK NODES === -->
+  <div class="stark-neural-layer" aria-hidden="true">
+    <div class="stark-neural-node n1" aria-hidden="true"></div>
+    <div class="stark-neural-node n2" aria-hidden="true"></div>
+    <div class="stark-neural-node n3" aria-hidden="true"></div>
+    <div class="stark-neural-node n4" aria-hidden="true"></div>
+    <div class="stark-neural-node n5" aria-hidden="true"></div>
+    <div class="stark-neural-node n6" aria-hidden="true"></div>
+    <div class="stark-neural-node n7" aria-hidden="true"></div>
+    <div class="stark-neural-node n8" aria-hidden="true"></div>
+    <div class="stark-neural-node n9" aria-hidden="true"></div>
+    <div class="stark-neural-node n10" aria-hidden="true"></div>
+    <div class="stark-neural-node n11" aria-hidden="true"></div>
+    <div class="stark-neural-node n12" aria-hidden="true"></div>
+    <div class="stark-neural-line l1" aria-hidden="true"></div>
+    <div class="stark-neural-line l2" aria-hidden="true"></div>
+    <div class="stark-neural-line l3" aria-hidden="true"></div>
+    <div class="stark-neural-line l4" aria-hidden="true"></div>
+    <div class="stark-neural-line l5" aria-hidden="true"></div>
+    <div class="stark-neural-line l6" aria-hidden="true"></div>
   </div>
 
+  <!-- === POWER SURGE RINGS === -->
+  <div class="stark-power-ring" aria-hidden="true"></div>
+  <div class="stark-power-ring" aria-hidden="true"></div>
+  <div class="stark-power-ring" aria-hidden="true"></div>
+  <div class="stark-power-ring" aria-hidden="true"></div>
+
+  <!-- === FLOATING COMMAND GLYPHS === -->
+  <div class="stark-glyph-layer" aria-hidden="true">
+    <div class="stark-glyph g1" aria-hidden="true">SYS</div>
+    <div class="stark-glyph g2" aria-hidden="true">LNK</div>
+    <div class="stark-glyph g3" aria-hidden="true">PWR</div>
+    <div class="stark-glyph g4" aria-hidden="true">THR</div>
+    <div class="stark-glyph g5" aria-hidden="true">COR</div>
+    <div class="stark-glyph g6" aria-hidden="true">MEM</div>
+    <div class="stark-glyph g7" aria-hidden="true">VOX</div>
+    <div class="stark-glyph g8" aria-hidden="true">DAT</div>
+    <div class="stark-glyph g9" aria-hidden="true">LOD</div>
+    <div class="stark-glyph g10" aria-hidden="true">SIG</div>
+  </div>
+
+  <!-- === HOLOGRAPHIC PARTICLES === -->
+  <div class="stark-holo-particle p1" aria-hidden="true"></div>
+  <div class="stark-holo-particle p2" aria-hidden="true"></div>
+  <div class="stark-holo-particle p3" aria-hidden="true"></div>
+  <div class="stark-holo-particle p4" aria-hidden="true"></div>
+  <div class="stark-holo-particle p5" aria-hidden="true"></div>
+  <div class="stark-holo-particle p6" aria-hidden="true"></div>
+  <div class="stark-holo-particle p7" aria-hidden="true"></div>
+  <div class="stark-holo-particle p8" aria-hidden="true"></div>
+
+<div class="orb-particles" aria-hidden="true"></div>
+<div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
 <div class="stark-scan-grid" aria-hidden="true"></div>
 <div class="stark-ribbon top" aria-hidden="true"></div>
@@ -607,15 +639,15 @@ _PAGE = """<!doctype html>
 
 </div>
 
-  <!-- === ENERGY CONDUITS: connect rails to orb === -->
-  <div class="stark-conduit conduit-left" aria-hidden="true"></div>
-  <div class="stark-conduit conduit-right" aria-hidden="true"></div>
-
   <!-- === ATMOSPHERIC DEPTH FOG === -->
   <div class="stark-depth-fog" aria-hidden="true"></div>
 
-  <!-- === TARGET LOCK RETICLE === -->
-  <div class="stark-target-lock" aria-hidden="true" style="display:none;"></div>
+  <!-- === SCROLLING DATA TICKER === -->
+  <div class="stark-data-ticker top" aria-hidden="true" data-label="SYS // ONLINE // CORE // 98.4% // LINK // ACTIVE // VOICE // ONLINE"></div>
+  <div class="stark-data-ticker bottom" aria-hidden="true" data-label="MEM // 34% // CPU // 12% // UPTIME // 00:00 // JOBS // 0 // REMINDERS // 0"></div>
+
+  <!-- === REACTIVE SCAN FIELD === -->
+  <div class="stark-scan-field" aria-hidden="true"></div>
 
 </body></html>
 """
