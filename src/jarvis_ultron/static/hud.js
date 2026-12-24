@@ -1,11 +1,11 @@
-// Three.js loaded via dynamic import (importmap bare specifiers not supported
+// Three.js loaded via ES module imports (importmap bare specifiers not supported
 // in this environment; direct module import works).
-const THREE = await import('/static/three.module.js');
-const { EffectComposer } = await import('/static/three-addons/postprocessing/EffectComposer.js');
-const { RenderPass } = await import('/static/three-addons/postprocessing/RenderPass.js');
-const { UnrealBloomPass } = await import('/static/three-addons/postprocessing/UnrealBloomPass.js');
-const { ShaderPass } = await import('/static/three-addons/postprocessing/ShaderPass.js');
-const { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } = await import('./paper/index.js');
+import * as THREE from '/static/three.module.js';
+import { EffectComposer } from '/static/three-addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '/static/three-addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '/static/three-addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from '/static/three-addons/postprocessing/ShaderPass.js';
+import { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } from './paper/index.js';
 
 const gsap = window.gsap;
 const hasGsap = !!window.gsap;
