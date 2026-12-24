@@ -198,7 +198,20 @@ _PAGE = """<!doctype html>
 <div class="orb-particles" aria-hidden="true"></div>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
+<div class="stark-scan-grid" aria-hidden="true"></div>
+<div class="stark-ribbon top" aria-hidden="true"></div>
+<div class="stark-ribbon bottom" aria-hidden="true"></div>
+<div class="stark-ribbon left" aria-hidden="true"></div>
+<div class="stark-ribbon right" aria-hidden="true"></div>
+<div class="stark-glitch-band" aria-hidden="true"></div>
+<div class="stark-readout" aria-hidden="true">CORE // 98.4%</div>
+<div class="stark-readout" aria-hidden="true">MODE // STANDBY</div>
+<div class="stark-readout" aria-hidden="true">LINK // ACTIVE</div>
+<div class="stark-readout" aria-hidden="true">VOICE // ONLINE</div>
+<div class="stark-readout" aria-hidden="true">CPU // 12%</div>
+<div class="stark-readout" aria-hidden="true">MEM // 34%</div>
 <button type="button" class="hud-toggle-btn" aria-label="Toggle HUD overlay" id="hudToggleBtn">⚡</button>
+<div id="stark-hud" class="stark-hud">
 <div class="mobile-instruments" aria-hidden="true">
   <span>TURNS <b id="mTurns">00</b></span>
   <span>RESPONSE <b id="mLatency">--</b><small>MS</small></span>
@@ -558,6 +571,8 @@ _PAGE = """<!doctype html>
 <script src="/static/gsap.min.js"></script>
 <script src="/static/sw.js"></script>
 <script type="module" src="/static/hud.js"></script>
+
+</div>
 </body></html>
 """
 

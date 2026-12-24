@@ -765,6 +765,9 @@ function applyColor(hex, immediate = false) {
   color = hex;
   document.documentElement.style.setProperty('--c', hex);
   paintPersonaChrome(hex);
+  if (typeof window.applyPersonaBehavior === 'function') {
+    window.applyPersonaBehavior(state.mode);
+  }
   const fx = PERSONA[state.mode] || PERSONA.jarvis;
   const edge = new THREE.Color(hex);
   const core = new THREE.Color(fx.core);
@@ -4507,3 +4510,96 @@ document.addEventListener('DOMContentLoaded', function() {
     toggleBtn.addEventListener('click', toggleStarkHUD);
   }
 });
+
+/* Toggle speak on/off with 's' key */
+function toggleSpeak() {
+  speakEnabled = !speakEnabled;
+  const soundBtn = document.getElementById('sound');
+  if (soundBtn) {
+    soundBtn.textContent = speakEnabled ? '🔊' : '🔇';
+    soundBtn.title = speakEnabled ? 'Voice output on' : 'Voice output off';
+  }
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    toggleSpeak();
+  }
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+  createOrbParticles();
+
+  const toggleBtn = document.getElementById('hudToggleBtn');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', toggleStarkHUD);
+  }
+});
+/* ======================================================================
+   STARK ADVANCED JS — dynamic holographic behaviors
+   Drives readout values, glitch triggers, persona-specific orb effects,
+   and reactive visual feedback. All additive.
+   ====================================================================== */
+
+// Dynamic readout values — cycle through realistic diagnostics
+const readoutData = [
+  { label: 'CORE', values: ['98.4%', '99.1%', '97.8%', '98.9%', '100.0%'] },
+  { label: 'MODE', values: ['STANDBY', 'ACTIVE', 'COMBAT', 'STEALTH', 'DIAGNOSTIC'] },
+  { label: 'LINK', values: ['ACTIVE', 'ENCRYPTED', 'SECURE', 'NOMINAL', 'STABLE'] },
+  { label: 'VOICE', values: ['ONLINE', 'READY', 'LISTENING', 'RESPONDING', 'CLEAR'] },
+  { label: 'CPU', values: ['12%', '8%', '15%', '11%', '9%'] },
+  { label: 'MEM', values: ['34%', '31%', '38%', '33%', '36%'] },
+];
+
+let readoutIndex = 0;
+function updateReadouts() {
+  const readouts = document.querySelectorAll('.stark-readout');
+  readouts.forEach((el, i) => {
+    const data = readoutData[i % readoutData.length];
+    const val = data.values[readoutIndex % data.values.length];
+    el.textContent = `${data.label} // ${val}`;
+  });
+  readoutIndex = (readoutIndex + 1) % 5;
+}
+setInterval(updateReadouts, 2500);
+updateReadouts(); // initial
+
+// Glitch band trigger — random distortion sweeps
+function triggerGlitch() {
+  const band = document.querySelector('.stark-glitch-band');
+  if (!band) return;
+  band.style.animation = 'none';
+  band.offsetHeight; // force reflow
+  band.style.animation = 'starkGlitchBand 0.4s ease-in-out';
+}
+setInterval(triggerGlitch, 3500);
+
+// Voice-reactive: when AI speaks, increase glitch frequency and orb pulse
+const origSpeak = window.speak;
+if (typeof origSpeak === 'function') {
+  window.speak = function(text) {
+    triggerGlitch();
+    return origSpeak.call(this, text);
+  };
+}
+
+// Persona-specific orb behavior
+function applyPersonaBehavior(persona) {
+  const ring = document.querySelector('.stark-persona-ring');
+  if (!ring) return;
+  ring.className = 'stark-persona-ring';
+  if (persona === 'jarvis') {
+    ring.style.animation = 'starkPersonaRing 3s linear infinite';
+    ring.style.animationDirection = 'normal';
+  } else if (persona === 'friday') {
+    ring.style.animation = 'starkPersonaRing 2s linear infinite';
+    ring.style.animationDirection = 'reverse';
+  } else if (persona === 'ultron') {
+    ring.style.animation = 'starkPersonaRing 1.2s linear infinite';
+  }
+}
+
+// Expose for use by the main HUD code
+window.applyPersonaBehavior = applyPersonaBehavior;
+window.triggerGlitch = triggerGlitch;

@@ -2212,3 +2212,388 @@ body.state-speaking .stark-persona-ring {
 .head-tools:hover {
   opacity: 1;
 }
+/* ---- STARK ORBITAL — enhanced orb visual effects (additive) */
+.stark-orb-ring {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.4);
+  height: calc(var(--orb-size) * 1.4);
+  border-radius: 50%;
+  z-index: 4;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--c) 20%, transparent);
+  animation: starkOrbitRotate 8s linear infinite;
+}
+.stark-orb-ring-inner {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.15);
+  height: calc(var(--orb-size) * 1.15);
+  border-radius: 50%;
+  z-index: 4;
+  pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--c) 30%, transparent);
+  animation: starkOrbitRotate 6s linear infinite reverse;
+}
+
+/* Energy beams — connect orb to HUD data points */
+.stark-beam {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(to top, transparent, var(--c));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  transform-origin: bottom center;
+}
+.stark-beam.active {
+  opacity: 0.6;
+}
+.stark-beam-top {
+  left: 50%;
+  top: calc(var(--orb-top) - 100px);
+  width: 2px;
+  height: 100px;
+  transform: translateX(-50%);
+}
+.stark-beam-right {
+  right: 5%;
+  top: var(--orb-top);
+  height: 2px;
+  width: 200px;
+  transform-origin: left center;
+}
+.stark-beam-left {
+  left: 5%;
+  top: var(--orb-top);
+  height: 2px;
+  width: 200px;
+  transform-origin: right center;
+}
+
+/* Persona color pulse — orbital glow matching persona color */
+.stark-persona-ring {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.3);
+  height: calc(var(--orb-size) * 1.15);
+  border-radius: 50%;
+  z-index: 4;
+  pointer-events: none;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 30px var(--c);
+  animation: starkPersonaRing 3s linear infinite;
+}
+@keyframes starkPersonaRing {
+  0% { transform: translate(-50%, -50%) rotate(0deg); opacity: 0.4; }
+  50% { transform: translate(-50%, -50%) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) rotate(360deg); opacity: 0.4; }
+}
+
+/* Persona color wash — ambient background hue shift */
+body.state-jarvis::before,
+body.state-friday::before,
+body.state-ultron::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body.state-jarvis::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #5ff2ff 8%, transparent), transparent 70%);
+}
+body.state-friday::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ffb545 8%, transparent), transparent 60%);
+}
+body.state-ultron::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ff453a 8%, transparent), transparent 60%);
+}
+
+/* Voice-reactive orb pulse — orb pulses with voice energy */
+body.state-speaking #orb {
+  transform: translate(-50%, -50%) scale(1.15);
+  box-shadow:
+    inset 0 0 40px color-mix(in srgb, var(--c) 60%, transparent),
+    0 0 80px color-mix(in srgb, var(--c) 50%, transparent),
+    0 0 100px color-mix(in srgb, var(--c) 30%, transparent);
+}
+body.state-speaking .stark-persona-ring {
+  box-shadow: 0 0 40px var(--c);
+}
+
+/* Floating particles around orb */
+.stark-particle {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 10px var(--c);
+  animation: starkFloat 6s ease-in-out infinite;
+}
+@keyframes starkFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.5); opacity: 0.8; }
+}
+
+/* Interference scanning grid overlay */
+.stark-scan-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background-image: linear-gradient(var(--c) 1px, transparent 1px), linear-gradient(90deg, var(--c) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.08;
+  mix-blend-mode: screen;
+  animation: starkScanGrid 4s ease-in-out infinite;
+}
+@keyframes starkScanGrid {
+  0%, 100% { opacity: 0.06; }
+  50% { opacity: 0.14; }
+}
+
+/* Floating telemetry ribbons */
+.stark-ribbon {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkRibbonFloat 6s linear infinite;
+}
+.stark-ribbon.top { top: 25%; }
+.stark-ribbon.bottom { bottom: 25%; }
+.stark-ribbon.left { top: 50%; left: 0; width: 1px; height: 100px; transform: translateY(-50%); rotate: 90deg; }
+.stark-ribbon.right { top: 50%; right: 0; width: 1px; height: 100px; transform: translateY(-50%); rotate: 90deg; }
+@keyframes starkRibbonFloat {
+  0% { opacity: 0; transform: translateX(-100%); }
+  20% { opacity: 0.6; }
+  80% { opacity: 0.6; }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+.stark-ribbon.bottom { animation-direction: reverse; }
+.stark-ribbon.left { animation: starkRibbonFloatLR 6s linear infinite; }
+.stark-ribbon.right { animation: starkRibbonFloatLR 6s linear infinite reverse; }
+@keyframes starkRibbonFloatLR {
+  0% { opacity: 0; transform: translateY(-100%); }
+  20% { opacity: 0.6; }
+  80% { opacity: 0.6; }
+  100% { opacity: 0; transform: translateY(100%); }
+}
+
+/* Floating data readouts */
+.stark-readout {
+  position: fixed;
+  z-index: 22;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--c);
+  text-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkFloatIn 1s ease-out forwards;
+}
+.stark-readout:nth-child(1) { top: 60%; left: 5%; animation-delay: 0.5s; }
+.stark-readout:nth-child(2) { top: 60%; right: 5%; animation-delay: 1s; }
+.stark-readout:nth-child(3) { top: 40%; right: 4%; animation-delay: 1.5s; }
+.stark-readout:nth-child(4) { top: 40%; left: 4%; animation-delay: 2s; }
+.stark-readout:nth-child(5) { top: 25%; left: 5%; animation-delay: 0.8s; }
+.stark-readout:nth-child(6) { top: 25%; right: 5%; animation-delay: 1.2s; }
+@keyframes starkFloatIn {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 0.6; transform: translateY(0); }
+}
+
+/* Glitch effect on orb */
+.stark-glitch-band {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.5);
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkGlitchBand 0.3s ease-in-out;
+  pointer-events: none;
+}
+@keyframes starkGlitchBand {
+  0% { transform: translate(-50%, -50%) scaleX(0); opacity: 0; }
+  50% { transform: translate(-50%, -50%) rotate(5deg) scaleX(1); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) rotate(-5deg) scaleX(0); opacity: 0; }
+}
+
+/* Persona ring rotation directions */
+.stark-persona-ring.jarvis { animation-direction: normal; }
+.stark-persona-ring.friday { animation-direction: reverse; }
+.stark-persona-ring.ultron { animation: starkPersonaRing 1.5s linear infinite; }
+
+/* Quick-chips hide by default - show on hover */
+.quick-chips {
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+.quick-chips:hover {
+  opacity: 1;
+}
+
+/* Head tools - hide by default */
+.head-tools {
+  opacity: 0.4;
+  transition: opacity 0.3s ease;
+}
+.head-tools:hover {
+  opacity: 1;
+}
+/* ======================================================================
+   STARK ADVANCED â€” advanced holographic command center effects
+   Adds scanning grid, telemetry ribbons, glitch bands, floating data
+   readouts, and enhanced orb depth â€” all additive, no existing rules touched.
+   ====================================================================== */
+
+/* Scanning grid overlay â€” subtle CRT-style grid sweeping the whole screen */
+.stark-scan-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--c) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--c) 12%, transparent) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.06;
+  mix-blend-mode: screen;
+  animation: starkGridPulse 5s ease-in-out infinite;
+}
+@keyframes starkGridPulse {
+  0%, 100% { opacity: 0.04; }
+  50% { opacity: 0.10; }
+}
+
+/* Floating telemetry ribbons â€” moving data lines across screen */
+.stark-ribbon {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkRibbonFloat 7s linear infinite;
+}
+.stark-ribbon.top { top: 28%; }
+.stark-ribbon.bottom { bottom: 28%; }
+.stark-ribbon.left { top: 50%; left: 0; width: 1px; height: 140px; transform: translateY(-50%); rotate: 90deg; }
+.stark-ribbon.right { top: 50%; right: 0; width: 1px; height: 140px; transform: translateY(-50%); rotate: 90deg; }
+@keyframes starkRibbonFloat {
+  0% { opacity: 0; transform: translateX(-100%); }
+  20% { opacity: 0.5; }
+  80% { opacity: 0.5; }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+.stark-ribbon.bottom { animation-direction: reverse; }
+.stark-ribbon.left { animation: starkRibbonFloatLR 7s linear infinite; }
+.stark-ribbon.right { animation: starkRibbonFloatLR 7s linear infinite reverse; }
+@keyframes starkRibbonFloatLR {
+  0% { opacity: 0; transform: translateY(-100%); }
+  20% { opacity: 0.5; }
+  80% { opacity: 0.5; }
+  100% { opacity: 0; transform: translateY(100%); }
+}
+
+/* Floating data readouts â€” small diagnostic panels at screen corners */
+.stark-readout {
+  position: fixed;
+  z-index: 22;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--c);
+  text-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkFloatIn 1.2s ease-out forwards;
+  pointer-events: none;
+}
+.stark-readout:nth-child(1) { top: 62%; left: 6%; animation-delay: 0.4s; }
+.stark-readout:nth-child(2) { top: 62%; right: 6%; animation-delay: 0.9s; }
+.stark-readout:nth-child(3) { top: 42%; right: 4%; animation-delay: 1.4s; }
+.stark-readout:nth-child(4) { top: 42%; left: 4%; animation-delay: 1.9s; }
+.stark-readout:nth-child(5) { top: 28%; left: 5%; animation-delay: 0.7s; }
+.stark-readout:nth-child(6) { top: 28%; right: 5%; animation-delay: 1.1s; }
+@keyframes starkFloatIn {
+  0% { opacity: 0; transform: translateY(22px); }
+  100% { opacity: 0.55; transform: translateY(0); }
+}
+
+/* Glitch band â€” periodic distortion sweeping across orb */
+.stark-glitch-band {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.6);
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkGlitchBand 0.4s ease-in-out;
+  pointer-events: none;
+}
+@keyframes starkGlitchBand {
+  0% { transform: translate(-50%, -50%) scaleX(0); opacity: 0; }
+  50% { transform: translate(-50%, -50%) rotate(6deg) scaleX(1); opacity: 0.85; }
+  100% { transform: translate(-50%, -50%) rotate(-6deg) scaleX(0); opacity: 0; }
+}
+
+/* Persona color wash â€” ambient background hue shift */
+body.state-jarvis::before,
+body.state-friday::before,
+body.state-ultron::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body.state-jarvis::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #5ff2ff 6%, transparent), transparent 65%);
+}
+body.state-friday::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ffb545 6%, transparent), transparent 55%);
+}
+body.state-ultron::before {
+  background: radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ff453a 6%, transparent), transparent 55%);
+}
+
+/* Enhanced orb voice pulse â€” grows & flares when speaking */
+body.state-speaking #orb {
+  transform: translate(-50%, -50%) scale(1.18);
+  box-shadow:
+    inset 0 0 45px color-mix(in srgb, var(--c) 65%, transparent),
+    0 0 90px color-mix(in srgb, var(--c) 45%, transparent);
+}
+body.state-speaking .stark-persona-ring {
+  box-shadow: 0 0 45px var(--c);
+}
+
+/* Persona ring rotation directions */
+.stark-persona-ring.jarvis { animation-direction: normal; }
+.stark-persona-ring.friday { animation-direction: reverse; }
+.stark-persona-ring.ultron { animation: starkPersonaRing 1.2s linear infinite; }
+
+/* Quick-chips hide by default â€” show on hover */
+.quick-chips { opacity: 0.3; transition: opacity 0.3s ease; }
+.quick-chips:hover { opacity: 1; }
+
+/* Head tools â€” hide by default â€” show on hover */
+.head-tools { opacity: 0.4; transition: opacity 0.3s ease; }
+.head-tools:hover { opacity: 1; }
+
