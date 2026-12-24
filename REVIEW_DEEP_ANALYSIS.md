@@ -495,8 +495,101 @@ historical, not as evidence.
 
 ---
 
-**Status:** ⚠️ PARTIAL — desktop/tablet a11y verified; mobile layout gaps open.
+**Status:** ⚠️ PARTIAL — desktop pass complete; mobile (≤700px) layout gaps open.
 
 **Verified at commit:** `9f659e8` on `origin/main`
 **Tests:** 74/74 unit tests pass; axe 0 violations × 5 viewports; 0 touch-target failures × 5 viewports
 **Files changed (this pass):** `web/input.css`, `src/jarvis_ultron/static/app.css`, `src/jarvis_ultron/hud.py`
+
+---
+
+## 11. Desktop design review — measured critique & finish pass (2026-12-24)
+
+A second pass judged the HUD as a **design object**, not just an a11y target. Every defect below was
+measured in headless Chrome (`getBoundingClientRect`, computed styles, pairwise overlap) and every fix
+was re-measured; nothing here is a screenshot guess.
+
+### What already worked (kept)
+
+- The orb + floor-ring + radar hero is genuinely distinctive: it does not read as a chat box or a
+  generic sci-fi dashboard.
+- Persona hue wash (JARVIS cyan / FRIDAY amber / ULTRON red), two-rail layout, mono-cyan readout
+  discipline, careful glass and scan-line texture.
+- Strong contrast (12:1+ on primary readouts) and a functional WebGL core.
+
+### What was wrong (measured before this pass)
+
+| Defect | Evidence (before) |
+|---|---|
+| Microtype | 9 font sizes (7, 8, 8.5, 9, 10, 11, 12, 14, 18px); 70 of ~118 visible text nodes < 10px; 18 of 32 buttons at 8px |
+| Two button languages | 13 buttons at 0px radius vs 18 at 4px; EXECUTE / VOL / MOTION / input were square |
+| Dock geometry | `.quick-chips` was a fixed `left:170; right:216` glass bar: 1534px wide at 1920 with only ~615px of chips (≈60% empty), off-centre by 23px, covering the "CONTAINMENT FIELD" callout at 1280/1440 |
+| Header collision | `.status-chips × .head-tools` 424×9 at 1280/1440, 301×9 at 1920 (every width) |
+| Right-rail collision | `.side-instrument × #health-quadrant` 118×289 at 1280 (covering TREND / LINK RTT / PIPELINE / EVENT BUFFER), 118×134 at 1440 |
+| Health card | Most opaque surface on screen (92% bg); 1-column 7 rows → 289px tall; service names truncated to 3 chars ("jam… offline", "rox… offline"); "22 S / 9 C / 2 D" unreadable |
+| Conversation | Weakest focal weight (no container, 9–10px controls) while a diagnostics card dominated |
+| 800×482 | quick-chips wrapped to 3 rows over the orb; head-tools overlapped the chips box and the health card overlapped the orb; 620px short-window rules were partial |
+
+### What changed (this pass)
+
+- **Header row budget**: `.head-tools` moved from top 50 → 64 (clears `.status-chips`); `.reminders`
+  moved to 126. **Dock**: `.quick-chips` shrink-wrapped and truly centred
+  (`left:0; right:0; margin-inline:auto; width:max-content`) at top 124; `.macro-chips` likewise
+  shrink-wrapped at top 190. On 701–900px the dock becomes a one-line strip between the mode rail and
+  the screen edge; on short windows (≤620px tall) it is a one-line scroller between rail and health card.
+- **Health card**: 2-column `.hq-grid` (stat tiles 2-up, TOOLS / REMINDERS / SERVICES full width);
+  width 196 → 212; background 92% → 82% with lighter shadow; service names now read in full
+  ("jarvis-brain offline", "reminder-checker offline") at 10px/9px.
+- **Rail budget (no overlap at any desktop size)**: the side rail is shown in full on tall screens,
+  drops the TREND label/sparkline block on ≤1023px, and steps aside below 900px height. When the side
+  rail is on (≥1101 × ≥900), the three duplicate tiles it already carries (LINK / VOICE / UPTIME) are
+  dropped from the card. On short desktop (≤820px tall) `--orb-top` is 34% (31% under 620px) so the
+  caption clears the conversation head.
+- **Type floor**: desktop (≥901px) now uses 10px as the universal minimum — head/chip buttons 10,
+  health head 10, labels 10, values 11, service names 10, session labels 10, callouts 10, radar
+  numerals 10, conversation title 11, input 15, EXECUTE 11. Only two readouts stay at 9px: the
+  service status word (so full service names fit) and the "MS" unit.
+- **Button language**: the 0-radius primary controls (skip link, persona rows, log trigger, hints,
+  input, EXECUTE, VOL, MOTION) now share the 4px interactive radius → 31 × 4px, 2 × 6px (service
+  rows), 1 × 50% (mic), **0 at 0px**.
+- **Health readout clarity**: `hqTools` now reads `22 safe · 9 ask · 2 risk` (stacked under its
+  label, with a full-word `title` tooltip) instead of `22 S / 9 C / 2 D`.
+- **Conversation hierarchy**: title 10 → 11px, `AWAITING DIRECTIVE` 11 → 12px, input 14 → 15px,
+  EXECUTE 10 → 11px, and the health card's opacity reduction makes the bottom deck the calm focal
+  surface it should be.
+
+### Re-measured after the pass (Playwright + axe-core, 2026-12-24)
+
+| Check | 800×482 | 1024×768 | 1280×720 | 1366×768 | 1440×900 | 1920×1080 |
+|---|---|---|---|---|---|---|
+| Block overlaps (12 fixed blocks) | 0 | 0 | 0 | 0 | 0 | 0 |
+| axe-core WCAG 2.2 A/AA violations | 0 | 0 | 0 | 0 | 0 | 0 |
+| Touch targets < 44px | 0 | 0 | 0 | 0 | 0 | 0 |
+| Console errors | 0 | 0 | 0 | 0 | 0 | 0 |
+| Health card ↔ conversation clearance | 44px | 55px | 55px | 55px | 41px | 41px |
+
+- `.quick-chips` width 1534 → 650px (shrink-wrapped, centred); `.side-instrument` ends at y439 while
+  the health card starts at y449 at 1440×900 (no shared pixels).
+- Typography at 1440×900: 19 sub-10px text nodes → **3** (two "offline" statuses + the "MS" unit).
+  Sizes in use: 10, 11, 12, 14, 15, 18px; 32 visible buttons → 31 at 4px radius, 0 at 0px.
+- Unit tests: **74/74 pass**; `axe_touch.py` across 800×482, 1280×720, 1440×900, 768×1024, 390×844:
+  axe 0 and touch-target 0 everywhere.
+
+### Still open / deliberately deferred
+
+- **≤700px mobile pass** (out of scope for this desktop pass): `.head-tools` still covers the right
+  half of `.mode-rail` at 390×844, and `.quick-chips` lands inside the `.health-quadrant` box; the
+  health quadrant also touches `.mobile-instruments` by 12px. Needs a dedicated mobile layout, not a
+  nudge. Mobile was not regressed by this pass (same collision set as before).
+- **768×1024 tablet**: the health card still grazes the conversation by 3px during the entrance
+  animation only (rest clearance 20px); clean at desktop sizes.
+- **Duplicate controls are test-locked**: `chipPalette` / `chipMotion` are asserted in
+  `test_p1_visual.py`, so the quick-chip PALETTE still appears in the same viewport as the head-tool
+  PALETTE and the bottom-bar MOTION. Consolidating them means changing those locks first.
+- **Decorative density** (radar, floor rings, Tron grid, two constellations, motes, callouts,
+  corners, grain, scanline, vignette, aura, aurora, cosmos, all on at once) was reviewed but left
+  untouched: it is the product's visual identity, and motion-off / reduced-motion already drop most
+  of it.
+- **Not verified**: Firefox/Safari, real-device FPS (software WebGL reports ~30–45fps), and the
+  rate-limiter LOW items (`time.time()` → `monotonic()`, unbounded `_buckets`, non-atomic append,
+  `retry_after`).

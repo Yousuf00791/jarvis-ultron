@@ -1078,7 +1078,8 @@ async function paintHealthQuadrant() {
       const rows = tools.tools;
       const risks = { safe: 0, confirm: 0, dangerous: 0 };
       rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
-      toolsEl.textContent = risks.safe + ' S / ' + risks.confirm + ' C / ' + risks.dangerous + ' D';
+      toolsEl.textContent = risks.safe + ' safe \u00b7 ' + risks.confirm + ' ask \u00b7 ' + risks.dangerous + ' risk';
+      toolsEl.title = risks.safe + ' safe, ' + risks.confirm + ' need confirmation, ' + risks.dangerous + ' dangerous';
       toolsEl.className = 'hq-value ' + (risks.dangerous ? 'danger' : risks.confirm ? 'warn' : 'ok');
     }
     if (voiceEl) {

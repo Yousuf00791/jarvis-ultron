@@ -561,10 +561,10 @@ body.state-thinking .core-ring i:last-child { animation-duration:18s; }
 .state-speaking .waveform { opacity:.9; }
 .state-listening .waveform { opacity:.5; }
 #vuMeter { width:100%; height:100%; display:block; }
-.reminders { position:fixed; z-index:8; top:84px; right:38px; font-size:10px; letter-spacing:.18em; color:var(--c); }
+.reminders { position:fixed; z-index:8; top:126px; right:38px; font-size:10px; letter-spacing:.18em; color:var(--c); }
 
 /* ---- Command deck: head tools on their own row under the header line ---- */
-.head-tools { position:fixed; z-index:9; top:50px; right:38px;
+.head-tools { position:fixed; z-index:9; top:64px; right:38px;
   display:flex; flex-wrap:nowrap; justify-content:flex-end; gap:4px;
   overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -ms-overflow-style:none;
   max-width:calc(100vw - 76px); padding:4px 6px; border-radius:8px;
@@ -572,7 +572,7 @@ body.state-thinking .core-ring i:last-child { animation-duration:18s; }
   border:1px solid color-mix(in srgb, var(--c) 12%, transparent);
   -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
 .head-tools::-webkit-scrollbar { display:none; }
-.head-btn { font:inherit; font-size:8px; font-weight:600; letter-spacing:.14em; color:var(--c);
+.head-btn { font:inherit; font-size:9px; font-weight:600; letter-spacing:.14em; color:var(--c);
   background:color-mix(in srgb, var(--c) 6%, transparent);
   border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
   border-radius:var(--radius-interactive); padding:6px 10px; min-height:44px; min-width:44px; cursor:pointer; white-space:nowrap;
@@ -767,12 +767,12 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
   to { box-shadow:0 0 16px color-mix(in srgb, var(--c) 62%, transparent), inset 0 0 8px color-mix(in srgb, var(--c) 40%, transparent); } }
 
 /* ---- System health quadrant: fixed right-side status readout ---- */
-.health-quadrant { position:fixed; z-index:11; right:38px; bottom:194px; width:170px;
+.health-quadrant { position:fixed; z-index:11; right:38px; bottom:194px; width:212px;
   max-height:calc(100vh - 304px); overflow-y:auto; scrollbar-width:none;
   padding:8px 10px; border-radius:6px;
-  background:color-mix(in srgb, var(--bg) 92%, transparent);
-  border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
-  box-shadow:0 20px 48px rgba(0,0,0,.6), inset 0 1px 0 color-mix(in srgb, var(--c) 14%, transparent);
+  background:color-mix(in srgb, var(--bg) 82%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  box-shadow:0 14px 36px rgba(0,0,0,.5), inset 0 1px 0 color-mix(in srgb, var(--c) 14%, transparent);
   -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
   animation:hqIn .3s cubic-bezier(.2,.8,.2,1) both; }
 .health-quadrant:hover { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--c) 40%,transparent) transparent; }
@@ -782,13 +782,24 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 .hq-head { margin:0 0 6px; font-family:var(--font-display); font-size:8px; font-weight:600; letter-spacing:.24em;
   color:var(--c); text-transform:uppercase; display:flex; align-items:center; gap:7px; }
 .hq-head::before { content:""; width:5px; height:5px; background:var(--c); border-radius:50%; box-shadow:0 0 8px var(--c); flex:0 0 auto; }
-.hq-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:4px 6px; }
-.hq-tile { display:flex; align-items:baseline; justify-content:space-between; gap:6px; padding:3px 5px;
+.hq-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; }
+/* Two compact stat cells per row; TOOLS / REMINDERS / SERVICES keep the full width. */
+.hq-tile:nth-child(1) { order:1; }  /* LINK */
+.hq-tile:nth-child(3) { order:2; }  /* VOICE */
+.hq-tile:nth-child(4) { order:3; }  /* UPTIME */
+.hq-tile:nth-child(5) { order:4; }  /* JOBS */
+.hq-tile:nth-child(2) { order:5; grid-column:1 / -1; }  /* TOOLS */
+.hq-tile:nth-child(6) { order:6; grid-column:1 / -1; }  /* REMINDERS */
+.hq-tile:nth-child(7) { order:7; grid-column:1 / -1; }  /* SERVICES */
+.hq-tile { display:flex; align-items:baseline; justify-content:space-between; gap:6px; padding:4px 6px;
   min-width:0; border-radius:4px; border:1px solid transparent; background:color-mix(in srgb, var(--c) 3%, transparent); }
 .hq-tile:hover { border-color:color-mix(in srgb, var(--c) 20%, transparent); }
-.hq-label { font-size:7px; letter-spacing:.1em; color:var(--muted); white-space:nowrap;
+.hq-tile-services { flex-direction:column; align-items:stretch; gap:5px; }
+/* TOOLS carries a sentence-long risk breakdown; stack it so the full line reads. */
+.hq-tile:nth-child(2) { flex-direction:column; align-items:stretch; gap:2px; }
+.hq-label { font-size:8px; letter-spacing:.1em; color:var(--muted); white-space:nowrap;
   flex:0 0 auto; }
-.hq-value { font-family:var(--font-mono); font-size:9px; font-weight:600; color:#eef9ff; min-width:0;
+.hq-value { font-family:var(--font-mono); font-size:10px; font-weight:600; color:#eef9ff; min-width:0;
   flex:0 1 auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   text-align:right; text-variant-numeric:tabular-nums; }
 .hq-value.warn { color:var(--color-friday); }
@@ -806,9 +817,9 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 .hq-chip-dot.ok { background:var(--color-jarvis); box-shadow:0 0 6px var(--color-jarvis); }
 .hq-chip-dot.warn { background:var(--color-friday); box-shadow:0 0 6px var(--color-friday); }
 .hq-chip-dot.danger { background:var(--color-ultron); box-shadow:0 0 6px var(--color-ultron); }
-.hq-chip-name { font-family:var(--font-mono); font-size:8px; font-weight:600; color:#eef9ff;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:ch(4); }
-.hq-chip-status { font-family:var(--font-mono); font-size:7px; color:var(--muted); flex:0 0 auto; }
+.hq-chip-name { font-family:var(--font-mono); font-size:9px; font-weight:600; color:#eef9ff;
+  flex:1 1 auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.hq-chip-status { font-family:var(--font-mono); font-size:8px; color:var(--muted); flex:0 0 auto; }
 .hq-chip-empty { font-size:8px; color:var(--muted); padding:4px 6px; font-style:italic; }
 
 /* ---- V18 Phase 2A: Live dashboard widgets ---- */
@@ -946,7 +957,9 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 }
 
 /* ---- Quick-action chips: one-tap command surface ---- */
-.quick-chips { position:fixed; z-index:11; left:170px; right:216px; top:108px; width:auto; transform:none;
+/* Shrink-wrapped, centred dock: hug the chips instead of a full-width glass bar. */
+.quick-chips { position:fixed; z-index:11; left:0; right:0; margin-inline:auto; top:124px;
+  width:max-content; max-width:calc(100vw - 32px); transform:none;
   display:flex; justify-content:center; flex-wrap:wrap; gap:7px; padding:6px 4px; border-radius:8px;
   background:color-mix(in srgb, var(--bg) 55%, transparent);
   border:1px solid color-mix(in srgb, var(--c) 16%, transparent);
@@ -956,7 +969,7 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
 .quick-chips[hidden], body.motion-paused .quick-chips { animation:none !important; }
 @keyframes chipsIn { from { opacity:0; transform:translateY(-14px); } to { opacity:1; transform:none; } }
 .quick-chips[hidden] { display:none; }
-.chip-btn { font:inherit; font-size:8px; font-weight:600; letter-spacing:.18em; color:var(--c);
+.chip-btn { font:inherit; font-size:9px; font-weight:600; letter-spacing:.18em; color:var(--c);
   text-transform:uppercase; background:color-mix(in srgb, var(--c) 6%, transparent);
   border:1px solid color-mix(in srgb, var(--c) 22%, transparent); border-radius:4px;
   padding:8px 14px; min-height:44px; cursor:pointer;
@@ -970,7 +983,8 @@ body.state-ultron .pal-opt.pal-persona .pal-kind { color:#ffb3ad; border-color:c
   border-color:var(--c); box-shadow:0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
 
 /* ---- Macro quick-chips: one-tap run of saved macros ---- */
-.macro-chips { position:fixed; z-index:11; left:170px; right:216px; top:176px; width:auto; transform:none;
+.macro-chips { position:fixed; z-index:11; left:0; right:0; margin-inline:auto; top:190px;
+  width:max-content; max-width:calc(100vw - 32px); transform:none;
   display:flex; justify-content:center; flex-wrap:wrap; gap:7px; padding:6px 4px; border-radius:8px;
   background:color-mix(in srgb, var(--bg) 55%, transparent);
   border:1px solid color-mix(in srgb, var(--c) 16%, transparent);
@@ -1457,7 +1471,7 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
 }
 
 @media (max-width:1320px) { .hud-meta { display:none; } }
-@media (max-width:1195px) { .macro-chips { top:224px; } }
+@media (max-width:700px) { .macro-chips { top:224px; } }
 @media (max-width:940px) { .brand span { display:none; } }
 @media (max-width:766px) and (min-width:701px) { .macro-chips { display:none; } }
 @media (max-width:1220px) { 
@@ -1475,6 +1489,29 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   body.has-lines{--orb-top:22%;--orb-size:min(28vh,270px)}
   .dashboard-grid { left:20px; right:20px; grid-template-columns:1fr; }
 }
+/* Tablet-width desktop: the dock sits between the left rail and the screen edge as a one-line strip. */
+@media (min-width:701px) and (max-width:900px) {
+  .quick-chips { left:178px; right:20px; margin-inline:0; width:auto; max-width:none;
+    justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .quick-chips::-webkit-scrollbar { display:none; }
+}
+/* Desktop rail budget: the health card and side instrument never share the same pixels.
+   Tall screens: full rail + trend. 900-class: rail without the sparklines. 720-class: card only. */
+@media (max-height:1023px) { .side-instrument .trend, .side-instrument .rail-label:has(+ .trend) { display:none; } }
+@media (max-height:899px) { .side-instrument { display:none; } }
+/* When the right rail is on, the card drops the three tiles the rails already show
+   (LINK/LINK RTT, VOICE/VU, UPTIME/session) so the two blocks never collide. */
+@media (min-width:1101px) and (min-height:900px) {
+  .hq-tile:nth-child(1), .hq-tile:nth-child(3), .hq-tile:nth-child(4) { display:none; }
+  .hq-tile:nth-child(5) { grid-column:1 / -1; }
+  .hq-grid { gap:3px; }
+  .hq-tile { padding:3px 6px; }
+  .hq-tile-services { gap:4px; }
+}
+/* Short desktop (700-820px tall): lift the orb caption clear of the conversation head. */
+@media (max-height:820px) and (min-width:701px) { :root { --orb-top:34%; } }
+@media (max-height:799px) and (min-width:701px) { .health-quadrant { bottom:208px; } }
+@media (max-width:1100px) { .status-chips { display:none; } }
 @media (max-width:700px) {
   :root{--orb-top:27%;--orb-size:min(48vw,190px)}
   body.has-lines{--orb-top:19%;--orb-size:min(34vw,132px)}
@@ -1563,14 +1600,30 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .pal-group{margin-bottom:8px;}
 }
 @media (max-height:620px) and (min-width:701px) {
-  :root{--orb-top:36%;--orb-size:min(46vh,340px)}
+  :root{--orb-top:31%;--orb-size:min(46vh,340px)}
   body.has-lines{--orb-top:22%;--orb-size:min(26vh,190px)}
   .brand,.status-island,.status-chips{top:12px}
   .mode-rail{top:104px;left:16px;width:104px;padding:8px}
   .mode-btn kbd{display:none}
   .conversation{top:auto;bottom:12px}
   .waveform{display:none}
-  .reminders{top:58px;right:16px}
+  .head-tools{top:50px}
+  /* Short windows: the dock becomes a one-line scroller between the left rail and the health card. */
+  .quick-chips{left:170px;right:258px;margin-inline:0;width:auto;max-width:none;top:108px;
+    justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .quick-chips::-webkit-scrollbar{display:none}
+  .macro-chips{left:170px;right:258px;margin-inline:0;width:auto;max-width:none;top:176px;
+    justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .reminders{top:110px;right:16px}
+  /* Caption tucks under the orb: no subtitle, smaller name, no ornament. */
+  .orbit-caption::before{display:none}
+  .orbit-caption::after{display:none}
+  .orbit-caption small{display:none}
+  #orbName{font-size:15px;letter-spacing:.34em;margin-right:-.34em}
+  /* Short windows: the card keeps the stats, drops the service list (still in DASH / drawers). */
+  .health-quadrant{padding:6px 8px;max-height:calc(100vh - 324px)}
+  .hq-tile-services{display:none}
+  .hq-grid{gap:3px}
   .session-rail{display:none}
   .side-instrument,.motes{display:none}
   .palette-overlay{padding:14px 12px 12px}
@@ -1602,6 +1655,36 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .palette{max-height:calc(100vh - 56px)}
   .palette-foot span:nth-child(2){display:none}
   .palette-scope b{display:none}
+}
+/* ---- Desktop finish pass: 10px type floor, one button language, calmer chrome ---- */
+.mode-btn, .log-trigger, .hint, #msg, #send, .sound-btn, .motion-btn, .skip-link { border-radius:4px; }
+@media (min-width:901px) {
+  .head-btn, .chip-btn { font-size:10px; letter-spacing:.12em; }
+  .chip-btn { padding:8px 13px; }
+  .hq-head { font-size:10px; letter-spacing:.2em; }
+  .hq-label { font-size:10px; letter-spacing:.04em; }
+  .hq-value { font-size:11px; }
+  .hq-service { font-size:10px; }
+  .hq-chip-name { font-size:10px; }
+  .hq-chip-status, .hq-chip-empty { font-size:9px; }
+  .mode-btn kbd, .hint-palette kbd { font-size:10px; }
+  .session-grid dt { font-size:10px; letter-spacing:.14em; }
+  .session-grid dd small { font-size:9px; }
+  .session-log li, .session-log li b { font-size:9px; }
+  .recent-list button { font-size:9.5px; }
+  .log-trigger, .log-trigger b, .log-count { font-size:10px; }
+  .head-meta { font-size:10px; letter-spacing:.16em; }
+  .hud-meta { font-size:10px; letter-spacing:.14em; }
+  .callout b { font-size:10px; }
+  .callout em { font-size:10px; letter-spacing:.12em; }
+  .radar span { font-size:10px; }
+  .macro-chip { font-size:10px; }
+  /* Conversation gets a little more authority than the diagnostics rail. */
+  .conversation-head h1 { font-size:11px; letter-spacing:.24em; }
+  .standby-lead { font-size:12px; letter-spacing:.22em; }
+  .in input { font-size:15px; }
+  #send { font-size:11px; letter-spacing:.18em; padding:10px 20px; }
+  .sound-btn, .motion-btn { font-size:11px; }
 }
 body.motion-paused .holo-stage { transform:none !important; transition:none !important; }
 body.motion-paused .holo-glass::before,body.motion-paused .mic-btn,
