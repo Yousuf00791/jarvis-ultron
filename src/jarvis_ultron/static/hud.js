@@ -1838,6 +1838,23 @@ async function updateTelemetry() {
       const n = document.getElementById(id);
       if (n) n.textContent = value;
     }
+    const telCpuEl = document.getElementById('telCpu');
+    const telMemEl = document.getElementById('telMem');
+    const telDiskEl = document.getElementById('telDisk');
+    if (telCpuEl) telCpuEl.textContent = String(Number(d.cpu_cores) || 0) + ' CORES';
+    if (telMemEl) telMemEl.textContent = Math.round(Number(d.memory_percent) || 0) + '%';
+    if (telDiskEl) {
+      const dg = Number(d.disk_used_gb) || 0, dt = Number(d.disk_total_gb) || 1;
+      telDiskEl.textContent = Math.round((dg / dt) * 100) + '%';
+    }
+    pushTeleTrend('cpu', Number(d.cpu_cores) || 0);
+    pushTeleTrend('mem', Number(d.memory_percent) || 0);
+    const telLinkEl = document.getElementById('telLink');
+    const linkNow = Date.now();
+    const linkRtt = teleLastLink ? Math.max(1, Math.round(linkNow - teleLastLink)) : 1;
+    teleLastLink = linkNow;
+    if (telLinkEl) telLinkEl.textContent = linkRtt + ' MS';
+    pushTeleTrend('link', linkRtt);
     if (mCpu && !mCpu.childElementCount) {
       const pips = Math.max(1, Math.min(12, Number(d.cpu_cores) || 0));
       for (let i = 0; i < pips; i++) mCpu.appendChild(document.createElement('i'));
@@ -2903,6 +2920,10 @@ wfDrawerClose && (wfDrawerClose.onclick = closeWorkflowDrawer);
 const trendData = { mem: [], lat: [], fps: [] };
 const TREND_MAX = 48;
 const trendValue = { mem: 'trMemV', lat: 'trLatV', fps: 'trFpsV' };
+/* Edge telemetry strip history: cpu, mem, voice, link, fps. */
+const teleData = { cpu: [], mem: [], voice: [], link: [], fps: [] };
+const TELE_MAX = 48;
+let teleLastLink = null;
 
 function pushTrend(key, value) {
   if (typeof value !== 'number' || !isFinite(value)) return;
@@ -2952,6 +2973,40 @@ function drawTrend(key) {
   ctx.arc(x(data.length - 1), y(data[data.length - 1]), 2.2, 0, Math.PI * 2);
   ctx.fillStyle = accent;
   ctx.fill();
+}
+
+/* Edge telemetry strip sparklines: tiny per-metric history lines. */
+function pushTeleTrend(key, value) {
+  if (typeof value !== 'number' || !isFinite(value)) return;
+  const arr = teleData[key];
+  if (!arr) return;
+  arr.push(value);
+  if (arr.length > TELE_MAX) arr.shift();
+  drawTeleSpark(key);
+}
+
+function drawTeleSpark(key) {
+  const cv = document.getElementById('spark' + key.charAt(0).toUpperCase() + key.slice(1));
+  if (!cv || !cv.getContext) return;
+  const data = teleData[key];
+  const w = cv.width;
+  const h = cv.height;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (data.length < 2) return;
+  const hi = Math.max.apply(null, data);
+  const lo = Math.min.apply(null, data);
+  const span = Math.max(hi - lo, hi * 0.08, 1);
+  const x = i => (i / (TELE_MAX - 1)) * (w - 3) + 1.5;
+  const y = v => h - 2 - ((v - lo) / span) * (h - 6);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(data[0]));
+  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'round';
+  ctx.stroke();
 }
 
 /* ---- Slash command layer ---- */
@@ -4153,23 +4208,31 @@ function animate() {
     const ringSpin = MOTION[state.mode]?.ring || 0.0025;
     t += 0.01;
     cloudUniforms.uTime.value = t;
+    /* Persona-adaptive behavior: JARVIS is calm and steady, FRIDAY sharp and
+       quick, ULTRON erratic and aggressive. Jitter factor scales per persona
+       so ULTRON's core wobbles while JARVIS stays smooth. */
+    const personaJitter = Math.sin(t * (fx.morph * 3 + 1)) * fx.morph * 0.5;
+    const personaSpeed = fx.spin * (1 + personaJitter * 0.3);
+    const personaIntensity = 1 + voiceEnergy * 0.5 + Math.abs(personaJitter) * 0.3;
     /* The nucleus turns in 3D; the instrument rings stay square to the viewer. */
-    cloud.rotation.y += ringSpin * fx.spin;
-    cloud.rotation.x = Math.sin(t * 0.22) * 0.12;
-    ring2.rotation.z -= ringSpin * fx.ring2Speed;
-    ticks.rotation.z += ringSpin * 0.5;
-    dust.rotation.z -= 0.0012 * fx.spin;
+    cloud.rotation.y += personaSpeed * fx.spin;
+    cloud.rotation.x = Math.sin(t * 0.22 + personaJitter) * 0.12;
+    ring2.rotation.z -= personaSpeed * fx.ring2Speed;
+    ticks.rotation.z += personaSpeed * 0.5;
+    dust.rotation.z -= 0.0012 * personaSpeed * fx.spin * dustPulse;
     /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
     orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
     orbitC.rotation.z += ringSpin * fx.orbitSpeed * 0.55;
     /* Containment cage tumbles on its own axis; the telemetry band counter-spins. */
-    cage.rotation.y += ringSpin * 1.6;
-    cage.rotation.x = Math.sin(t * 0.33) * 0.34;
-    teleRing.rotation.z -= ringSpin * 1.15;
+    cage.rotation.y += personaSpeed * 1.6;
+    cage.rotation.x = Math.sin(t * 0.33 + personaJitter) * 0.34;
+    teleRing.rotation.z -= personaSpeed * 1.15;
     /* Outer bezel creeps against the instrument ring; brightness breathes slowly. */
-    bezel.rotation.z -= ringSpin * fx.bezelSpeed;
-    bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8);
+    bezel.rotation.z -= personaSpeed * fx.bezelSpeed;
+    bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8 + personaJitter);
+    /* Bloom flashes on loud transients, decays back to persona baseline. */
+    bloom.strength = Math.min(1.6, fx.bloom * bloomFlash * personaIntensity);
     /* Ripple ring expands out of the core while listening or speaking. */
     const pulsing = activity === 'listening' || activity === 'speaking';
     pulsePhase = pulsing ? (pulsePhase + 0.014) % 1 : 0;
@@ -4186,16 +4249,35 @@ function animate() {
       const fpsNow = Math.round(fpsFrames * 1000 / (now - fpsLast));
       if (fpsEl) fpsEl.textContent = String(fpsNow);
       pushTrend('fps', fpsNow);
+      pushTeleTrend('fps', fpsNow);
       fpsFrames = 0;
       fpsLast = now;
     }
+    let low = 0, mid = 0, high = 0, peak = 0;
+    let ringPulse = 1, dustPulse = 1, bloomFlash = 1;
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
-      /* Bass energy drives a restrained core pulse and halo flare. */
-      let low = 0;
-      const bins = Math.min(10, freqData.length);
-      for (let i = 0; i < bins; i++) low += freqData[i];
-      voiceEnergy += (Math.min(1, low / (bins * 255) * 1.15) - voiceEnergy) * 0.18;
+      /* Split the spectrum into low / mid / high bands so different parts of
+         the core respond to different registers of voice and system audio. */
+      const bins = freqData.length;
+      const third = Math.floor(bins / 3);
+      low = 0; mid = 0; high = 0; peak = 0;
+      for (let i = 0; i < bins; i++) {
+        const v = freqData[i] / 255;
+        peak = Math.max(peak, v);
+        if (i < third) low += v;
+        else if (i < third * 2) mid += v;
+        else high += v;
+      }
+      low /= third; mid /= third; high /= third;
+      /* Voice energy is smoothed bass with a slow decay so the visual lingers
+         after audio stops — the core keeps "glowing" from a spoken reply. */
+      voiceEnergy += (low - voiceEnergy) * 0.18;
+      /* Mid energy modulates ring rotation speed; high energy swirls the dust. */
+      ringPulse = 1 + mid * 0.6;
+      dustPulse = 1 + high * 1.0;
+      /* Instant bloom flash from the loudest single frequency bin. */
+      bloomFlash = 1 + peak * 0.9;
       waveBars.forEach((bar, i) => {
         const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
         bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
@@ -4219,7 +4301,7 @@ function animate() {
         }
       }
     } else {
-      voiceEnergy += (0 - voiceEnergy) * 0.1;
+      voiceEnergy += (0 - voiceEnergy) * 0.08;
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
       const vuCanvas = document.getElementById('vuMeter');
       if (vuCanvas && vuCanvas.getContext) {
@@ -4227,21 +4309,25 @@ function animate() {
       }
     }
     cloudUniforms.uVoice.value = voiceEnergy;
+    cloud.scale.setScalar(0.88 + voiceEnergy * 0.2 + mid * 0.12);
+    dust.rotation.z -= 0.0012 * fx.spin * dustPulse;
+    ring2.rotation.z -= ringSpin * fx.ring2Speed * ringPulse;
+    bloom.strength = Math.min(1.6, fx.bloom * bloomFlash);
     vuBars.forEach((bar, i) => {
       const lift = 0.12 + voiceEnergy * (0.55 + 0.32 * Math.sin(t * 3.2 + i * 0.85));
       bar.style.transform = 'scaleY(' + Math.max(0.1, Math.min(1, lift)).toFixed(2) + ')';
     });
-    haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
-    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
-    ringMat.opacity = ringBase + voiceEnergy * 0.08;
-    glintMat.opacity = glintBase + voiceEnergy * 0.34 + 0.04 * Math.sin(t * 1.1);
-    glint.scale.set(2.35 + voiceEnergy * 0.3, 0.5 + voiceEnergy * 0.06, 1);
-    spikeMat.opacity = glintBase * 0.5 + voiceEnergy * 0.3 + 0.03 * Math.sin(t * 1.1);
-    spike.scale.set(1.5 + voiceEnergy * 0.22, 0.26 + voiceEnergy * 0.05, 1);
-    beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25;
-    beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22;
-    beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2;
-    cageMat.opacity = cageBase + voiceEnergy * 0.26 + 0.04 * Math.sin(t * 2.1);
+    haloMat.opacity = haloBase + voiceEnergy * 0.1 + mid * 0.05 + 0.025 * Math.sin(t * 1.5);
+    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16 + mid * 0.08);
+    ringMat.opacity = ringBase + voiceEnergy * 0.08 + mid * 0.04;
+    glintMat.opacity = glintBase + voiceEnergy * 0.34 + high * 0.3 + 0.04 * Math.sin(t * 1.1);
+    glint.scale.set(2.35 + voiceEnergy * 0.3 + high * 0.15, 0.5 + voiceEnergy * 0.06, 1);
+    spikeMat.opacity = glintBase * 0.5 + voiceEnergy * 0.3 + high * 0.2 + 0.03 * Math.sin(t * 1.1);
+    spike.scale.set(1.5 + voiceEnergy * 0.22 + high * 0.1, 0.26 + voiceEnergy * 0.05, 1);
+    beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25 + low * 0.15;
+    beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22 + mid * 0.12;
+    beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2 + high * 0.1;
+    cageMat.opacity = cageBase + voiceEnergy * 0.26 + mid * 0.1 + 0.04 * Math.sin(t * 2.1);
     teleMat.opacity = teleBase + (activity === 'thinking' ? 0.26 : 0) + voiceEnergy * 0.14
       + 0.03 * Math.sin(t * 1.3);
     /* Smoothed pointer depth drives the radar and star-chart parallax. */
@@ -4251,6 +4337,11 @@ function animate() {
     rootStyle.setProperty('--py', pyNow.toFixed(3));
     /* Root-level voice energy drives the status-island signal meter. */
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+    const telVoiceEl = document.getElementById('telVoice');
+    if (telVoiceEl) telVoiceEl.textContent = Math.round((0.34 + voiceEnergy * 0.66) * 100) + '%';
+    pushTeleTrend('voice', Math.round((0.34 + voiceEnergy * 0.66) * 100));
+    const telFpsEl = document.getElementById('telFps');
+    if (telFpsEl && fpsEl) telFpsEl.textContent = fpsEl.textContent;
     /* The voice-core callout reports the same energy instead of a fixed number. */
     const outPct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
     if (coOut && outPct !== lastOutPct) {

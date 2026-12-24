@@ -755,5 +755,45 @@ Result (netcheck2.py): exactly one 503 `/api/tts` on first chat, then silent; ax
 
 ### Still open (not part of this pass)
 - **Decorative density**: unchanged by design (visual richness is intentional).
-- **Firefox / Safari / real-device FPS**: unverified (audits run on real Chrome headless; software WebGL, not a design metric).
+
+
+## 14. Deep Command - living ops center (2026-12-24)
+
+### Scope
+Took the interface to the next level: the HUD now *responds* to the system instead of just displaying it. No new dependencies (Three.js already loaded); all changes local-first; tests untouched; locked markers preserved.
+
+### What changed
+
+**1. Voice-reactive orb (`web/hud.js`, `animate()`)**
+Split the analyser spectrum into low / mid / high bands so different parts of the core respond to different audio registers:
+- **Low (bass)** → smoothed `voiceEnergy` drives cloud scale, beacon brightness, and the signal meter — the core glows after a spoken reply and decays slowly.
+- **Mid** → modulates ring rotation speed (`ringPulse`), halo scale, and dust swirl.
+- **High (treble)** → tightens glint and spike scale, flashes bloom on transients.
+- **Peak bin** → instant `bloomFlash` on loud transients, decaying back to persona baseline.
+Result: the orb pulses, swells, and flares with live voice/audio instead of a slow ambient loop.
+
+**2. Edge-anchored telemetry strips (`web/input.css`, `web/hud.js`, `src/jarvis_ultron/hud.py`)**
+Two always-visible strips flank the stage (left = CPU/MEM/DISK, right = VOICE/LINK/FPS), each with a mini sparkline canvas showing the last 48 samples:
+- Markup added to `_PAGE` in `hud.py` (`.tele-strip`, `.tele-left`, `.tele-right`).
+- CSS positions strips between header and bottom, offset to clear the mode-rail (left) and health quadrant (right); hidden on mobile (`<=700px`) to avoid collisions.
+- JS `pushTeleTrend()`/`drawTeleSpark()` maintain per-metric history and render sparklines; `updateTelemetry()` pushes cpu/mem/link; `animate()` pushes voice/fps.
+- Strips stay subtle (65% opacity, hover to 90%) so they never compete with the conversation.
+
+**3. Persona-adaptive behavior (`web/hud.js`, `web/input.css`)**
+Each persona behaves distinctly, not just different colors:
+- **JARVIS** — calm and steady: smooth spin, consistent breathing, slow aura drift.
+- **FRIDAY** — sharp and quick: faster spin, responsive morph, quick constellation drift.
+- **ULTRON** — erratic and aggressive: jitter factor (`personaJitter`) wobbles rotation and bloom, slow aura drift, dense counter-rotating rings.
+JS adds `personaJitter`/`personaSpeed`/`personaIntensity` modifiers in `animate()` that scale rotation, bloom, and cage wobble per persona. CSS sets persona-specific `animation-duration` on `.aura`, `.constellation`, and `.motes`.
+
+### Re-measured after the pass (Playwright + axe-core, Chromium + Firefox + WebKit)
+
+| Audit | Browsers × Viewports | Result |
+|---|---|---|
+| `axe_multi.py` | Chromium, Firefox, WebKit × 1440×900, 768×1024, 390×844 | axe 0 / touch 0 everywhere; 0 overlaps; hq_clearance 44 (tablet) / 228 (phone); console errors 0 |
+| Unit tests | 80 tests (`test_p1_visual`, `v14`, `v15`, `p0_review`, `holo`, `cinematic`, `energy`, `batch3`, `memory_ext`, `actions`, `test_router_memory`) | 80 / 80 OK |
+
+### Still open (not part of this pass)
+- **Decorative density**: unchanged by design (visual richness is intentional).
+- **Real-device FPS**: unverified (no physical devices available; WebKit covers Safari's engine on Windows).
 

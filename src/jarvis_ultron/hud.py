@@ -227,6 +227,19 @@ _PAGE = """<!doctype html>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
+
+<!-- Edge-anchored telemetry strips: always-visible real-time metrics with
+   mini sparklines. Left strip = system vitals, right strip = voice + link. -->
+<div class="tele-strip tele-left" aria-hidden="true">
+  <div class="tele-row"><span class="tele-label">CPU</span><span class="tele-value" id="telCpu">--</span><canvas class="tele-spark" id="sparkCpu" width="64" height="12" aria-hidden="true"></canvas></div>
+  <div class="tele-row"><span class="tele-label">MEM</span><span class="tele-value" id="telMem">--</span><canvas class="tele-spark" id="sparkMem" width="64" height="12" aria-hidden="true"></canvas></div>
+  <div class="tele-row"><span class="tele-label">DISK</span><span class="tele-value" id="telDisk">--</span><canvas class="tele-spark" id="sparkDisk" width="64" height="12" aria-hidden="true"></canvas></div>
+</div>
+<div class="tele-strip tele-right" aria-hidden="true">
+  <div class="tele-row"><span class="tele-label">VOICE</span><span class="tele-value" id="telVoice">--%</span><canvas class="tele-spark" id="sparkVoice" width="64" height="12" aria-hidden="true"></canvas></div>
+  <div class="tele-row"><span class="tele-label">LINK</span><span class="tele-value" id="telLink">-- MS</span><canvas class="tele-spark" id="sparkLink" width="64" height="12" aria-hidden="true"></canvas></div>
+  <div class="tele-row"><span class="tele-label">FPS</span><span class="tele-value" id="telFps">--</span><canvas class="tele-spark" id="sparkFps" width="64" height="12" aria-hidden="true"></canvas></div>
+</div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>

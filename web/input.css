@@ -195,6 +195,15 @@ body.has-lines .radar { opacity:.3; }
 .hud-meta.right { right:38px; }
 .hud-meta b { width:5px; height:5px; border-radius:50%; background:var(--c); box-shadow:0 0 8px var(--c); }
 .hud-meta span { color:var(--text); }
+/* Edge-anchored telemetry strips: always-visible real-time vitals with mini sparklines. Kept subtle so they never compete with the conversation. */
+.tele-strip { position:fixed; inset:84px 0 92px 0; z-index:3; pointer-events:none; display:flex; flex-direction:column; gap:14px; padding:12px 4px; background:color-mix(in srgb, var(--bg) 60%, transparent); border:1px solid color-mix(in srgb, var(--c) 10%, transparent); border-radius:0 0 0 0; box-shadow:inset 0 0 12px rgba(0,0,0,.35); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); opacity:.65; transition:opacity .2s ease; }
+.tele-strip:hover { opacity:.9; }
+.tele-left { left:38px; right:auto; width:150px; border-left:0; border-radius:0 6px 6px 0; border-right-width:1px; text-align:left; }
+.tele-right { right:270px; left:auto; width:150px; border-right:0; border-radius:6px 0 0 6px; border-left-width:1px; text-align:right; }
+.tele-row { display:flex; align-items:center; gap:8px; width:100%; }
+.tele-label { flex:0 0 auto; font-family:var(--font-mono); font-size:7px; font-weight:600; letter-spacing:.14em; color:var(--muted); white-space:nowrap; min-width:26px; }
+.tele-value { flex:0 0 auto; font-family:var(--font-mono); font-size:9px; font-weight:700; letter-spacing:.04em; color:#eef9ff; white-space:nowrap; min-width:34px; text-align:right; }
+.tele-spark { flex:1 1 auto; min-width:0; height:12px; background:color-mix(in srgb, var(--c) 8%, transparent); border:1px solid color-mix(in srgb, var(--c) 14%, transparent); border-radius:4px; }
 .vignette { position:fixed; inset:0; z-index:1; pointer-events:none;
   background:radial-gradient(ellipse at center,transparent 35%,rgba(3,6,11,.75) 82%); }
 .grain { position:fixed; inset:0; z-index:3; pointer-events:none; opacity:.05; mix-blend-mode:overlay;
@@ -1126,6 +1135,18 @@ body.state-ultron::before { content:""; position:fixed; inset:0; z-index:-1;
   background:radial-gradient(60% 40% at 50% 30%, color-mix(in srgb, #ff453a 12%, transparent), transparent 60%);
   pointer-events:none; }
 
+/* Persona-adaptive motion: aura breathes at persona-appropriate rate,
+   constellations drift faster for FRIDAY, slower for ULTRON. */
+body.state-jarvis .aura { animation-duration:9s; }
+body.state-friday .aura { animation-duration:5s; }
+body.state-ultron .aura { animation-duration:14s; }
+body.state-jarvis .constellation { animation-duration:16s; }
+body.state-friday .constellation { animation-duration:10s; }
+body.state-ultron .constellation { animation-duration:24s; }
+body.state-jarvis .motes i { animation-duration:14s !important; }
+body.state-friday .motes i { animation-duration:9s !important; }
+body.state-ultron .motes i { animation-duration:20s !important; }
+
 /* ---- Tool confirmation modal ---- */
 .modal-overlay[hidden] { display:none; }
 .modal-overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center;
@@ -1591,7 +1612,7 @@ body.focus-mode.has-lines { --orb-size:min(38vh,380px,64vw); --orb-top:23%; }
   .brand span{display:none}
   .brand-mark{width:11px;height:11px;flex-basis:11px;margin-right:6px}
   .hud-frame{display:none}
-  .radar,.constellation,.session-rail,.side-instrument,.motes{display:none}
+  .radar,.constellation,.session-rail,.side-instrument,.motes,.tele-strip{display:none}
   .stage-floor{--horizon:calc(var(--orb-top) + var(--orb-size) * 0.2)}
   .mobile-core{display:grid;place-content:center;position:fixed;z-index:9;left:12px;top:4px;
     width:36px;height:36px;border-radius:50%;border:1px solid var(--c);color:var(--c);
