@@ -220,52 +220,66 @@ _PAGE = """<!doctype html>
   </div>
 </div>
 
-<!-- V18 Phase 2A: Live dashboard widget grid -->
+<!-- V18 Phase 2A: Live dashboard — the ops deck overlay -->
 <div id="dashboard" class="dashboard-grid" role="region" aria-label="Live dashboard" hidden>
-  <div class="dash-head">DASHBOARD // LIVE</div>
+  <div class="dash-head">
+    <p class="dash-title">DASHBOARD <span>// LIVE</span></p>
+    <span class="dash-head-sync" id="dashSync">SYNC --:--:--</span>
+    <button type="button" class="dash-close" id="dashClose" aria-label="Close dashboard">CLOSE</button>
+  </div>
   <div class="dash-row">
-    <!-- Health donuts -->
-    <div class="dash-card dash-health">
-      <div class="dash-card-head">SYSTEM HEALTH</div>
-      <div class="dash-health-ring" id="ringCpu"><span class="dash-ring-val" id="dashCpu">--</span><span class="dash-unit">CPU</span></div>
-      <div class="dash-health-ring" id="ringMem"><span class="dash-ring-val" id="dashMem">--</span><span class="dash-unit">MEM</span></div>
-      <div class="dash-health-ring" id="ringDisk"><span class="dash-ring-val" id="dashDisk">--</span><span class="dash-unit">DISK</span></div>
-    </div>
+    <!-- Health gauges -->
+    <section class="dash-card dash-health" aria-label="System load">
+      <div class="dash-card-head">SYSTEM LOAD</div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringCpu"><span class="dash-ring-val" id="dashCpu">--</span><span class="dash-unit">CPU</span></div>
+        <span class="dash-ring-meta" id="dashCpuMeta">-- CORES</span>
+      </div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringMem"><span class="dash-ring-val" id="dashMem">--</span><span class="dash-unit">MEM</span></div>
+        <span class="dash-ring-meta" id="dashMemMeta">SYSTEM RAM</span>
+      </div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringDisk"><span class="dash-ring-val" id="dashDisk">--</span><span class="dash-unit">DISK</span></div>
+        <span class="dash-ring-meta" id="dashDiskMeta">LOCAL DISK</span>
+      </div>
+    </section>
     <!-- Services strip -->
-    <div class="dash-card dash-services">
+    <section class="dash-card dash-services" aria-label="Managed services">
       <div class="dash-card-head">SERVICES</div>
       <div class="dash-service-list" id="dashServices">
-        <div class="dash-svc-empty">no services</div>
+        <div class="dash-empty">NO MANAGED SERVICES</div>
       </div>
-    </div>
+    </section>
     <!-- Jobs -->
-    <div class="dash-card dash-jobs">
+    <section class="dash-card dash-jobs" aria-label="Scheduled jobs">
       <div class="dash-card-head">ACTIVE JOBS</div>
       <div class="dash-job-list" id="dashJobs">
-        <div class="dash-job-empty">no jobs</div>
+        <div class="dash-empty">NO SCHEDULED JOBS</div>
       </div>
-    </div>
+    </section>
     <!-- Reminders -->
-    <div class="dash-card dash-reminders">
+    <section class="dash-card dash-reminders" aria-label="Pending reminders">
       <div class="dash-card-head">PENDING REMINDERS</div>
       <div class="dash-reminder-list" id="dashReminders">
-        <div class="dash-rem-empty">none</div>
+        <div class="dash-empty">NO PENDING REMINDERS</div>
       </div>
-    </div>
+    </section>
   </div>
   <div class="dash-row dash-row-full">
     <!-- Recent activity -->
-    <div class="dash-card dash-activity">
+    <section class="dash-card dash-activity" aria-label="Recent activity">
       <div class="dash-card-head">RECENT ACTIVITY</div>
       <div class="dash-activity-list" id="dashActivity"></div>
-    </div>
+    </section>
     <!-- Tool risk summary -->
-    <div class="dash-card dash-tools">
+    <section class="dash-card dash-tools" aria-label="Tool registry risk">
       <div class="dash-card-head">TOOL REGISTRY</div>
-      <div class="dash-tool-row"><span>SAFE</span><b id="dashToolsSafe">0</b></div>
-      <div class="dash-tool-row"><span>CONFIRM</span><b id="dashToolsConfirm">0</b></div>
-      <div class="dash-tool-row"><span>DANGER</span><b id="dashToolsDanger">0</b></div>
-    </div>
+      <div class="dash-tool-bar" id="dashToolBar" aria-hidden="true"><i class="tb-safe"></i><i class="tb-confirm"></i><i class="tb-danger"></i></div>
+      <div class="dash-tool-row"><span><i class="dot safe" aria-hidden="true"></i>SAFE</span><b id="dashToolsSafe">0</b></div>
+      <div class="dash-tool-row"><span><i class="dot confirm" aria-hidden="true"></i>CONFIRM</span><b id="dashToolsConfirm">0</b></div>
+      <div class="dash-tool-row"><span><i class="dot danger" aria-hidden="true"></i>DANGER</span><b id="dashToolsDanger">0</b></div>
+    </section>
   </div>
 </div>
 
@@ -717,11 +731,21 @@ def make_server(
             elif self.path == "/api/memory":
                 try:
                     with assistant._lock:
-                        facts = [[k, v] for k, v in assistant.memory.all_facts()]
+                        facts = [[k, v] for k, v in assistant.memory.all_facts()
+                                 if not k.startswith(assistant.memory.SESSION_PREFIX)]
                         pending = assistant.memory.pending_reminders()
                 except Exception:
                     facts, pending = [], []
                 self._json({"facts": facts, "pending": pending})
+            elif self.path == "/api/webhooks":
+                try:
+                    with assistant._lock:
+                        hooks = [{"name": k.split(":", 1)[-1], "url": v}
+                                 for k, v in assistant.memory.all_facts()
+                                 if k.startswith("webhook:") and v]
+                except Exception:
+                    hooks = []
+                self._json({"webhooks": hooks})
             elif self.path == "/api/transcript":
                 try:
                     with assistant._lock:

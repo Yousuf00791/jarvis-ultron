@@ -192,6 +192,7 @@ class MemoryStore:
         cur = self._conn.execute("DELETE FROM facts WHERE key = ?", (self._norm(key),))
         if self._fts:
             self._conn.execute("DELETE FROM facts_fts WHERE key = ?", (self._norm(key),))
+        self._conn.execute("DELETE FROM vectors WHERE key = ?", (self._norm(key),))
         self._conn.commit()
         return cur.rowcount > 0
 
@@ -364,6 +365,15 @@ class MemoryStore:
         name = name.strip()
         if not name:
             raise ValueError("session name required")
+        # A snapshot is stored in the same fact table it captures, so never let
+        # one embed another session row (or itself): that nests without bound.
+        if isinstance(snapshot, dict) and isinstance(snapshot.get("facts"), list):
+            snapshot = dict(snapshot)
+            snapshot["facts"] = [
+                f for f in snapshot["facts"]
+                if not (isinstance(f, (list, tuple)) and f
+                        and str(f[0]).startswith(self.SESSION_PREFIX))
+            ]
         self.remember(self.SESSION_PREFIX + name, _json.dumps(snapshot))
 
     def load_session(self, name: str) -> dict | None:

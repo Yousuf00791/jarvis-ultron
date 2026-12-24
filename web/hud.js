@@ -1199,6 +1199,9 @@ function updateOrbState(d) {
   }
 }
 
+/* Name of the service whose detail drawer is open; toggles refresh it in place. */
+let currentService = null;
+
 async function openServiceDrawer(name) {
   const drawer = document.getElementById('serviceDrawer');
   const content = document.getElementById('svcDrawerContent');
@@ -1644,7 +1647,7 @@ let dashboardCache = null;
 async function refreshDashboard() {
   const d = await fetchJson('/api/dashboard', {}, 5000).catch(() => ({}));
   dashboardCache = d;
-  paintDashboardHealth(d.health || {});
+  paintDashboardHealth(d.health || {}, d);
   paintDashboardServices(d.services || {});
   paintDashboardJobs(d.jobs || {});
   paintDashboardReminders(d.reminders || {});
@@ -1653,26 +1656,38 @@ async function refreshDashboard() {
   updateOrbState(d);
 }
 
-function paintDashboardHealth(h) {
+/* System load gauges: a conic sweep from 12 o'clock with a rounded, honest value.
+   The sweep is driven by --sweep/--ring-color so the track always stays visible. */
+function paintDashboardHealth(h, payload) {
   const setRing = (id, pct, label) => {
     const ring = document.getElementById(id);
     const val = document.getElementById(label);
     if (!ring || !val) return;
-    const p = Math.max(0, Math.min(100, Number(pct) || 0));
-    ring.style.setProperty('--pct', p + '%');
-    ring.setAttribute('data-level', p);
+    const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    ring.style.setProperty('--sweep', (p * 3.6).toFixed(1) + 'deg');
+    ring.style.setProperty('--ring-color', p >= 90 ? 'var(--color-ultron)' : p >= 70 ? 'var(--color-friday)' : 'var(--c)');
+    ring.setAttribute('data-level', String(p));
     val.textContent = p + '%';
-    const deg = Math.round(360 * p / 100);
-    ring.style.background = 'conic-gradient(color-mix(in srgb, var(--c) 14%, transparent) 0deg 360deg, ' +
-      (p > 70 ? 'var(--color-ultron)' : p > 40 ? 'var(--color-friday)' : 'var(--c)') + ' 0deg ' + deg + 'deg)';
   };
   setRing('ringCpu', h.cpu_percent || 0, 'dashCpu');
   setRing('ringMem', h.memory_percent || 0, 'dashMem');
   setRing('ringDisk', h.disk_percent || 0, 'dashDisk');
-  const linkEl = document.getElementById('hqLink');
-  if (linkEl) {
-    linkEl.textContent = h.link_up ? 'OK' : 'DOWN';
-    linkEl.className = 'hq-value ' + (h.link_up ? 'ok' : 'danger');
+  const cpuMeta = document.getElementById('dashCpuMeta');
+  if (cpuMeta) cpuMeta.textContent = (h.cpu_cores || 0) + ' CORES';
+  const memMeta = document.getElementById('dashMemMeta');
+  if (memMeta) memMeta.textContent = 'OF SYSTEM RAM';
+  const diskMeta = document.getElementById('dashDiskMeta');
+  if (diskMeta) {
+    const used = Number(h.disk_used_gb) || 0;
+    const total = Number(h.disk_total_gb) || 0;
+    diskMeta.textContent = total ? used.toFixed(0) + ' / ' + total.toFixed(0) + ' GB' : 'LOCAL DISK';
+  }
+  const sync = document.getElementById('dashSync');
+  if (sync) {
+    const ts = payload && payload.ts ? new Date(payload.ts * 1000) : new Date();
+    const stamp = ts.toLocaleTimeString('en-US', { hour12: false });
+    sync.textContent = 'SYNC ' + stamp + ' \u00b7 LINK ' + (h.link_up ? 'OK' : 'DOWN');
+    sync.classList.toggle('down', !h.link_up);
   }
 }
 
@@ -1681,17 +1696,18 @@ function paintDashboardServices(s) {
   if (!list) return;
   const items = s.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-svc-empty">no services</div>';
+    list.innerHTML = '<div class="dash-empty">NO MANAGED SERVICES</div>';
     return;
   }
   list.innerHTML = items.map(svc => {
     const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'danger' : 'warn';
-    return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')" ' +
-      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + svc.name.replace(/'/g, "\\'") + '\')}" ' +
-      'title="' + (svc.description || '') + '">' +
+    const name = escapeHtml(String(svc.name || ''));
+    const arg = escapeAttr(String(svc.name || ''));
+    return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + arg + '\')" ' +
+      'title="' + escapeAttr(String(svc.description || 'open service detail')) + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
-      '<span class="dash-svc-name">' + svc.name + '</span>' +
-      '<span class="dash-svc-status">' + svc.status + '</span>' +
+      '<span class="dash-svc-name">' + name + '</span>' +
+      '<span class="dash-svc-status ' + cls + '">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
       '</button>';
   }).join('');
 }
@@ -1701,13 +1717,13 @@ function paintDashboardJobs(j) {
   if (!list) return;
   const items = j.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-job-empty">no jobs</div>';
+    list.innerHTML = '<div class="dash-empty">NO SCHEDULED JOBS</div>';
     return;
   }
   list.innerHTML = items.map(job => {
     return '<div class="dash-job-item">' +
-      '<span class="dash-job-name">' + (job.name || 'job') + '</span>' +
-      '<span class="dash-job-interval">' + (job.interval_minutes || 0) + 'm</span>' +
+      '<span class="dash-job-name">' + escapeHtml(String(job.name || 'job')) + '</span>' +
+      '<span class="dash-job-interval">' + (Number(job.interval_minutes) || 0) + 'm</span>' +
       '</div>';
   }).join('');
 }
@@ -1717,13 +1733,14 @@ function paintDashboardReminders(r) {
   if (!list) return;
   const items = r.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-rem-empty">none</div>';
+    list.innerHTML = '<div class="dash-empty">NO PENDING REMINDERS</div>';
     return;
   }
   list.innerHTML = items.map(rem => {
+    const due = String(rem.due_at || '').replace('T', ' ').slice(5, 16);
     return '<div class="dash-rem-item">' +
-      '<span class="dash-rem-text">' + (rem.message || rem.text || 'reminder') + '</span>' +
-      '<span class="dash-rem-time">' + (rem.due_at || '') + '</span>' +
+      '<span class="dash-rem-text">' + escapeHtml(String(rem.message || rem.text || 'reminder')) + '</span>' +
+      '<span class="dash-rem-time">' + escapeHtml(due) + '</span>' +
       '</div>';
   }).join('');
 }
@@ -1732,18 +1749,17 @@ function paintDashboardActivity(events) {
   const list = document.getElementById('dashActivity');
   if (!list) return;
   if (!events.length) {
-    list.innerHTML = '<div class="dash-activity-item"><span class="dash-activity-ts">--:--:--</span>' +
-      '<span class="dash-activity-kind">sys</span><span class="dash-activity-msg">idle</span></div>';
+    list.innerHTML = '<div class="dash-empty">NO RECENT ACTIVITY</div>';
     return;
   }
-  const now = Date.now();
   list.innerHTML = events.slice().reverse().map(ev => {
     const ts = new Date(ev.ts * 1000).toLocaleTimeString('en-US', { hour12: false }).slice(0, 8);
-    const cls = 'k-' + (ev.kind || 'sys');
+    const kind = String(ev.kind || 'sys');
+    const cls = 'k-' + kind.replace(/[^a-z]/gi, '');
     return '<div class="dash-activity-item ' + cls + '">' +
       '<span class="dash-activity-ts">' + ts + '</span>' +
-      '<span class="dash-activity-kind">' + (ev.kind || 'sys') + '</span>' +
-      '<span class="dash-activity-msg">' + (ev.message || '') + '</span>' +
+      '<span class="dash-activity-kind">' + escapeHtml(kind) + '</span>' +
+      '<span class="dash-activity-msg">' + escapeHtml(String(ev.message || '')) + '</span>' +
       '</div>';
   }).join('');
 }
@@ -1752,9 +1768,20 @@ function paintDashboardTools(t) {
   const safe = document.getElementById('dashToolsSafe');
   const confirm = document.getElementById('dashToolsConfirm');
   const danger = document.getElementById('dashToolsDanger');
-  if (safe) safe.textContent = t.total || 0;
-  if (confirm) confirm.textContent = t.confirm || 0;
-  if (danger) danger.textContent = t.dangerous || 0;
+  const total = Number(t.total) || 0;
+  const c = Number(t.confirm) || 0;
+  const d = Number(t.dangerous) || 0;
+  const s = Math.max(0, total - c - d);
+  if (safe) safe.textContent = s;
+  if (confirm) confirm.textContent = c;
+  if (danger) danger.textContent = d;
+  const bar = document.getElementById('dashToolBar');
+  if (bar) {
+    const pct = n => (total ? (n / total) * 100 : 0).toFixed(1) + '%';
+    bar.style.setProperty('--safe', pct(s));
+    bar.style.setProperty('--confirm', pct(c));
+    bar.style.setProperty('--danger', pct(d));
+  }
 }
 
 function toast(kind, message, duration = 4000) {
@@ -2225,7 +2252,9 @@ const focusBtn = document.getElementById('focusBtn');
 async function renderMemory() {
   const d = await fetchJson('/api/memory', {}, 6000).catch(() => null);
   if (!d || !memList) return;
-  const facts = d.facts || [];
+  /* Session snapshots live in the fact table but are not teachable facts:
+     keep them out of the store list (they stay reachable via /sessions). */
+  const facts = (d.facts || []).filter(f => !String(f[0]).startsWith('session:'));
   const pending = d.pending || [];
   if (memCount) {
     memCount.textContent = facts.length + ' FACTS · ' + pending.length + ' PENDING';
@@ -2313,7 +2342,7 @@ function focusPanel(id) {
 
 function setMemory(open) {
   if (!memDrawer || !memBtn) return;
-  if (open) { setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(memBtn); playToggle(); }
+  if (open) { setLegend(false); setTools(false); setLogs(false); setPalette(false); setDashboard(false); rememberOpener(memBtn); playToggle(); }
   const was = memDrawer.classList.contains('open');
   memDrawer.classList.toggle('open', open);
   memBtn.setAttribute('aria-expanded', String(open));
@@ -2406,7 +2435,7 @@ function rescheduleReminder(r, li) {
 
 function setLegend(open) {
   if (!keysOverlay || !keysBtn) return;
-  if (open) { setMemory(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(keysBtn); }
+  if (open) { setMemory(false); setTools(false); setLogs(false); setPalette(false); setDashboard(false); rememberOpener(keysBtn); }
   const was = keysOverlay.classList.contains('open');
   keysOverlay.classList.toggle('open', open);
   keysBtn.setAttribute('aria-expanded', String(open));
@@ -2520,21 +2549,27 @@ const keysClose = document.getElementById('keysClose');
 keysClose && (keysClose.onclick = () => setLegend(false));
 focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
 
-/* ---- Dashboard toggle ---- */
+/* ---- Dashboard toggle: the ops deck is a stage-level overlay ---- */
 const dashBtn = document.getElementById('dashBtn');
 const dashGrid = document.getElementById('dashboard');
-dashBtn && dashGrid && (dashBtn.onclick = () => {
-  const isHidden = dashGrid.hasAttribute('hidden');
-  if (isHidden) {
-    dashGrid.removeAttribute('hidden');
-    dashBtn.setAttribute('aria-expanded', 'true');
-    dashBtn.setAttribute('aria-pressed', 'true');
-  } else {
-    dashGrid.setAttribute('hidden', '');
-    dashBtn.setAttribute('aria-expanded', 'false');
-    dashBtn.setAttribute('aria-pressed', 'false');
+const dashClose = document.getElementById('dashClose');
+function setDashboard(open) {
+  if (!dashBtn || !dashGrid) return;
+  if (open && !dashGrid.hasAttribute('hidden')) return;
+  if (open) closeOverlays();    /* one overlay at a time */
+  dashGrid.toggleAttribute('hidden', !open);
+  dashBtn.setAttribute('aria-expanded', String(open));
+  dashBtn.setAttribute('aria-pressed', String(open));
+  document.body.classList.toggle('dash-open', open);
+  if (open) {
+    refreshDashboard();         /* paint fresh numbers before the deck is read */
+    focusPanel('dashClose');
+  } else if (dashGrid.contains(document.activeElement)) {
+    dashBtn.focus({ preventScroll: true });
   }
-});
+}
+dashBtn && dashGrid && (dashBtn.onclick = () => setDashboard(dashGrid.hasAttribute('hidden')));
+dashClose && (dashClose.onclick = () => setDashboard(false));
 
 /* ---- Tool registry: every action the assistant can actually take ---- */
 const toolsBtn = document.getElementById('toolsBtn');
@@ -2604,7 +2639,7 @@ async function renderTools() {
 
 function setTools(open) {
   if (!toolsDrawer || !toolsBtn) return;
-  if (open) { setMemory(false); setLegend(false); setLogs(false); setPalette(false); rememberOpener(toolsBtn); playToggle(); }
+  if (open) { setMemory(false); setLegend(false); setLogs(false); setPalette(false); setDashboard(false); rememberOpener(toolsBtn); playToggle(); }
   const was = toolsDrawer.classList.contains('open');
   toolsDrawer.classList.toggle('open', open);
   toolsBtn.setAttribute('aria-expanded', String(open));
@@ -2688,7 +2723,7 @@ function renderLogs() {
 
 function setLogs(open, opener) {
   if (!logDrawer || !logBtn) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); rememberOpener(opener || logBtn); playToggle(); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); setDashboard(false); rememberOpener(opener || logBtn); playToggle(); }
   const was = logDrawer.classList.contains('open');
   logDrawer.classList.toggle('open', open);
   logBtn.setAttribute('aria-expanded', String(open));
@@ -2778,7 +2813,7 @@ function renderNotifications() {
 
 function setNotify(open) {
   if (!notifyDrawer || !notifyBtn) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setPalette(false); rememberOpener(notifyBtn); playToggle(); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setPalette(false); setDashboard(false); rememberOpener(notifyBtn); playToggle(); }
   const was = notifyDrawer.classList.contains('open');
   notifyDrawer.classList.toggle('open', open);
   notifyBtn.setAttribute('aria-expanded', String(open));
@@ -3249,19 +3284,33 @@ function palScore(query, hay) {
   const tokens = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!tokens.length) return 1;
   const t = String(hay || '').toLowerCase();
+  /* A word start is index 0 or any index after a non-alphanumeric separator. */
+  const startsWord = i => i === 0 || !/[a-z0-9]/.test(t.charAt(i - 1));
   let score = 0;
   for (const tok of tokens) {
     const at = t.indexOf(tok);
-    if (at >= 0) { score += 100 - Math.min(60, at); continue; }
-    let pos = 0;
-    let gaps = 0;
-    for (const ch of tok) {
-      const i = t.indexOf(ch, pos);
+    if (at >= 0) {
+      const boundary = startsWord(at);
+      score += (boundary ? 100 : 68) - Math.min(boundary ? 40 : 24, at * 0.35);
+      continue;
+    }
+    /* Abbreviations only for 3+ char tokens, anchored on a word start and
+       with a tight gap budget - a short query must never match by accident. */
+    if (tok.length < 3) return 0;
+    let start = -1;
+    for (let i = t.indexOf(tok[0]); i >= 0; i = t.indexOf(tok[0], i + 1)) {
+      if (startsWord(i)) { start = i; break; }
+    }
+    if (start < 0) return 0;
+    let pos = start + 1, gaps = 0;
+    for (let k = 1; k < tok.length; k++) {
+      const i = t.indexOf(tok[k], pos);
       if (i < 0) return 0;
       gaps += i - pos;
       pos = i + 1;
     }
-    score += Math.max(1, 40 - Math.min(35, gaps));
+    if (gaps > 6) return 0;
+    score += Math.max(12, 36 - gaps * 2);
   }
   return score;
 }
@@ -3320,47 +3369,47 @@ function renderPalette(query) {
   groups.push({ label: 'DIRECTIVES', items: directives });
   groups.push({ label: 'PERSONAS', items: personas });
   if (recents.length) groups.push({ label: 'RECENT', items: recents });
-  if (macroCache.length) groups.push({ label: 'MACROS', items: macroCache.map(m => ({
+  if (macroCache.length) groups.push({ label: 'MACROS', items: scoreSort(macroCache.map(m => ({
     type: 'macro', tag: 'MACRO', title: m.name, desc: 'saved directive', text: m.text,
     key: '\u21B5', hay: m.name + ' ' + m.text,
-  })) });
-  if (toolCache.length) groups.push({ label: 'TOOLS', items: toolCache.map(t => ({
+  }))) });
+  if (toolCache.length) groups.push({ label: 'TOOLS', items: scoreSort(toolCache.map(t => ({
     type: 'tool', tag: t.risk.toUpperCase(), title: t.name, desc: t.description || 'registered tool',
     text: t.name, key: '\u21B5', hay: t.name + ' ' + t.description,
-  })) });
+  }))) });
   const sessionCache = window.__sessionCache || [];
-  if (sessionCache.length) groups.push({ label: 'SESSIONS', items: sessionCache.map(s => ({
+  if (sessionCache.length) groups.push({ label: 'SESSIONS', items: scoreSort(sessionCache.map(s => ({
     type: 'session', tag: 'SESS', title: s.name, desc: 'session snapshot',
     text: s.name, key: '\u21B5', hay: s.name,
-  })) });
-  if (modelCache.length) groups.push({ label: 'MODELS', items: modelCache.map(m => ({
+  }))) });
+  if (modelCache.length) groups.push({ label: 'MODELS', items: scoreSort(modelCache.map(m => ({
     type: 'model', tag: 'MODEL', title: m, desc: m === currentModel ? 'active model' : 'switch model',
     text: m, key: '\u21B5', hay: m + ' model',
-  })) });
-  if (pluginCache.length) groups.push({ label: 'PLUGINS', items: pluginCache.map(p => ({
+  }))) });
+  if (pluginCache.length) groups.push({ label: 'PLUGINS', items: scoreSort(pluginCache.map(p => ({
     type: 'plugin', tag: p.enabled ? 'ON' : 'OFF', title: p.name, desc: p.enabled ? 'enabled' : 'disabled',
     text: p.name, key: '\u21B5', hay: p.name + ' plugin',
-  })) });
-  if (webhookCache.length) groups.push({ label: 'WEBHOOKS', items: webhookCache.map(w => ({
+  }))) });
+  if (webhookCache.length) groups.push({ label: 'WEBHOOKS', items: scoreSort(webhookCache.map(w => ({
     type: 'webhook', tag: 'HOOK', title: w.url, desc: 'webhook endpoint',
     text: w.url, key: '\u21B5', hay: w.url,
-  })) });
-  if (jobCache.length) groups.push({ label: 'JOBS', items: jobCache.map(j => ({
+  }))) });
+  if (jobCache.length) groups.push({ label: 'JOBS', items: scoreSort(jobCache.map(j => ({
     type: 'job', tag: 'JOB', title: j.name, desc: j.query + ' every ' + j.interval_minutes + 'm',
     text: j.name, key: '\u21B5', hay: j.name + ' ' + j.query,
-  })) });
-  if (serviceCache.length) groups.push({ label: 'SERVICES', items: serviceCache.map(s => ({
+  }))) });
+  if (serviceCache.length) groups.push({ label: 'SERVICES', items: scoreSort(serviceCache.map(s => ({
     type: 'service', tag: s.status.toUpperCase(), title: s.name, desc: s.description || 'managed service',
     text: s.name, key: '\u21B5', hay: s.name + ' ' + s.status,
-  })) });
-  if (agentCache.length) groups.push({ label: 'AGENTS', items: agentCache.map(a => ({
+  }))) });
+  if (agentCache.length) groups.push({ label: 'AGENTS', items: scoreSort(agentCache.map(a => ({
     type: 'agent', tag: a.name.toUpperCase(), title: a.name, desc: a.description || 'specialist agent',
     text: a.name, key: '\u21B5', hay: a.name + ' ' + (a.description || ''),
-  })) });
-  if (workflowCache.length) groups.push({ label: 'WORKFLOWS', items: workflowCache.map(w => ({
+  }))) });
+  if (workflowCache.length) groups.push({ label: 'WORKFLOWS', items: scoreSort(workflowCache.map(w => ({
     type: 'workflow', tag: 'WF', title: w.name, desc: w.description,
     text: w.name, key: '\u21B5', hay: w.name + ' ' + (w.description || ''),
-  })) });
+  }))) });
   if (runItems.length && (slashed || prefixHit)) groups.push({ label: 'DIRECTIVE', items: runItems });
 
   palItems = [];
@@ -3421,7 +3470,9 @@ function renderPalette(query) {
   palIdx = 0;
   paintPaletteSelection();
   if (paletteQuery) paletteQuery.textContent = q ? 'QUERY // ' + raw.toUpperCase().slice(0, 34) : 'FULL REGISTER';
-  if (paletteMeta) paletteMeta.textContent = palItems.length + (palItems.length === 1 ? ' MATCH' : ' MATCHES') + ' // ENTER';
+  if (paletteMeta) paletteMeta.textContent = palItems.length
+    ? palItems.length + ' SHOWN // ENTER'
+    : 'NO MATCHES // ESC';
 }
 
 function movePalette(delta) {
@@ -3486,7 +3537,8 @@ async function loadSession(name) {
       renderRecent();
     }
     if (s.facts) {
-      s.facts.forEach(f => {
+      /* Snapshots never replay session rows; older snapshots may still carry them. */
+      s.facts.filter(f => !String(f[0]).startsWith('session:')).forEach(f => {
         fetchJson('/api/remember', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: f[0], value: f[1] }),
@@ -3774,7 +3826,7 @@ toolConfirmOverlay && toolConfirmOverlay.addEventListener('click', e => {
 
 function setPalette(open) {
   if (!paletteOverlay || !paletteInput) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); rememberOpener(paletteBtn || msgInput); }
+  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setDashboard(false); rememberOpener(paletteBtn || msgInput); }
   const was = paletteOverlay.classList.contains('open');
   if (open) {
     refreshMacros();
@@ -3988,6 +4040,7 @@ function closeOverlays() {
   setLogs(false);
   setPalette(false);
   setNotify(false);
+  setDashboard(false);
   closeServiceDrawer();
   closeAgentDrawer();
   closeWorkflowDrawer();
@@ -4340,7 +4393,10 @@ setInterval(refreshWorkflowHistory, 5000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {
-  const facts = (await fetchJson('/api/memory', {}, 5000).catch(() => null))?.facts || [];
+  /* Snapshot excludes session:* rows: the snapshot is itself stored as one,
+     so capturing it would nest the previous snapshot inside the next forever. */
+  const mem = await fetchJson('/api/memory', {}, 5000).catch(() => null);
+  const facts = (mem?.facts || []).filter(f => !String(f[0]).startsWith('session:'));
   const reminders = (await fetchJson('/api/reminders', {}, 5000).catch(() => null))?.pending || [];
   const snapshot = {
     facts,
@@ -4385,10 +4441,12 @@ function queueCommand(text) {
   });
 }
 
-/* Override sendChat to queue when offline */
+/* Override sendChat to queue only when the browser is genuinely offline and
+   the service worker is in control. First visits (no controller yet) and
+   online sessions always reach /api/chat through the real sender. */
 const _sendChatOrig = sendChat;
 sendChat = function() {
-  if (!navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) {
+  if (navigator.onLine === false && navigator.serviceWorker && navigator.serviceWorker.controller) {
     const input = document.getElementById('msg');
     const text = input.value.trim();
     if (text) {

@@ -593,3 +593,114 @@ was re-measured; nothing here is a screenshot guess.
 - **Not verified**: Firefox/Safari, real-device FPS (software WebGL reports ~30–45fps), and the
   rate-limiter LOW items (`time.time()` → `monotonic()`, unbounded `_buckets`, non-atomic append,
   `retry_after`).
+
+---
+
+## 12. Second pass — overlay tour: defects found & fixed (2026-12-24)
+
+A tour of every overlay and state (idle, chat, palette, memory, dashboard, service drawer, reduced
+motion, first visit) exposed defects the first pass missed. All were reproduced in Chrome via
+Playwright and re-measured after the fix.
+
+### What was wrong (evidence before)
+
+| Defect | Evidence |
+|---|---|
+| Service drawer crashed on open | `currentService` was assigned without a declaration in an ES-module (strict mode) → `ReferenceError` on every open; drawer stayed closed/empty |
+| Dashboard was not a surface | `.dashboard-grid` was a transparent layout inside the page flow, hidden entirely under `body.motion-paused`; at 1440×900 it collided with the header/health chips, cards ran into the composer at 800×482 and 1024×768; health rings showed raw floats / empty gradients; services, jobs, reminders, activity and tool counts were unescaped and had placeholder dashes |
+| Palette query "mo" matched almost everything | 84 of 118 entries shown — subsequence fuzzy matching was applied to every hi/bye comparison, and only DIRECTIVES were scored/sorted; footer claimed "MATCHES" with no filtering |
+| Dashboard open fired a 404 every time | `load_webhooks()` did `GET /api/webhooks`; the server only had a `POST` branch → console error on each open |
+| Memory store poisoned by autosave | `autoSaveSession()` snapshotted **all** facts, including the previous `session:autosave` row, so every 2-minute save nested the old snapshot inside the new one (rows of 21,697 and 41,936 chars); `renderMemory`, `/api/memory` and `/api/session/load` replayed them. `forget()` also left orphan `vectors` rows |
+| First-visit chat was swallowed | The offline override queued `sendChat` whenever `navigator.serviceWorker.controller` was missing — true on every first load — so Enter never reached `/api/chat` and replies never appeared |
+| Overlay chaining | Opening memory / keys / tools / logs / notify / palette over the deck left `body.dash-open` on and the deck visible underneath |
+| Type floor not fully reached | 3 visible 9px nodes at 1440×900: `.hq-chip-status` ×2 ("offline") and `.session-grid dd small` ("MS"); `.head-meta` was 9px in base CSS |
+
+### What changed
+
+- **Dashboard → ops deck**: `#dashboard` is now a real overlay panel (own near-opaque background,
+  blur, border, radius, shadow, `pointer-events:auto`) anchored `top:128px; bottom:92px`,
+  `width:min(1280px, 100vw − 96px)`, centred, `overflow-y:auto`. 12-column grid using
+  `display:contents` rows: health 5 / services 4 / jobs 3 / reminders 3 / activity 6 / tools 3
+  (≤1100px: 6 columns; ≤700px: 1 column). While open, `body.dash-open` hides the HUD chrome the deck
+  would cover (quick/macro chips, health quadrant, rails, callouts, orbit caption, reminders,
+  conversation head and transcript, notice); the composer stays usable.
+  Title "DASHBOARD // LIVE", live `SYNC hh:mm:ss · LINK OK`, `aria-expanded` / `aria-pressed`,
+  `#dashBtn[aria-expanded="true"]` tinted active instead of the shared solid `aria-expanded` fill,
+  focus moves to the close button on open and returns to `#dashBtn` on close. `body.motion-paused`
+  now only stops the card entry animation — reduced-motion users can open the deck.
+- **Health card**: three conic-gradient rings (76px, flex value + unit over the hole) driven by the
+  real `/api/dashboard` payload: rounded `%`, `dashCpuMeta` (cores / temp), `dashMemMeta`
+  (%), `dashDiskMeta` (used / total GB), `dashSync` from `payload.ts * 1000` and `link_up`
+  (`.down` state). Removed the duplicate `#hqLink` writer (owned by `paintHealthQuadrant`).
+- **Services / jobs / reminders / activity / tools**: all values escaped (`escapeHtml` / `escapeAttr`),
+  `.dash-empty` placeholders ("NO SCHEDULED JOBS", "NO PENDING REMINDERS", …), service rows are
+  44px buttons that open the service drawer; tool bar computes `safe = total − confirm − dangerous`
+  (33 → 22 safe, 9 ask, 2 risk) as `--safe/--confirm/--danger` widths.
+- **Service drawer fix**: `let currentService = null;` declared before `openServiceDrawer`; the
+  drawer now opens from a deck service row with full detail (status, PID, uptime, restarts,
+  interval, last check, error) and START / RESTART / CLOSE actions.
+- **Palette**: new `palScore` — word-boundary-aware substring hits (100 at a word start, 68
+  mid-word, position-penalised) and fuzzy subsequence only for tokens ≥3 chars, anchored at a word
+  start, total gap budget ≤6; 1–2 char tokens are substring-only. Every group (macros, tools,
+  sessions, models, plugins, webhooks, jobs, services, agents, workflows) is scored and sorted.
+  Footer now reads honestly: `N SHOWN // ENTER` or `NO MATCHES // ESC`.
+  `"mo"` → **12** shown (DIRECTIVES 04: `/motion` `/focus` `/memory` `/status`; TOOLS 03:
+  `morning_brief`, `memory_search`, `system_info`; MODELS 02; PLUGINS 02; the typed directive).
+- **Webhooks**: added `GET /api/webhooks` returning `{"webhooks": [{name, url}]}` from `webhook:*`
+  facts, so `load_webhooks()` no longer 404s.
+- **Session autosave (defense in depth)**:
+  - `autoSaveSession()` excludes `session:*` facts from the snapshot; `loadSession()` filters
+    `session:*` rows out of old snapshots before replaying.
+  - `renderMemory()` hides `session:*` rows; `/api/memory` filters `SESSION_PREFIX`.
+  - `MemoryStore.save_session()` strips `session:*` keys from `snapshot["facts"]`.
+  - `MemoryStore.forget()` also deletes the matching `vectors` row.
+  - Local databases cleaned: removed `session:autosave` (plus `session:test_session` from
+    `live.db`) from `facts`, `facts_fts` and `vectors` — `jarvis_ultron.db` 1 → 0 facts,
+    `live.db` 6 → 4 facts / 7 → 5 vectors. Memory drawer now shows `0 FACTS · 0 PENDING` with the
+    "NO STORED FACTS" empty state.
+- **Offline send**: the PWA override queues only when `navigator.onLine === false` **and** a
+  `navigator.serviceWorker.controller` exists; otherwise it calls the original `sendChat`.
+  First-visit and unsupported-browser sessions reach `/api/chat` normally. All test-locked strings
+  (`queueCommand`, `sendChat =`, `serviceWorker`, `_sendChatOrig`, `QUEUE_COMMAND`,
+  `OFFLINE QUEUE FLUSHED`) are preserved.
+- **Overlay exclusion**: `setMemory`, `setLegend`, `setTools`, `setLogs`, `setNotify` and
+  `setPalette` each call `setDashboard(false)` on open; `closeOverlays()` includes
+  `setDashboard(false)`; Escape closes deck, service drawer and drawers together.
+- **Type floor**: `.head-meta` (base + desktop media), `.hq-chip-status` / `.hq-chip-empty`,
+  `.session-grid dd small`, `.session-log li`, `.recent-list button` raised to 10px in the desktop
+  block. At 1440×900 the idle HUD now has **0** visible text nodes below 10px (10, 11, 12, 14,
+  18px; buttons: 22 × 10px, 8 × 12px, 3 × 11px, 1 × 15px, 31 at 4px radius, 0 at 0px).
+
+### Re-measured after the second pass (Playwright + axe-core, real Chrome)
+
+| Check | Result |
+|---|---|
+| Deck at 1440×900 | box x80 y128 w1280 h680 (bottom 808, composer top ≥825), 6 cards, **0** card overlaps, **0** axe, **0** sub-10px text, **0** targets < 44px |
+| Deck at 1280×720 / 1024×768 / 800×482 | **0** overlaps, **0** axe, **0** sub-10px text, **0** targets < 44px each |
+| Reduced motion (`prefers-reduced-motion`) | deck opens (`hidden=false`, `display:grid`, `motionPaused=true`, 6 cards), 0 page errors |
+| Escape from service drawer | `dashHidden=true`, `dashOpen=false`, `svcOpen=false`; focus returns to `#dashBtn` |
+| Deck → memory drawer | `dashHidden=true`, `dashOpen=false`, `memOpen=true` |
+| Chat (first visit, no SW controller) | 1 YOU + 1 AI reply in transcript, input re-enabled, no notice |
+| Palette "mo" | 12 shown (was 84), footer `12 SHOWN // ENTER`, empty-query behavior unchanged |
+| Memory drawer | `0 FACTS · 0 PENDING`, 0 `session:*` rows |
+| Console (load, chat, palette, memory, deck, service drawer) | only `POST /api/tts` 503 under the mock brain (no TTS engine) — **no 404, no page errors** |
+| `desktop_audit.py` — 800×482, 1024×768, 1280×720, 1366×768, 1440×900, 1920×1080 | 0 block overlaps, 0 axe, 0 touch failures, 0 offscreen at every viewport |
+| `axe_touch.py` — 800×482, 1280×720, 1440×900, 768×1024, 390×844 | axe 0 / touch 0 everywhere; tablet 1 overlap, phone 5 overlaps (pre-existing, deferred) |
+| Unit tests | **74 / 74 OK** (`test_p1_visual`, `v14`, `v15`, `p0_review`, `holo`, `cinematic`, `energy`, `batch3`, `memory_ext`, `actions`) |
+
+### Still open / deliberately deferred (carried forward)
+
+- **≤700px mobile pass** (out of scope for the desktop pass): same collision set as before
+  (`.head-tools × .mode-rail`, `.quick-chips × .health-quadrant`, `.health-quadrant ×
+  .mobile-instruments` 12px at 390×844). Not regressed; needs its own layout.
+- **768×1024 tablet**: health card still grazes the conversation by 3px during the entrance
+  animation only.
+- **Duplicate controls are test-locked**: `chipPalette` / `chipMotion` still appear alongside the
+  head-tool PALETTE and bottom-bar MOTION.
+- **Decorative density**: unchanged by design.
+- **`POST /api/tts` 503** under the mock brain is logged by the browser as a failed resource on
+  every spoken reply; it is the backend correctly reporting no TTS engine, not a HUD error.
+- **`router.py` "what do you remember"** still enumerates raw facts without a `session:` filter
+  (sanitized writes mean no new session rows exist; only an issue if an old DB is reused without
+  cleanup).
+- **Rate-limiter LOW items** and **Firefox/Safari/real-device FPS** remain unverified.
