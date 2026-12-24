@@ -2882,3 +2882,329 @@ body.state-jarvis .stark-reticle { opacity: 0.7; }
   opacity: 0.65;
   margin-left: 1px;
 }
+/* ======================================================================
+   STARK COMMAND CENTER v2 â€” CSS-only layout redesign
+   Repositions existing DOM elements into an orb-centered radial command
+   architecture without changing any HTML. All additive.
+   ====================================================================== */
+
+/* â”€â”€ Stark-hud overlay: full-screen command deck â”€â”€ */
+/* Already display:none by default; toggle via âš¡ button. When visible,
+   everything inside becomes the Stark command center. */
+#stark-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+/* â”€â”€ Left instrument rail: mode-rail + session-rail â”€â”€ */
+.mode-rail {
+  position: fixed !important;
+  z-index: 21 !important;
+  left: 0 !important;
+  top: 120px !important;
+  bottom: auto !important;
+  width: 150px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding: 16px 12px !important;
+  pointer-events: auto !important;
+  background:
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--c) 6%, transparent) 0%,
+      transparent 60%) !important;
+  border-right: 1px solid color-mix(in srgb, var(--c) 18%, transparent) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  backdrop-filter: blur(16px) saturate(1.3) !important;
+}
+.mode-rail .rail-label {
+  font-family: var(--font-display) !important;
+  font-size: 8px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.28em !important;
+  color: var(--c) !important;
+  text-transform: uppercase !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--c) 24%, transparent) !important;
+  padding-bottom: 6px !important;
+  margin-bottom: 4px !important;
+}
+.mode-rail .rail-label::before {
+  content: "" !important;
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  background: var(--c) !important;
+  box-shadow: 0 0 8px var(--c) !important;
+  display: inline-block !important;
+  margin-right: 6px !important;
+}
+.session-rail {
+  position: fixed !important;
+  z-index: 21 !important;
+  left: 0 !important;
+  top: 300px !important;
+  bottom: 100px !important;
+  width: 150px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding: 16px 12px !important;
+  pointer-events: auto !important;
+  background: transparent !important;
+  border-right: none !important;
+  overflow-y: auto !important;
+}
+
+/* â”€â”€ Right instrument rail: health-quadrant + side-instrument â”€â”€ */
+.health-quadrant {
+  position: fixed !important;
+  z-index: 21 !important;
+  right: 0 !important;
+  top: 120px !important;
+  bottom: 340px !important;
+  width: 260px !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding: 16px 14px !important;
+  pointer-events: auto !important;
+  background:
+    linear-gradient(270deg,
+      color-mix(in srgb, var(--c) 6%, transparent) 0%,
+      transparent 60%) !important;
+  border-left: 1px solid color-mix(in srgb, var(--c) 18%, transparent) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  backdrop-filter: blur(16px) saturate(1.3) !important;
+  overflow-y: auto !important;
+}
+.side-instrument {
+  position: fixed !important;
+  z-index: 21 !important;
+  right: 0 !important;
+  top: 360px !important;
+  bottom: 100px !important;
+  width: 260px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding: 16px 14px !important;
+  pointer-events: auto !important;
+  background: transparent !important;
+  border-left: none !important;
+  overflow-y: auto !important;
+}
+
+/* â”€â”€ Command deck: conversation centered at bottom â”€â”€ */
+.conversation {
+  position: fixed !important;
+  z-index: 16 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 42vh !important;
+  min-height: 340px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  pointer-events: auto !important;
+  background:
+    linear-gradient(to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--c) 3%, transparent) 30%,
+      color-mix(in srgb, var(--bg) 92%, transparent) 100%) !important;
+  border-top: 1px solid color-mix(in srgb, var(--c) 20%, transparent) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+  backdrop-filter: blur(24px) !important;
+}
+.conversation-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--c) 18%, transparent) !important;
+  padding-bottom: 10px !important;
+}
+.conversation-head h1 {
+  margin: 0 !important;
+  font-family: var(--font-display) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.28em !important;
+  color: var(--c) !important;
+  text-transform: uppercase !important;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--c) 35%, transparent) !important;
+}
+.head-meta {
+  margin-left: auto !important;
+  font-family: var(--font-mono) !important;
+  font-size: 9px !important;
+  letter-spacing: 0.14em !important;
+  color: color-mix(in srgb, var(--c) 60%, var(--muted)) !important;
+}
+.transcript {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  padding: 12px 4px 4px !important;
+  font-size: 15px !important;
+  line-height: 1.75 !important;
+}
+.in {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 10px 4px 4px !important;
+  border-top: 1px solid color-mix(in srgb, var(--c) 18%, transparent) !important;
+}
+
+/* â”€â”€ Orbit command ring: quick-chips as radial orbit chips â”€â”€ */
+.quick-chips {
+  position: fixed !important;
+  z-index: 19 !important;
+  left: 50% !important;
+  top: var(--orb-top) !important;
+  width: calc(var(--orb-size) * 2.6) !important;
+  height: calc(var(--orb-size) * 2.6) !important;
+  transform: translate(-50%, -50%) !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+  max-width: none !important;
+}
+.quick-chips .chip-btn {
+  position: absolute !important;
+  left: 50% !important;
+  top: 0 !important;
+  transform: translate(-50%, -100%) !important;
+  width: 92px !important;
+  height: 32px !important;
+  min-height: 44px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding: 0 10px !important;
+  font-size: 8px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.14em !important;
+  color: var(--c) !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent) !important;
+  background: color-mix(in srgb, var(--c) 6%, #000) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 20%, transparent) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+.quick-chips .chip-btn:hover {
+  background: var(--c) !important;
+  color: #04121a !important;
+  border-color: var(--c) !important;
+  box-shadow: 0 0 24px var(--c) !important;
+  transform: translate(-50%, -110%) scale(1.05) !important;
+}
+
+/* Orbit positions: 6 chips at 60-degree intervals */
+.quick-chips .chip-btn:nth-child(1) { transform: rotate(0deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-0deg) !important; }
+.quick-chips .chip-btn:nth-child(2) { transform: rotate(60deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-60deg) !important; }
+.quick-chips .chip-btn:nth-child(3) { transform: rotate(120deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-120deg) !important; }
+.quick-chips .chip-btn:nth-child(4) { transform: rotate(180deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-180deg) !important; }
+.quick-chips .chip-btn:nth-child(5) { transform: rotate(240deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-240deg) !important; }
+.quick-chips .chip-btn:nth-child(6) { transform: rotate(300deg) translateY(calc(var(--orb-size) * 1.45)) rotate(-300deg) !important; }
+
+/* â”€â”€ Orb depth intensification â”€â”€ */
+body.state-speaking #orb {
+  transform: translate(-50%, -50%) scale(1.25) !important;
+  box-shadow:
+    inset 0 0 50px color-mix(in srgb, var(--c) 70%, transparent),
+    0 0 100px color-mix(in srgb, var(--c) 50%, transparent),
+    0 0 140px color-mix(in srgb, var(--c) 35%, transparent) !important;
+}
+
+/* â”€â”€ Header chrome repositioned â”€â”€ */
+header {
+  position: fixed !important;
+  z-index: 7 !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  height: 88px !important;
+}
+.brand {
+  position: fixed !important;
+  z-index: 8 !important;
+  top: 26px !important;
+  left: 170px !important;
+  display: flex !important;
+  align-items: center !important;
+  white-space: nowrap !important;
+}
+.status-island {
+  position: fixed !important;
+  z-index: 8 !important;
+  top: 24px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+}
+.status-chips {
+  position: fixed !important;
+  z-index: 8 !important;
+  top: 24px !important;
+  right: 300px !important;
+}
+
+/* â”€â”€ Head tools repositioned â”€â”€ */
+.head-tools {
+  position: fixed !important;
+  z-index: 9 !important;
+  top: 64px !important;
+  left: 38px !important;
+  right: auto !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+  overflow-x: auto !important;
+  max-width: calc(100vw - 350px) !important;
+}
+
+/* â”€â”€ Persona-specific ring behavior â”€â”€ */
+.stark-persona-ring.jarvis { animation-direction: normal !important; }
+.stark-persona-ring.friday { animation-direction: reverse !important; }
+.stark-persona-ring.ultron { animation: starkPersonaRing 1.2s linear infinite !important; }
+
+/* â”€â”€ Quick chips & head tools hover reveal â”€â”€ */
+.quick-chips { opacity: 0.25; transition: opacity 0.35s ease, transform 0.35s ease; }
+.quick-chips:hover { opacity: 1; transform: scale(1.02); }
+.head-tools { opacity: 0.35; transition: opacity 0.35s ease; }
+.head-tools:hover { opacity: 1; }
+
+/* â”€â”€ Responsive adjustments â”€â”€ */
+@media (max-width: 1100px) {
+  .mode-rail { width: 110px !important; padding: 12px 8px !important; left: 0 !important; }
+  .health-quadrant { width: 200px !important; right: 0 !important; }
+  .side-instrument { width: 200px !important; right: 0 !important; }
+  .status-chips { right: 240px !important; }
+  .brand { left: 110px !important; }
+  .head-tools { max-width: calc(100vw - 280px) !important; }
+}
+@media (max-width: 900px) {
+  .mode-rail { display: none !important; }
+  .session-rail { display: none !important; }
+  .health-quadrant { display: none !important; }
+  .side-instrument { display: none !important; }
+  .status-chips { right: 38px !important; }
+  .brand { left: 38px !important; }
+  .head-tools { left: 38px !important; max-width: calc(100vw - 76px) !important; }
+}
+
