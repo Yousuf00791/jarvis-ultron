@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import mimetypes
 import ssl
-import threading
 import time
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,66 +21,33 @@ class RateLimiter:
     """Token-bucket rate limiter keyed by an arbitrary identifier (IP or API key).
 
     Default: 60 requests per minute, burst of 10.
-
-    Uses a monotonic clock (immune to system time changes), bounds the bucket
-    table with TTL garbage collection so long-running servers never leak memory
-    for one-off keys, guards mutations with a lock (the server is threaded), and
-    reports a sane retry_after based on when the oldest tracked request expires.
     """
 
     def __init__(self, rate_per_min: int = 60, burst: int = 10):
         self.rate_per_min = rate_per_min
         self.burst = burst
         self._buckets: dict[str, deque] = defaultdict(deque)
-        self._lock = threading.RLock()
-        self._last_gc: float = time.monotonic()
 
     def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            window = self._buckets[key]
-            # Remove timestamps older than 1 minute
-            cutoff = now - 60.0
-            while window and window[0] < cutoff:
-                window.popleft()
-            if len(window) >= self.rate_per_min:
+        now = time.time()
+        window = self._buckets[key]
+        # Remove timestamps older than 1 minute
+        while window and window[0] < now - 60:
+            window.popleft()
+        if len(window) >= self.rate_per_min:
+            return False
+        # Burst check: the burst-th most recent request must be outside the
+        # burst window (i.e. no more than `burst` requests per burst window).
+        if len(window) >= self.burst:
+            burst_window = now - (60.0 * self.burst / self.rate_per_min)
+            if window[len(window) - self.burst] > burst_window:
                 return False
-            # Burst check: the burst-th most recent request must be outside the
-            # burst window (i.e. no more than `burst` requests per burst window).
-            if len(window) >= self.burst:
-                burst_window = now - (60.0 * self.burst / self.rate_per_min)
-                if window[len(window) - self.burst] > burst_window:
-                    return False
-            window.append(now)
-            # Bounded buckets: occasionally sweep empty/aged buckets so the table
-            # cannot grow without bound from one-off keys.
-            if now - self._last_gc > 10.0:
-                self._gc(now)
-            return True
-
-    def _gc(self, now: float) -> None:
-        """Drop buckets whose newest hit is older than a minute."""
-        cutoff = now - 60.0
-        stale = [k for k, w in self._buckets.items() if not w or w[-1] < cutoff]
-        for k in stale:
-            del self._buckets[k]
-        self._last_gc = now
-
-    def retry_after(self, key: str) -> float | None:
-        """Seconds until the next request for `key` is allowed, or None if allowed now."""
-        now = time.monotonic()
-        with self._lock:
-            window = self._buckets.get(key)
-            if not window or len(window) < self.rate_per_min:
-                return None
-            oldest = window[0]
-            return max(0.0, (oldest + 60.0) - now)
+        window.append(now)
+        return True
 
     def reset(self) -> None:
         """Clear all buckets (used by tests and server restarts)."""
-        with self._lock:
-            self._buckets.clear()
-            self._last_gc = time.monotonic()
+        self._buckets.clear()
 
 
 # Shared rate limiter instances: one per client IP, one per API key
@@ -213,65 +179,76 @@ _PAGE = """<!doctype html>
 <body class="bg-base-100 text-base-content state-idle">
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div>
-
-<!-- Stark HUD overlay — holographic targeting and telemetry projection -->
-<div class="stark-hud" aria-hidden="true">
-  <div class="stark-reticle" aria-hidden="true"></div>
-  <div class="stark-scan-arc" aria-hidden="true"></div>
-  <div class="stark-data stark-data-top" aria-hidden="true">
-    <div class="stark-dp"><span class="stark-dl">CORE</span><span class="stark-dv" id="starkCore">IDLE</span></div>
-    <div class="stark-dp"><span class="stark-dl">MODE</span><span class="stark-dv" id="starkMode">JARVIS</span></div>
-  </div>
-  <div class="stark-data stark-data-right" aria-hidden="true">
-    <div class="stark-dp"><span class="stark-dl">VOICE</span><span class="stark-dv" id="starkVoice">--%</span></div>
-    <div class="stark-dp"><span class="stark-dl">LINK</span><span class="stark-dv" id="starkLink">-- MS</span></div>
-  </div>
-  <div class="stark-data stark-data-left" aria-hidden="true">
-    <div class="stark-dp"><span class="stark-dl">CPU</span><span class="stark-dv" id="starkCpu">--</span></div>
-    <div class="stark-dp"><span class="stark-dl">MEM</span><span class="stark-dv" id="starkMem">--%</span></div>
-  </div>
-  <div class="stark-bracket stark-bracket-tl" aria-hidden="true"></div>
-  <div class="stark-bracket stark-bracket-tr" aria-hidden="true"></div>
-  <div class="stark-bracket stark-bracket-bl" aria-hidden="true"></div>
-  <div class="stark-bracket stark-bracket-br" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"><i></i><i></i></div>
+<div class="cosmos" aria-hidden="true"></div>
+<div class="radar" aria-hidden="true"><span>045</span><span>135</span><span>225</span><span>315</span></div>
+<div class="stage-floor" aria-hidden="true"><div class="floor-rings"><i></i><i></i><i></i></div><div class="floor-glow"></div></div>
+<svg class="constellation a" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
+<svg class="constellation b" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M14 112 L38 84 L66 92 L88 58 L118 66 L140 34 L166 22"/><path d="M66 92 L74 122 L104 118 L118 66"/><path d="M38 84 L30 50 L58 30 L88 58"/></g><g fill="currentColor"><circle cx="14" cy="112" r="1.9"/><circle cx="38" cy="84" r="2.5"/><circle cx="66" cy="92" r="1.7"/><circle cx="88" cy="58" r="3"/><circle cx="118" cy="66" r="2.1"/><circle cx="140" cy="34" r="2.3"/><circle cx="166" cy="22" r="1.6"/><circle cx="30" cy="50" r="1.7"/><circle cx="58" cy="30" r="2.1"/><circle cx="74" cy="122" r="1.5"/><circle cx="104" cy="118" r="1.8"/></g></svg>
+<div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="aura" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="scanline" aria-hidden="true"></div>
+<div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
+<div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
+<canvas id="orb" aria-hidden="true"></canvas>
+<div id="orb-visual" aria-hidden="true"></div>
+<div class="core-ring" aria-hidden="true"><i></i><i></i></div>
+<div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
+<div class="mobile-instruments" aria-hidden="true">
+  <span>TURNS <b id="mTurns">00</b></span>
+  <span>RESPONSE <b id="mLatency">--</b><small>MS</small></span>
+  <span>UPTIME <b id="mUptime">00:00</b></span>
+</div>
+<div class="core-callouts" aria-hidden="true">
+  <span class="callout co-a"><span class="co-txt"><b>Containment field</b><em>GEODESIC // L1</em></span><i></i></span>
+  <span class="callout co-b rev"><i></i><span class="co-txt"><b>Telemetry band</b><em>48 SLOTS</em></span></span>
+  <span class="callout co-c"><span class="co-txt"><b>Voice core</b><em id="coOut">OUTPUT 34%</em></span><i></i></span>
 </div>
 
-<canvas id="orb" aria-hidden="true"></canvas>
-<div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span></div>
+<div id="health-quadrant" class="health-quadrant" role="region" aria-label="System health" tabindex="0">
+  <div class="hq-head">SYSTEM HEALTH</div>
+  <div class="hq-grid">
+    <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink">-- MS</b></div>
+    <div class="hq-tile"><span class="hq-label">TOOLS</span><b class="hq-value" id="hqTools">--</b></div>
+    <div class="hq-tile"><span class="hq-label">VOICE</span><b class="hq-value" id="hqVoice">--%</b></div>
+    <div class="hq-tile"><span class="hq-label">UPTIME</span><b class="hq-value" id="hqUptime">00:00</b></div>
+    <div class="hq-tile"><span class="hq-label">JOBS</span><b class="hq-value" id="hqJobs">0</b></div>
+    <div class="hq-tile"><span class="hq-label">REMINDERS</span><b class="hq-value" id="hqReminders">0</b></div>
+    <div class="hq-tile hq-tile-services"><span class="hq-label">SERVICES</span><div id="serviceHealth" class="hq-service-grid">--</div></div>
+  </div>
+</div>
 
-<!-- Phase 3 conversation hologram -->
-<div class="stark-conv-depth" aria-hidden="true"></div>
-
-<!-- Main conversation column -->
-<main class="conversation" aria-label="Assistant conversation">
-  <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span></div>
-  <div id="standby" class="standby">
-    <span class="standby-lead">AWAITING DIRECTIVE</span>
-    <span class="standby-options">
-      <button type="button" class="hint" data-hint="what can you do">what can you do</button>
-      <button type="button" class="hint" data-hint="system status">system status</button>
-      <button type="button" class="hint" data-hint="switch to ultron" data-hint-mode>switch to ultron</button>
-      <button type="button" class="hint hint-palette" id="standbyPalette" data-palette aria-haspopup="dialog" aria-controls="paletteOverlay"><span>command palette</span> <kbd id="standbyKey">Ctrl</kbd><kbd>K</kbd></button>
-    </span>
+<!-- V18 Phase 2A: Live dashboard — the ops deck overlay -->
+<div id="dashboard" class="dashboard-grid" role="region" aria-label="Live dashboard" hidden>
+  <div class="dash-head">
+    <p class="dash-title">DASHBOARD <span>// LIVE</span></p>
+    <span class="dash-head-sync" id="dashSync">SYNC --:--:--</span>
+    <button type="button" class="dash-close" id="dashClose" aria-label="Close dashboard">CLOSE</button>
   </div>
-  <div id="log" class="transcript" aria-label="Conversation transcript" role="log" tabindex="0"></div>
-  <div id="partial" class="partial" aria-hidden="true"></div>
-  <div id="notice" class="notice" aria-hidden="true"></div>
-  <div id="announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div class="in">
-    <button id="mic" class="mic-btn" aria-pressed="false" aria-label="MIC — activate to listen">MIC</button>
-    <label class="sr-only" for="msg">Command input</label><span aria-hidden="true">&gt;</span>
-    <input id="msg" placeholder="command or use MIC" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="slashPop" aria-autocomplete="list">
-    <button id="send">EXECUTE</button>
-    <button id="sound" class="sound-btn" aria-pressed="true" aria-label="VOL — voice output on">VOL</button>
-    <button id="motion" class="motion-btn" aria-pressed="true" aria-label="MOTION — pause interface motion">MOTION</button>
-  </div>
-  <div id="slashPop" class="slash-pop" role="listbox" aria-label="Command menu" hidden></div>
-  <div id="loadingOverlay" class="loading-overlay" hidden role="region" aria-label="Processing">
-    <div class="loading-spinner" aria-hidden="true"></div>
-    <span class="loading-text">CORE PROCESSING</span>
-  </div>
-</main>
+  <div class="dash-row">
+    <!-- Health gauges -->
+    <section class="dash-card dash-health" aria-label="System load">
+      <div class="dash-card-head">SYSTEM LOAD</div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringCpu"><span class="dash-ring-val" id="dashCpu">--</span><span class="dash-unit">CPU</span></div>
+        <span class="dash-ring-meta" id="dashCpuMeta">-- CORES</span>
+      </div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringMem"><span class="dash-ring-val" id="dashMem">--</span><span class="dash-unit">MEM</span></div>
+        <span class="dash-ring-meta" id="dashMemMeta">SYSTEM RAM</span>
+      </div>
+      <div class="dash-gauge">
+        <div class="dash-health-ring" id="ringDisk"><span class="dash-ring-val" id="dashDisk">--</span><span class="dash-unit">DISK</span></div>
+        <span class="dash-ring-meta" id="dashDiskMeta">LOCAL DISK</span>
+      </div>
+    </section>
+    <!-- Services strip -->
+    <section class="dash-card dash-services" aria-label="Managed services">
+      <div class="dash-card-head">SERVICES</div>
+      <div class="dash-service-list" id="dashServices">
         <div class="dash-empty">NO MANAGED SERVICES</div>
       </div>
     </section>
@@ -633,11 +610,7 @@ def make_server(
                 return False
             client = self.client_address[0] if self.client_address else "unknown"
             if not _rate_limiter_ip.allow(client):
-                ra = _rate_limiter_ip.retry_after(client)
-                self._json(
-                    {"error": "rate limited", "retry_after": int(ra) if ra is not None else 60},
-                    429,
-                )
+                self._json({"error": "rate limited", "retry_after": 60}, 429)
                 return True
             return False
 
@@ -990,14 +963,7 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    ra = _rate_limiter_key.retry_after(key_id)
-                    self._json(
-                        {
-                            "error": "rate limited per API key",
-                            "retry_after": int(ra) if ra is not None else 60,
-                        },
-                        429,
-                    )
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
                     return
             if self.path in ("/api/chat", "/api/trigger"):
                 length = int(self.headers.get("Content-Length") or 0)
@@ -1403,14 +1369,7 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    ra = _rate_limiter_key.retry_after(key_id)
-                    self._json(
-                        {
-                            "error": "rate limited per API key",
-                            "retry_after": int(ra) if ra is not None else 60,
-                        },
-                        429,
-                    )
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
                     return
             if self.path.startswith("/api/reminders/"):
                 try:
@@ -1479,14 +1438,7 @@ def make_server(
             if key is not None:
                 key_id = str(key.get("id", key.get("key_hash", "unknown")))
                 if not _rate_limiter_key.allow(key_id):
-                    ra = _rate_limiter_key.retry_after(key_id)
-                    self._json(
-                        {
-                            "error": "rate limited per API key",
-                            "retry_after": int(ra) if ra is not None else 60,
-                        },
-                        429,
-                    )
+                    self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
                     return
             if self.path.startswith("/api/reminders/"):
                 try:

@@ -1,10 +1,8 @@
-// Three.js loaded via ES module imports (importmap bare specifiers not supported
-// in this environment; direct module import works).
-import * as THREE from '/static/three.module.js';
-import { EffectComposer } from '/static/three-addons/postprocessing/EffectComposer.js';
-import { RenderPass } from '/static/three-addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '/static/three-addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from '/static/three-addons/postprocessing/ShaderPass.js';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { ShaderMount, godRaysFragmentShader, getShaderColorFromString, getShaderNoiseTexture } from './paper/index.js';
 
 const gsap = window.gsap;
@@ -54,8 +52,7 @@ startBackdrop().catch(err => console.warn('Paper Shaders backdrop unavailable:',
 
 /* Volumetric particle core: a morphing nebula inside a thin projection ring. */
 const canvas = document.getElementById('orb');
-const glContext = canvas.getContext('webgl2');
-const renderer = new THREE.WebGLRenderer({ canvas, context: glContext, alpha: true, antialias: false });
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
 renderer.setClearColor(0x000000, 0);
 renderer.setClearAlpha(0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -447,56 +444,6 @@ const ChromaticShader = {
 const chroma = new ShaderPass(ChromaticShader);
 composer.addPass(chroma);
 
-/* ---- Volumetric Stark lighting: an internal point light casts god rays
-   through the point cloud, and lens flares float around the core like a real
-   optical instrument. ---- */
-const coreLight = new THREE.PointLight(0x5ff2ff, 2, 10);
-coreLight.position.set(0, 0, 0);
-scene.add(coreLight);
-const coreLightHelper = new THREE.PointLightHelper(coreLight, 0.15, 0x5ff2ff);
-coreLightHelper.visible = false;
-scene.add(coreLightHelper);
-
-/* Lens flare sprites: drifting glints that track voice energy and camera. */
-const flareGeo = new THREE.Sprite();
-const flareMat = (c) => new THREE.SpriteMaterial({
-  color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
-  depthWrite: false, depthTest: false,
-});
-const flares = [];
-const flareData = [
-  { color: 0x5ff2ff, radius: 0.9, speed: 0.7, offset: 0 },
-  { color: 0x9df9ff, radius: 1.3, speed: 0.5, offset: 2 },
-  { color: 0xffb545, radius: 0.7, speed: 0.9, offset: 4 },
-  { color: 0xff453a, radius: 0.5, speed: 1.1, offset: 6 },
-];
-flareData.forEach((fd, i) => {
-  const s = new THREE.Sprite(flareMat(fd.color));
-  s.scale.setScalar(fd.radius);
-  s.position.set(Math.cos(fd.offset) * 1.5, Math.sin(fd.offset) * 1.5, 0);
-  s.renderOrder = 5;
-  orb.add(s);
-  flares.push({ sprite: s, base: fd, phase: Math.random() * Math.PI * 2 });
-});
-
-/* Depth fog: particles fade into the distance, giving real atmospheric depth. */
-scene.fog = new THREE.FogExp2(0x03060b, 0.06);
-
-/* Core pulse rings: expanding rings that ripple out on voice / state change. */
-const pulseRingGeo = new THREE.RingGeometry(0.95, 1.05, 64);
-const pulseRingMat = new THREE.MeshBasicMaterial({
-  color: 0x5ff2ff, transparent: true, opacity: 0, side: THREE.DoubleSide,
-  blending: THREE.AdditiveBlending, depthWrite: false,
-});
-const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
-pulseRing.rotation.x = -Math.PI / 2;
-pulseRing.visible = false;
-orb.add(pulseRing);
-let pulseRingLife = 0;
-
-/* Camera breathing: subtle drift and pulse for living depth. */
-let camPhase = 0;
-let camTargetX = 0, camTargetY = 0, camTargetZ = 4.6;
 let color = '#5ff2ff';
 let state = { mode: 'jarvis', display: 'JARVIS', greeting: 'At your service.' };
 let activity = 'idle';
@@ -516,15 +463,10 @@ let motionPaused = motionQuery.matches;
 let glitchArmed = false;
 let speakSeq = 0;
 let modeSeq = 0;
-let chromaBurst = 0;
 let pendingAiLine = null;
 let objectUrl = null;
 let voiceEnergy = 0;
 let lastOutPct = 34;        // coOut callout only repaints on a real change
-let lastVoicePct = -1;      // tele trend sparkline only redraws on real change
-let voicePeak = 0;          // fast-attack/slow-decay peak hold for transient response
-let audioFrame = 0;         // throttle expensive audio analysis to every other frame
-let lastHealthState = null; // track health gauge state changes for announcements
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
@@ -668,11 +610,6 @@ let analyser = null;
 let freqData = null;
 let audioActive = false;
 let speakEnabled = true;
-/* true once we know /api/tts works, false once it has 503'd (mock brain), null
-   until the first probe. Avoids hammering an unavailable TTS endpoint on every
-   reply and keeps the console quiet; the browser speechSynthesis fallback still
-   speaks the reply. */
-let ttsAvailable = null;
 
 function ensureAudioGraph() {
   if (audioCtx) return;
@@ -733,37 +670,25 @@ async function speak(text) {
     audioActive = false;
     revealAiLine();
     if (activity === 'speaking') setState('idle');
-    const starkConn = document.querySelector('.stark-conn');
-    if (starkConn) starkConn.classList.remove('active');
   };
   try {
-    /* Skip the engine call once we know the backend has no TTS (mock brain),
-       avoiding repeated 503s; the browser fallback below still speaks. */
-    if (ttsAvailable !== false) {
-      const r = await fetch('/api/tts', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-      });
-      if (!r.ok) throw new Error('tts unavailable');
-      const url = URL.createObjectURL(await r.blob());
-      if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = url;
-      audio.src = objectUrl;
-      audio.onended = finish;
-      audioActive = true;
-      setState('speaking');
-      const starkConn = document.querySelector('.stark-conn');
-      if (starkConn) starkConn.classList.add('active');
-      await audio.play();
-      ttsAvailable = true;
-    } else {
-      throw new Error('tts unavailable');
-    }
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    if (!r.ok) throw new Error('tts unavailable');
+    const url = URL.createObjectURL(await r.blob());
+    if (seq !== speakSeq) { URL.revokeObjectURL(url); return; }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = url;
+    audio.src = objectUrl;
+    audio.onended = finish;
+    audioActive = true;
+    setState('speaking');
+    await audio.play();
   } catch (e) {
     if (seq !== speakSeq) return;
     audioActive = false;
     revealAiLine();
-    ttsAvailable = false;
     if (!('speechSynthesis' in window)) { setState('idle'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -891,23 +816,13 @@ function setState(next) {
   document.body.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking');
   document.body.classList.add('state-' + next);
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : (next === 'thinking' ? 0.05 : next === 'speaking' ? 0.14 : 0.1));
-  /* Volumetric ignition on state change. */
-  if (!motionOff()) {
-    const pulseMap = { listening: 0.8, thinking: 0.6, speaking: 1.0 };
-    if (pulseMap[next]) starkPulseCore(pulseMap[next]);
-  }
   /* Glitch is an explicit accent, not a metronome for every state change. */
   if (glitchArmed && !motionOff() && holo) {
     holo.classList.remove('glitch');
     void holo.offsetWidth;
     holo.classList.add('glitch');
-    const burst = document.querySelector('.stark-glitch-burst');
-    if (burst) burst.classList.add('active');
     clearTimeout(glitchTimer);
-    glitchTimer = setTimeout(() => {
-      holo.classList.remove('glitch');
-      if (burst) burst.classList.remove('active');
-    }, 320);
+    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
     glitchArmed = false;
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
@@ -928,41 +843,31 @@ function setState(next) {
     return;
   }
   const m = MOTION[state.mode] || MOTION.jarvis;
-  const fx = PERSONA[state.mode] || PERSONA.jarvis;
-  gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale, orb.rotation, cloud.rotation, ring2.rotation, dust.rotation, cage.rotation, teleRing.rotation, bezel.rotation]);
-  /* ---- Choreographed state transitions: anticipation → main → follow-through.
-     Elements stagger by 40-60ms so nothing hits at once. ---- */
-  const tl = gsap.timeline();
-  const ant = 0.08;    // anticipation wind-down
-  const main = m.duration;
-  const settle = m.duration * 1.4;  // follow-through settle
-
+  gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
   if (next === 'idle') {
-    tl.to(orb.scale, { x: 0.82, y: 0.82, z: 0.82, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation
-      .to(cloudUniforms.uMorph, { value: fx.morph, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
-      .to(cloudUniforms.uBrightness, { value: 0.95, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(bloom, { strength: fx.bloom, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(chroma.uniforms.amount, { value: 0.0008, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(orb.scale, { x: 1, y: 1, z: 1, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
+    const fx = PERSONA[state.mode] || PERSONA.jarvis;
+    gsap.to(cloudUniforms.uMorph, { value: fx.morph, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: fx.bloom, duration: m.duration, overwrite: true });
+    gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
+    gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'listening') {
-    tl.to(orb.scale, { x: 0.78, y: 0.78, z: 0.78, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation (dip before expand)
-      .to(cloudUniforms.uMorph, { value: 0.72, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
-      .to(cloudUniforms.uBrightness, { value: 1.15, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(bloom, { strength: 0.33, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
+    gsap.to(cloudUniforms.uMorph, { value: 0.72, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.15, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.33, duration: m.duration, overwrite: true });
+    gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'thinking') {
-    tl.to(orb.scale, { x: 0.85, y: 0.85, z: 0.85, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation (contract)
-      .to(cloudUniforms.uMorph, { value: 0.12, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
-      .to(cloudUniforms.uBrightness, { value: 0.82, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(bloom, { strength: 0.15, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(chroma.uniforms.amount, { value: 0.002, duration: main, ease: m.ease, overwrite: true }, '<')
-      .to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
+    gsap.to(cloudUniforms.uMorph, { value: 0.12, duration: m.duration, ease: m.ease, overwrite: true });
+    gsap.to(cloudUniforms.uBrightness, { value: 0.82, duration: m.duration, overwrite: true });
+    gsap.to(bloom, { strength: 0.15, duration: m.duration, overwrite: true });
+    gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });
+    gsap.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: m.duration, ease: m.ease, overwrite: true });
   } else if (next === 'speaking') {
-    tl.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation
-      .to(cloudUniforms.uBrightness, { value: 1.06, duration: main * 0.6, ease: m.ease, overwrite: true }, '<+0.04')
-      .to(bloom, { strength: 0.26, duration: main * 0.6, ease: m.ease, overwrite: true }, '<')
-      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: main, ease: m.ease, overwrite: true }, '<+0.04');
-    /* Speaking pulse is audio-synced in animate() via voicePeak — no fixed metronome here. */
+    gsap.timeline({ repeat: 2, yoyo: true })
+      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: 0.16 })
+      .to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.16 });
+    gsap.to(cloudUniforms.uBrightness, { value: 1.06, duration: 0.2, overwrite: true });
+    gsap.to(bloom, { strength: 0.26, duration: 0.2, overwrite: true });
   }
 }
 
@@ -999,17 +904,11 @@ function line(text, who, cls) {
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const el = document.createElement('div');
   el.className = 'line ' + cls;
-  if (cls === 'ai') el.classList.add('projected');
   /* Speaker is announced to assistive tech, never printed in the visual transcript. */
   if (who) { const w = document.createElement('span'); w.className = 'sr-only'; w.textContent = who + ' said: '; el.appendChild(w); }
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
-  if (cls === 'ai') {
-    const cursor = document.createElement('span');
-    cursor.className = 'stark-cursor';
-    el.appendChild(cursor);
-  }
   if (cls === 'ai' && text) lastAiText = text;
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
@@ -1027,12 +926,8 @@ function applyState(s) {
   if (loggedMode !== state.mode) { logEvent('MODE ' + state.display); loggedMode = state.mode; }
   const orbName = document.getElementById('orbName');
   const orbTag = document.getElementById('orbTag');
-  const starkModeEl = document.getElementById('starkMode');
-  const starkCoreEl = document.getElementById('starkCore');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
-  if (starkModeEl) starkModeEl.textContent = state.display;
-  if (starkCoreEl) starkCoreEl.textContent = state.activity.toUpperCase();
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
   /* The idle suggestion cycles away from the persona the user is already in. */
@@ -1079,7 +974,6 @@ function setLink(up) {
   document.body.classList.toggle('link-down', !up);
   const meta = document.getElementById('sysMeta');
   if (meta) meta.textContent = up ? 'SYS // ONLINE' : 'SYS // OFFLINE';
-  announce(up ? 'Link restored' : 'Link lost — backend unreachable');
 }
 
 /* The top-right reminder chip counts down to the next due reminder; the
@@ -1121,7 +1015,6 @@ async function refreshReminders() {
   const pending = remCache.length;
   if (pending !== remSeen) {
     logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
-    announce(pending ? String(pending) + ' pending reminders' : 'Reminders clear');
     remSeen = pending;
   }
   paintHealthQuadrant();
@@ -1670,7 +1563,7 @@ function renderWorkflowDetail(wf) {
       wfRuns.map(r => {
         const statusCls = r.status === 'completed' ? 'completed' :
           r.status === 'failed' ? 'failed' : 'running';
-        return '<button type="button" class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
+        return '<div class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
           '<span class="wf-run-id">' + r.id + '</span>' +
           '<span class="wf-run-status ' + statusCls + '">' + r.status.toUpperCase() + '</span>' +
           '<span class="wf-run-input">' + escapeHtml(r.input_text) + '</span>' +
@@ -1796,15 +1689,6 @@ function paintDashboardHealth(h, payload) {
     sync.textContent = 'SYNC ' + stamp + ' \u00b7 LINK ' + (h.link_up ? 'OK' : 'DOWN');
     sync.classList.toggle('down', !h.link_up);
   }
-  /* Announce when any gauge crosses into danger/warn. */
-  const state = (h.cpu_percent >= 90 || h.memory_percent >= 90 || h.disk_percent >= 90) ? 'danger' :
-                (h.cpu_percent >= 70 || h.memory_percent >= 70 || h.disk_percent >= 70) ? 'warn' : 'ok';
-  if (lastHealthState !== state) {
-    const msg = state === 'danger' ? 'Critical system health — one or more gauges at danger level' :
-                state === 'warn' ? 'System health warning — one or more gauges elevated' : 'System health restored — all gauges nominal';
-    announce(msg);
-    lastHealthState = state;
-  }
 }
 
 function paintDashboardServices(s) {
@@ -1820,11 +1704,10 @@ function paintDashboardServices(s) {
     const name = escapeHtml(String(svc.name || ''));
     const arg = escapeAttr(String(svc.name || ''));
     return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + arg + '\')" ' +
-      'title="' + escapeAttr(String(svc.description || 'open service detail')) + '" ' +
-      'aria-label="' + escapeAttr(String(svc.name || '')) + ', status: ' + escapeAttr(String(svc.status || 'unknown')) + '">' +
+      'title="' + escapeAttr(String(svc.description || 'open service detail')) + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
       '<span class="dash-svc-name">' + name + '</span>' +
-      '<span class="dash-svc-status ' + cls + '" aria-hidden="true">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
+      '<span class="dash-svc-status ' + cls + '">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
       '</button>';
   }).join('');
 }
@@ -1942,29 +1825,6 @@ async function updateTelemetry() {
       const n = document.getElementById(id);
       if (n) n.textContent = value;
     }
-    const telCpuEl = document.getElementById('telCpu');
-    const telMemEl = document.getElementById('telMem');
-    const telDiskEl = document.getElementById('telDisk');
-    const starkCpuEl = document.getElementById('starkCpu');
-    const starkMemEl = document.getElementById('starkMem');
-    if (telCpuEl) telCpuEl.textContent = String(Number(d.cpu_cores) || 0) + ' CORES';
-    if (telMemEl) telMemEl.textContent = Math.round(Number(d.memory_percent) || 0) + '%';
-    if (starkCpuEl) starkCpuEl.textContent = String(Number(d.cpu_cores) || 0);
-    if (starkMemEl) starkMemEl.textContent = Math.round(Number(d.memory_percent) || 0) + '%';
-    if (telDiskEl) {
-      const dg = Number(d.disk_used_gb) || 0, dt = Number(d.disk_total_gb) || 1;
-      telDiskEl.textContent = Math.round((dg / dt) * 100) + '%';
-    }
-    pushTeleTrend('cpu', Number(d.cpu_cores) || 0);
-    pushTeleTrend('mem', Number(d.memory_percent) || 0);
-    const telLinkEl = document.getElementById('telLink');
-    const starkLinkEl = document.getElementById('starkLink');
-    const linkNow = Date.now();
-    const linkRtt = teleLastLink ? Math.max(1, Math.round(linkNow - teleLastLink)) : 1;
-    teleLastLink = linkNow;
-    if (telLinkEl) telLinkEl.textContent = linkRtt + ' MS';
-    if (starkLinkEl) starkLinkEl.textContent = linkRtt + ' MS';
-    pushTeleTrend('link', linkRtt);
     if (mCpu && !mCpu.childElementCount) {
       const pips = Math.max(1, Math.min(12, Number(d.cpu_cores) || 0));
       for (let i = 0; i < pips; i++) mCpu.appendChild(document.createElement('i'));
@@ -2154,14 +2014,6 @@ document.querySelectorAll('.mode-btn').forEach(b => {
     if (b.classList.contains('active')) return;
     const seq = ++modeSeq;
     glitchArmed = true;
-    /* Stark color wash: full-screen tint on persona switch. */
-    const wash = document.getElementById('stark-wash') || {};
-    const washEl = document.querySelector('.stark-wash');
-    if (washEl) {
-      washEl.className = 'stark-wash ' + b.dataset.mode;
-      washEl.classList.add('active');
-      setTimeout(() => washEl.classList.remove('active'), 900);
-    }
     if (activity === 'speaking' || audioActive) stopSpeech();
     if (hasGsap && !motionOff()) {
       gsap.fromTo(orb.scale, { x: 0.7, y: 0.7, z: 0.7 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2)' });
@@ -3038,10 +2890,6 @@ wfDrawerClose && (wfDrawerClose.onclick = closeWorkflowDrawer);
 const trendData = { mem: [], lat: [], fps: [] };
 const TREND_MAX = 48;
 const trendValue = { mem: 'trMemV', lat: 'trLatV', fps: 'trFpsV' };
-/* Edge telemetry strip history: cpu, mem, voice, link, fps. */
-const teleData = { cpu: [], mem: [], voice: [], link: [], fps: [] };
-const TELE_MAX = 48;
-let teleLastLink = null;
 
 function pushTrend(key, value) {
   if (typeof value !== 'number' || !isFinite(value)) return;
@@ -3091,40 +2939,6 @@ function drawTrend(key) {
   ctx.arc(x(data.length - 1), y(data[data.length - 1]), 2.2, 0, Math.PI * 2);
   ctx.fillStyle = accent;
   ctx.fill();
-}
-
-/* Edge telemetry strip sparklines: tiny per-metric history lines. */
-function pushTeleTrend(key, value) {
-  if (typeof value !== 'number' || !isFinite(value)) return;
-  const arr = teleData[key];
-  if (!arr) return;
-  arr.push(value);
-  if (arr.length > TELE_MAX) arr.shift();
-  drawTeleSpark(key);
-}
-
-function drawTeleSpark(key) {
-  const cv = document.getElementById('spark' + key.charAt(0).toUpperCase() + key.slice(1));
-  if (!cv || !cv.getContext) return;
-  const data = teleData[key];
-  const w = cv.width;
-  const h = cv.height;
-  const ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  if (data.length < 2) return;
-  const hi = Math.max.apply(null, data);
-  const lo = Math.min.apply(null, data);
-  const span = Math.max(hi - lo, hi * 0.08, 1);
-  const x = i => (i / (TELE_MAX - 1)) * (w - 3) + 1.5;
-  const y = v => h - 2 - ((v - lo) / span) * (h - 6);
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
-  ctx.beginPath();
-  ctx.moveTo(x(0), y(data[0]));
-  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1;
-  ctx.lineCap = 'round';
-  ctx.stroke();
 }
 
 /* ---- Slash command layer ---- */
@@ -4326,34 +4140,23 @@ function animate() {
     const ringSpin = MOTION[state.mode]?.ring || 0.0025;
     t += 0.01;
     cloudUniforms.uTime.value = t;
-    /* Persona-adaptive behavior: JARVIS is calm and steady, FRIDAY sharp and
-       quick, ULTRON erratic and aggressive. Jitter factor scales per persona
-       so ULTRON's core wobbles while JARVIS stays smooth. */
-    const personaJitter = Math.sin(t * (fx.morph * 3 + 1)) * fx.morph * 0.5;
-    const personaSpeed = fx.spin * (1 + personaJitter * 0.3);
-    const personaIntensity = 1 + voiceEnergy * 0.5 + Math.abs(personaJitter) * 0.3;
     /* The nucleus turns in 3D; the instrument rings stay square to the viewer. */
-    cloud.rotation.y += personaSpeed * fx.spin;
-    cloud.rotation.x = Math.sin(t * 0.22 + personaJitter) * 0.12;
-    ring2.rotation.z -= personaSpeed * fx.ring2Speed;
-    ticks.rotation.z += personaSpeed * 0.5;
-    /* Spectrum band modifiers declared before use (TDZ safety). */
-    let low = 0, mid = 0, high = 0, peak = 0;
-    let ringPulse = 1, dustPulse = 1, bloomFlash = 1;
-    dust.rotation.z -= 0.0012 * personaSpeed * fx.spin * dustPulse;
+    cloud.rotation.y += ringSpin * fx.spin;
+    cloud.rotation.x = Math.sin(t * 0.22) * 0.12;
+    ring2.rotation.z -= ringSpin * fx.ring2Speed;
+    ticks.rotation.z += ringSpin * 0.5;
+    dust.rotation.z -= 0.0012 * fx.spin;
     /* Inclined light-trail orbits sweep around the nucleus in their own planes. */
     orbitA.rotation.z += ringSpin * fx.orbitSpeed;
     orbitB.rotation.z -= ringSpin * fx.orbitSpeed * 0.8;
     orbitC.rotation.z += ringSpin * fx.orbitSpeed * 0.55;
     /* Containment cage tumbles on its own axis; the telemetry band counter-spins. */
-    cage.rotation.y += personaSpeed * 1.6;
-    cage.rotation.x = Math.sin(t * 0.33 + personaJitter) * 0.34;
-    teleRing.rotation.z -= personaSpeed * 1.15;
+    cage.rotation.y += ringSpin * 1.6;
+    cage.rotation.x = Math.sin(t * 0.33) * 0.34;
+    teleRing.rotation.z -= ringSpin * 1.15;
     /* Outer bezel creeps against the instrument ring; brightness breathes slowly. */
-    bezel.rotation.z -= personaSpeed * fx.bezelSpeed;
-    bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8 + personaJitter);
-    /* Bloom flashes on loud transients, decays back to persona baseline. */
-    bloom.strength = Math.min(1.6, fx.bloom * bloomFlash * personaIntensity);
+    bezel.rotation.z -= ringSpin * fx.bezelSpeed;
+    bezelMat.opacity = bezelBase + 0.06 * Math.sin(t * 0.8);
     /* Ripple ring expands out of the core while listening or speaking. */
     const pulsing = activity === 'listening' || activity === 'speaking';
     pulsePhase = pulsing ? (pulsePhase + 0.014) % 1 : 0;
@@ -4370,64 +4173,40 @@ function animate() {
       const fpsNow = Math.round(fpsFrames * 1000 / (now - fpsLast));
       if (fpsEl) fpsEl.textContent = String(fpsNow);
       pushTrend('fps', fpsNow);
-      pushTeleTrend('fps', fpsNow);
       fpsFrames = 0;
       fpsLast = now;
     }
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
-      /* Split the spectrum into low / mid / high bands so different parts of
-         the core respond to different registers of voice and system audio. */
-      const bins = freqData.length;
-      const third = Math.floor(bins / 3);
-      low = 0; mid = 0; high = 0; peak = 0;
-      for (let i = 0; i < bins; i++) {
-        const v = freqData[i] / 255;
-        peak = Math.max(peak, v);
-        if (i < third) low += v;
-        else if (i < third * 2) mid += v;
-        else high += v;
-      }
-      low /= third; mid /= third; high /= third;
-      /* Voice energy is smoothed bass with a slow decay so the visual lingers
-         after audio stops — the core keeps "glowing" from a spoken reply. */
-      voiceEnergy += (low - voiceEnergy) * 0.18;
-      /* Mid energy modulates ring rotation speed; high energy swirls the dust. */
-      ringPulse = 1 + mid * 0.6;
-      dustPulse = 1 + high * 1.0;
-      /* Instant bloom flash from the loudest single frequency bin. */
-      bloomFlash = 1 + Math.max(peak, voicePeak) * 0.9;
-      /* Fast-attack/slow-decay peak hold for transient-locked bloom and pulse. */
-      voicePeak = Math.max(voicePeak, peak);
-      voicePeak *= 0.92; // decay per frame (~250ms half-life)
-      /* Throttle expensive DOM updates to every other frame (30fps). */
-      if (audioFrame % 2 === 0) {
-        waveBars.forEach((bar, i) => {
-          const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
-          bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
-        });
-        /* VU meter canvas: draw voice level bars. */
-        const vuCanvas = document.getElementById('vuMeter');
-        if (vuCanvas && vuCanvas.getContext) {
-          const ctx = vuCanvas.getContext('2d');
-          const w = vuCanvas.width;
-          const h = vuCanvas.height;
-          ctx.clearRect(0, 0, w, h);
-          const barCount = 16;
-          const barW = w / barCount;
-          for (let i = 0; i < barCount; i++) {
-            const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
-            const barH = Math.max(2, v * h);
-            const x = i * barW + 2;
-            const y = h - barH;
-            ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
-            ctx.fillRect(x, y, barW - 4, barH);
-          }
+      /* Bass energy drives a restrained core pulse and halo flare. */
+      let low = 0;
+      const bins = Math.min(10, freqData.length);
+      for (let i = 0; i < bins; i++) low += freqData[i];
+      voiceEnergy += (Math.min(1, low / (bins * 255) * 1.15) - voiceEnergy) * 0.18;
+      waveBars.forEach((bar, i) => {
+        const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
+        bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
+      });
+      /* VU meter canvas: draw voice level bars. */
+      const vuCanvas = document.getElementById('vuMeter');
+      if (vuCanvas && vuCanvas.getContext) {
+        const ctx = vuCanvas.getContext('2d');
+        const w = vuCanvas.width;
+        const h = vuCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const barCount = 16;
+        const barW = w / barCount;
+        for (let i = 0; i < barCount; i++) {
+          const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
+          const barH = Math.max(2, v * h);
+          const x = i * barW + 2;
+          const y = h - barH;
+          ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
+          ctx.fillRect(x, y, barW - 4, barH);
         }
       }
     } else {
-      voiceEnergy += (0 - voiceEnergy) * 0.08;
-      voicePeak *= 0.92;
+      voiceEnergy += (0 - voiceEnergy) * 0.1;
       waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
       const vuCanvas = document.getElementById('vuMeter');
       if (vuCanvas && vuCanvas.getContext) {
@@ -4435,25 +4214,21 @@ function animate() {
       }
     }
     cloudUniforms.uVoice.value = voiceEnergy;
-    cloud.scale.setScalar(0.88 + voiceEnergy * 0.2 + mid * 0.12 + voicePeak * 0.1);
-    dust.rotation.z -= 0.0012 * fx.spin * dustPulse;
-    ring2.rotation.z -= ringSpin * fx.ring2Speed * ringPulse;
-    bloom.strength = Math.min(1.6, fx.bloom * bloomFlash);
     vuBars.forEach((bar, i) => {
       const lift = 0.12 + voiceEnergy * (0.55 + 0.32 * Math.sin(t * 3.2 + i * 0.85));
       bar.style.transform = 'scaleY(' + Math.max(0.1, Math.min(1, lift)).toFixed(2) + ')';
     });
-    haloMat.opacity = haloBase + voiceEnergy * 0.1 + mid * 0.05 + 0.025 * Math.sin(t * 1.5);
-    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16 + mid * 0.08 + voicePeak * 0.12);
-    ringMat.opacity = ringBase + voiceEnergy * 0.08 + mid * 0.04;
-    glintMat.opacity = glintBase + voiceEnergy * 0.34 + high * 0.3 + 0.04 * Math.sin(t * 1.1);
-    glint.scale.set(2.35 + voiceEnergy * 0.3 + high * 0.15, 0.5 + voiceEnergy * 0.06, 1);
-    spikeMat.opacity = glintBase * 0.5 + voiceEnergy * 0.3 + high * 0.2 + 0.03 * Math.sin(t * 1.1);
-    spike.scale.set(1.5 + voiceEnergy * 0.22 + high * 0.1, 0.26 + voiceEnergy * 0.05, 1);
-    beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25 + low * 0.15;
-    beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22 + mid * 0.12;
-    beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2 + high * 0.1;
-    cageMat.opacity = cageBase + voiceEnergy * 0.26 + mid * 0.1 + 0.04 * Math.sin(t * 2.1);
+    haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
+    halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
+    ringMat.opacity = ringBase + voiceEnergy * 0.08;
+    glintMat.opacity = glintBase + voiceEnergy * 0.34 + 0.04 * Math.sin(t * 1.1);
+    glint.scale.set(2.35 + voiceEnergy * 0.3, 0.5 + voiceEnergy * 0.06, 1);
+    spikeMat.opacity = glintBase * 0.5 + voiceEnergy * 0.3 + 0.03 * Math.sin(t * 1.1);
+    spike.scale.set(1.5 + voiceEnergy * 0.22, 0.26 + voiceEnergy * 0.05, 1);
+    beaconAMat.opacity = 0.62 + 0.24 * Math.sin(t * 2.3) + voiceEnergy * 0.25;
+    beaconBMat.opacity = 0.52 + 0.22 * Math.sin(t * 2.7 + 1.4) + voiceEnergy * 0.22;
+    beaconCMat.opacity = 0.44 + 0.2 * Math.sin(t * 3.1 + 2.2) + voiceEnergy * 0.2;
+    cageMat.opacity = cageBase + voiceEnergy * 0.26 + 0.04 * Math.sin(t * 2.1);
     teleMat.opacity = teleBase + (activity === 'thinking' ? 0.26 : 0) + voiceEnergy * 0.14
       + 0.03 * Math.sin(t * 1.3);
     /* Smoothed pointer depth drives the radar and star-chart parallax. */
@@ -4463,17 +4238,6 @@ function animate() {
     rootStyle.setProperty('--py', pyNow.toFixed(3));
     /* Root-level voice energy drives the status-island signal meter. */
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
-    const telVoiceEl = document.getElementById('telVoice');
-    const starkVoiceEl = document.getElementById('starkVoice');
-    const voicePct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
-    if (telVoiceEl) telVoiceEl.textContent = voicePct + '%';
-    if (starkVoiceEl) starkVoiceEl.textContent = voicePct + '%';
-    if (voicePct !== lastVoicePct) {
-      lastVoicePct = voicePct;
-      pushTeleTrend('voice', voicePct);
-    }
-    const telFpsEl = document.getElementById('telFps');
-    if (telFpsEl && fpsEl) telFpsEl.textContent = fpsEl.textContent;
     /* The voice-core callout reports the same energy instead of a fixed number. */
     const outPct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
     if (coOut && outPct !== lastOutPct) {
@@ -4482,72 +4246,8 @@ function animate() {
     }
     /* The floor light pool breathes with voice energy. */
     if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
-
-    /* ---- Volumetric camera breathing: the whole instrument slowly drifts,
-       creating living depth that reacts to voice and persona. ---- */
-    camPhase += 0.008 * fx.spin;
-    const camBreathe = Math.sin(camPhase) * 0.03 * fx.spin;
-    const camSway = Math.cos(camPhase * 0.7) * 0.02 * fx.spin;
-    camera.position.x = camTargetX + camSway + personaJitter * 0.02;
-    camera.position.y = camTargetY + camBreathe;
-    camera.position.z = camTargetZ + camBreathe * 0.5;
-    camera.lookAt(0, 0, 0);
-
-    /* ---- Core light: god rays through the point cloud, colored by persona
-       and pulsed by voice energy. ---- */
-    const lightIntensity = 1.5 + voiceEnergy * 2 + Math.abs(personaJitter) * 0.5;
-    coreLight.intensity = lightIntensity;
-    coreLight.color.setHex(fx.core ? parseInt(fx.core.replace('#', ''), 16) : 0x5ff2ff);
-
-    /* ---- Lens flares: drift around the core, flare up on voice transients. ---- */
-    flares.forEach((f, i) => {
-      f.phase += 0.015 * f.base.speed * fx.spin;
-      const r = f.base.radius + voiceEnergy * 0.15 + Math.sin(f.phase) * 0.05;
-      f.sprite.position.set(
-        Math.cos(f.phase + f.base.offset) * r,
-        Math.sin(f.phase + f.base.offset) * r,
-        Math.sin(f.phase * 0.5) * 0.1
-      );
-      f.sprite.material.opacity = Math.max(0, Math.min(1,
-        0.25 + voiceEnergy * 0.6 + Math.sin(f.phase * 2) * 0.25));
-      f.sprite.material.color.setHex(f.base.color);
-    });
-
-    /* ---- Core pulse ring: expands on voice activity and state changes. ---- */
-    if (pulseRingLife > 0) {
-      pulseRingLife -= 0.02;
-      const s = 1 + (1 - pulseRingLife) * 1.5;
-      pulseRing.scale.setScalar(s);
-      pulseRingMat.opacity = Math.max(0, pulseRingLife * 0.6);
-      if (pulseRingLife <= 0) pulseRing.visible = false;
-    } else {
-      pulseRing.visible = false;
-    }
-
-    /* ---- Chromatic burst: persona switches and alerts shake the aberration. ---- */
-    if (chromaBurst > 0) {
-      chromaBurst -= 0.02;
-      chroma.uniforms.amount.value = 0.0008 + chromaBurst * 0.015;
-    } else {
-      chroma.uniforms.amount.value = 0.0008 + voiceEnergy * 0.001;
-    }
-
     composer.render();
-    audioFrame++;
   });
-}
-
-/* ---- Stark core pulse: an expanding ring + chromatic burst that fires on
-   state changes and voice transients, giving the orb a real "ignition" feel. ---- */
-function starkPulseCore(intensity = 1) {
-  if (motionOff()) return;
-  pulseRingLife = Math.min(1, 0.5 + intensity * 0.5);
-  pulseRing.visible = true;
-  pulseRing.scale.setScalar(1);
-  pulseRingMat.opacity = 0.7 * intensity;
-  chromaBurst = Math.min(1, 0.4 + intensity * 0.6);
-  coreLight.intensity = 4 * intensity;
-  setTimeout(() => { coreLight.intensity = 1.5; }, 300);
 }
 
 /* ---- Sound design: procedural UI audio via Web Audio API (no new deps) ----
