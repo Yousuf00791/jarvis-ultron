@@ -195,8 +195,10 @@ _PAGE = """<!doctype html>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div id="orb-visual" aria-hidden="true"></div>
+<div class="orb-particles" aria-hidden="true"></div>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
+<button type="button" class="hud-toggle-btn" aria-label="Toggle HUD overlay" id="hudToggleBtn">⚡</button>
 <div class="mobile-instruments" aria-hidden="true">
   <span>TURNS <b id="mTurns">00</b></span>
   <span>RESPONSE <b id="mLatency">--</b><small>MS</small></span>

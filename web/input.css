@@ -2055,3 +2055,160 @@ body.state-speaking .stark-persona-ring {
   from { transform: translate(-50%, -50%) rotate(0deg); }
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
+/* =====================================================================
+   STARK ADVANCED — advanced holographic effects
+   Adds floating particles, scanning grid lines, chromatic aberration,
+   holographic scanlines, floating telemetry ribbons, glitch effects,
+   animated reticle markers, and depth perception.
+   ===================================================================== */
+
+/* Hide HUD overlay by default — show via .stark-hud.active */
+.stark-hud {
+  display: none;
+}
+.stark-hud.visible {
+  display: block;
+}
+
+/* Floating particles around orb */
+.stark-particle {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 10px var(--c);
+  animation: starkFloat 6s ease-in-out infinite;
+}
+@keyframes starkFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.5); opacity: 0.8; }
+}
+
+/* Scanning grid overlay - covers whole screen */
+.stark-scan-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--c) 1px, transparent 1px),
+    linear-gradient(90deg, var(--c) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.08;
+  mix-blend-mode: screen;
+  animation: starkGridPulse 4s ease-in-out infinite;
+}
+@keyframes starkGridPulse {
+  0%, 100% { opacity: 0.06; }
+  50% { opacity: 0.14; }
+}
+
+/* Chromatic aberration overlay */
+.stark-chromatic {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, var(--c) 0.5px, transparent 0.5px),
+    linear-gradient(90deg, var(--c) 0.5px, transparent 0.5px);
+  background-size: 2px 2px;
+  opacity: 0.04;
+  mix-blend-mode: screen;
+}
+
+/* Floating telemetry ribbons - moving data lines */
+.stark-ribbon {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkRibbonFloat 6s linear infinite;
+}
+.stark-ribbon.top { top: 25%; }
+.stark-ribbon.bottom { bottom: 25%; }
+.stark-ribbon.left { top: 50%; left: 0; width: 1px; height: 100px; transform: translateY(-50%); rotate: 90deg; }
+.stark-ribbon.right { top: 50%; right: 0; width: 1px; height: 100px; transform: translateY(-50%); rotate: 90deg; }
+@keyframes starkRibbonFloat {
+  0% { opacity: 0; transform: translateX(-100%); }
+  20% { opacity: 0.6; }
+  80% { opacity: 0.6; }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+.stark-ribbon.bottom { animation-direction: reverse; }
+.stark-ribbon.left { animation: starkRibbonFloatLR 6s linear infinite; }
+.stark-ribbon.right { animation: starkRibbonFloatLR 6s linear infinite reverse; }
+@keyframes starkRibbonFloatLR {
+  0% { opacity: 0; transform: translateY(-100%); }
+  20% { opacity: 0.6; }
+  80% { opacity: 0.6; }
+  100% { opacity: 0; transform: translateY(100%); }
+}
+
+/* Floating data readouts */
+.stark-readout {
+  position: fixed;
+  z-index: 22;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--c);
+  text-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkFloatIn 1s ease-out forwards;
+}
+.stark-readout:nth-child(1) { top: 60%; left: 5%; animation-delay: 0.5s; }
+.stark-readout:nth-child(2) { top: 60%; right: 5%; animation-delay: 1s; }
+.stark-readout:nth-child(3) { top: 40%; right: 4%; animation-delay: 1.5s; }
+.stark-readout:nth-child(4) { top: 40%; left: 4%; animation-delay: 2s; }
+.stark-readout:nth-child(5) { top: 25%; left: 5%; animation-delay: 0.8s; }
+.stark-readout:nth-child(6) { top: 25%; right: 5%; animation-delay: 1.2s; }
+@keyframes starkFloatIn {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 0.6; transform: translateY(0); }
+}
+
+/* Glitch effect on orb */
+.stark-glitch-band {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 1.5);
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  opacity: 0;
+  animation: starkGlitchBand 0.3s ease-in-out;
+  pointer-events: none;
+}
+@keyframes starkGlitchBand {
+  0% { transform: translate(-50%, -50%) scaleX(0); opacity: 0; }
+  50% { transform: translate(-50%, -50%) rotate(5deg) scaleX(1); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) rotate(-5deg) scaleX(0); opacity: 0; }
+}
+
+/* Persona ring rotation directions */
+.stark-persona-ring.jarvis { animation-direction: normal; }
+.stark-persona-ring.friday { animation-direction: reverse; }
+.stark-persona-ring.ultron { animation: starkPersonaRing 1.5s linear infinite; }
+
+/* Quick-chips hide by default - show on hover */
+.quick-chips {
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+.quick-chips:hover {
+  opacity: 1;
+}
+
+/* Head tools - hide by default */
+.head-tools {
+  opacity: 0.4;
+  transition: opacity 0.3s ease;
+}
+.head-tools:hover {
+  opacity: 1;
+}

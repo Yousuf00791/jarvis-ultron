@@ -4460,3 +4460,50 @@ sendChat = function() {
   }
   return _sendChatOrig.call(this);
 };
+// Create floating particles around the orb
+function createOrbParticles() {
+  const orb = document.getElementById('orb');
+  const particlesContainer = document.createElement('div');
+  particlesContainer.className = 'orb-particles';
+  document.body.appendChild(particlesContainer);
+
+  for (let i = 0; i < 12; i++) {
+    const p = document.createElement('div');
+    p.className = 'stark-particle';
+    const angle = (i / 12) * Math.PI * 2;
+    const radius = 110 + Math.random() * 60;
+    p.style.left = '50%';
+    p.style.top = 'var(--orb-top)';
+    p.style.transform = 'translate(-50%, -50%)';
+    p.style.setProperty('--dx', Math.cos(angle) * radius + 'px');
+    p.style.setProperty('--dy', Math.sin(angle) * radius * 0.6 + 'px');
+    const delay = i * 0.5;
+    p.style.animationDelay = delay + 's';
+    particlesContainer.appendChild(p);
+  }
+}
+
+// Toggle HUD overlay visibility
+function toggleStarkHUD() {
+  const hud = document.getElementById('stark-hud');
+  const btn = document.getElementById('hudToggleBtn');
+  if (hud.classList.contains('visible')) {
+    hud.classList.remove('visible');
+    btn.textContent = '⚡';
+    btn.title = 'Show HUD overlay';
+  } else {
+    hud.classList.add('visible');
+    btn.textContent = '✖';
+    btn.title = 'Hide HUD overlay';
+  }
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+  createOrbParticles();
+
+  const toggleBtn = document.getElementById('hudToggleBtn');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', toggleStarkHUD);
+  }
+});
