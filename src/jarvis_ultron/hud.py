@@ -573,6 +573,118 @@ _PAGE = """<!doctype html>
 <script type="module" src="/static/hud.js"></script>
 
 </div>
+
+  <!-- === HOLOGRAPHIC RETICLE GRID === -->
+  <div class="stark-reticle-grid" aria-hidden="true"></div>
+
+  <!-- === ENERGY CONDUIT NETWORK === -->
+  <div class="stark-conduit conduit-left" aria-hidden="true"></div>
+  <div class="stark-conduit conduit-right" aria-hidden="true"></div>
+  <div class="stark-conduit conduit-top" aria-hidden="true"></div>
+  <div class="stark-conduit conduit-bottom" aria-hidden="true"></div>
+
+  <!-- === QUANTUM ENTANGLEMENT LINES === -->
+  <div class="stark-entanglement l1" aria-hidden="true"></div>
+  <div class="stark-entanglement l2" aria-hidden="true"></div>
+  <div class="stark-entanglement l3" aria-hidden="true"></div>
+  <div class="stark-entanglement l4" aria-hidden="true"></div>
+
+  <!-- === HOLOGRAPHIC BADGES === -->
+  <div class="stark-holo-badge b1" aria-hidden="true">SYS // ONLINE</div>
+  <div class="stark-holo-badge b2" aria-hidden="true">LNK // ACTIVE</div>
+  <div class="stark-holo-badge b3" aria-hidden="true">PWR // 98%</div>
+  <div class="stark-holo-badge b4" aria-hidden="true">THR // NOMINAL</div>
+  <div class="stark-holo-badge b5" aria-hidden="true">COR // STABLE</div>
+  <div class="stark-holo-badge b6" aria-hidden="true">MEM // 34%</div>
+
+  <!-- === STATUS INDICATOR BADGES === -->
+  <div class="stark-status-badge s1" aria-hidden="true">LINK OK</div>
+  <div class="stark-status-badge s2" aria-hidden="true">VOX READY</div>
+  <div class="stark-status-badge s3" aria-hidden="true">PWR NOM</div>
+  <div class="stark-status-badge s4" aria-hidden="true">SYS GO</div>
+
+  <!-- === TEMPORAL DISTORTION RINGS === -->
+  <div class="stark-temporal-ring t1" aria-hidden="true"></div>
+  <div class="stark-temporal-ring t2" aria-hidden="true"></div>
+  <div class="stark-temporal-ring t3" aria-hidden="true"></div>
+
+  <!-- === HOLOGRAPHIC PROJECTION BEAMS === -->
+  <div class="stark-projection-beam-nl top" aria-hidden="true"></div>
+  <div class="stark-projection-beam-nl bottom" aria-hidden="true"></div>
+  <div class="stark-projection-beam-nl left" aria-hidden="true"></div>
+  <div class="stark-projection-beam-nl right" aria-hidden="true"></div>
+
+  <!-- === ENERGY FIELD DISTORTION === -->
+  <div class="stark-heat-haze" aria-hidden="true"></div>
+
+</body></html>
+
+  <!-- === ORBITAL SATELLITE RINGS === -->
+  <div class="stark-orbital-ring or1" aria-hidden="true"></div>
+  <div class="stark-orbital-ring or2" aria-hidden="true"></div>
+  <div class="stark-orbital-ring or3" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s1" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s2" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s3" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s4" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s5" aria-hidden="true"></div>
+  <div class="stark-orbital-sat s6" aria-hidden="true"></div>
+
+  <!-- === HOLOGRAPHIC PARTICLES === -->
+  <div class="stark-holo-particle p1" aria-hidden="true"></div>
+  <div class="stark-holo-particle p2" aria-hidden="true"></div>
+  <div class="stark-holo-particle p3" aria-hidden="true"></div>
+  <div class="stark-holo-particle p4" aria-hidden="true"></div>
+  <div class="stark-holo-particle p5" aria-hidden="true"></div>
+  <div class="stark-holo-particle p6" aria-hidden="true"></div>
+  <div class="stark-holo-particle p7" aria-hidden="true"></div>
+  <div class="stark-holo-particle p8" aria-hidden="true"></div>
+
+  <!-- === GLITCH SCAN LINES === -->
+  <div class="stark-scan-glitch" aria-hidden="true"></div>
+
+  <!-- === PERSONA GLOWS === -->
+  <div class="stark-glow-jarvis" aria-hidden="true"></div>
+  <div class="stark-glow-friday" aria-hidden="true"></div>
+  <div class="stark-glow-ultron" aria-hidden="true"></div>
+
+  <!-- === AUDIO WAVE === -->
+  <div class="stark-audio-wave" aria-hidden="true">
+    <div class="wave-bar w1" aria-hidden="true"></div>
+    <div class="wave-bar w2" aria-hidden="true"></div>
+    <div class="wave-bar w3" aria-hidden="true"></div>
+    <div class="wave-bar w4" aria-hidden="true"></div>
+    <div class="wave-bar w5" aria-hidden="true"></div>
+    <div class="wave-bar w6" aria-hidden="true"></div>
+    <div class="wave-bar w7" aria-hidden="true"></div>
+  </div>
+
+</body></html>
+
+  <!-- === PARTICLE DUST FIELD === -->
+  <div class="stark-dust-particle d1" aria-hidden="true"></div>
+  <div class="stark-dust-particle d2" aria-hidden="true"></div>
+  <div class="stark-dust-particle d3" aria-hidden="true"></div>
+  <div class="stark-dust-particle d4" aria-hidden="true"></div>
+  <div class="stark-dust-particle d5" aria-hidden="true"></div>
+  <div class="stark-dust-particle d6" aria-hidden="true"></div>
+  <div class="stark-dust-particle d7" aria-hidden="true"></div>
+  <div class="stark-dust-particle d8" aria-hidden="true"></div>
+  <div class="stark-dust-particle d9" aria-hidden="true"></div>
+  <div class="stark-dust-particle d10" aria-hidden="true"></div>
+
+  <!-- === AUDIO REACTIVE RINGS === -->
+  <div class="stark-audio-ring t1" aria-hidden="true"></div>
+  <div class="stark-audio-ring t2" aria-hidden="true"></div>
+  <div class="stark-audio-ring t3" aria-hidden="true"></div>
+
+  <!-- === FLOATING TELEMETRY PANELS === -->
+  <div class="stark-telemetry-panel t1" aria-hidden="true">SYS // ONLINE</div>
+  <div class="stark-telemetry-panel t2" aria-hidden="true">LNK // ACTIVE</div>
+  <div class="stark-telemetry-panel t3" aria-hidden="true">PWR // 98%</div>
+  <div class="stark-telemetry-panel t4" aria-hidden="true">MEM // 34%</div>
+  <div class="stark-telemetry-panel t5" aria-hidden="true">CPU // 12%</div>
+  <div class="stark-telemetry-panel t6" aria-hidden="true">VOX // ONLINE</div>
 </body></html>
 """
 

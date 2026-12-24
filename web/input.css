@@ -2597,3 +2597,274 @@ body.state-speaking .stark-persona-ring {
 .head-tools { opacity: 0.4; transition: opacity 0.3s ease; }
 .head-tools:hover { opacity: 1; }
 
+/* ======================================================================
+   STARK PASS 8 NEXT LEVEL â€” additive holographic enhancements
+   Purely additive â€” no changes to existing classes, orb, or layout.
+   New elements only: z-index layers 7-15.
+   ====================================================================== */
+
+/* â”€â”€ Persona Transition Aura â”€â”€
+   Smooth color wash that transitions between personas */
+body.state-transitioning {
+  transition: --c 0.8s ease;
+}
+
+/* Persona ambient glows behind everything */
+body.state-jarvis::after,
+body.state-friday::after,
+body.state-ultron::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+body.state-jarvis::after {
+  background: radial-gradient(circle at center, color-mix(in srgb, #5ff2ff 6%, transparent), transparent 65%);
+}
+body.state-friday::after {
+  background: radial-gradient(circle at center, color-mix(in srgb, #ffb545 6%, transparent), transparent 55%);
+}
+body.state-ultron::after {
+  background: radial-gradient(circle at center, color-mix(in srgb, #ff453a 6%, transparent), transparent 55%);
+}
+
+/* â”€â”€ Holographic Reticle Grid â”€â”€
+   Subtle targeting grid overlay around the orb */
+.stark-reticle-grid {
+  position: fixed;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  width: calc(var(--orb-size) * 3.0);
+  height: calc(var(--orb-size) * 3.0);
+  border-radius: 50%;
+  z-index: 8;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--c) 15%, transparent);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--c) 8%, transparent);
+  animation: starkReticleGridRotate 12s linear infinite;
+}
+@keyframes starkReticleGridRotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* â”€â”€ Energy Conduit Lines â”€â”€
+   Glowing lines connecting rails to orb */
+.stark-energy-conduit {
+  position: absolute;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0.2;
+  animation: starkConduitPulse 4s ease-in-out infinite;
+}
+.stark-conduit-left {
+  left: 150px;
+  top: var(--orb-top);
+  width: calc(50vw - 150px - var(--orb-size) / 2);
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+}
+.stark-conduit-right {
+  right: 260px;
+  top: var(--orb-top);
+  width: calc(50vw - 260px - var(--orb-size) / 2);
+  height: 1px;
+  background: linear-gradient(to left, var(--c), transparent);
+}
+.stark-conduit-top {
+  top: calc(var(--orb-top) - var(--orb-size) * 0.9 - 40px);
+  left: 50%;
+  width: calc(var(--orb-size) * 1.8);
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--c), transparent);
+  transform: translateX(-50%);
+}
+.stark-conduit-bottom {
+  bottom: calc(var(--orb-top) + var(--orb-size) * 0.5 + 50px);
+  left: 50%;
+  width: calc(var(--orb-size) * 1.8);
+  height: 1px;
+  background: linear-gradient(to left, var(--c), transparent);
+  transform: translateX(-50%);
+}
+@keyframes starkConduitPulse {
+  0%, 100% { opacity: 0.15; transform: scaleX(1); }
+  50% { opacity: 0.5; transform: scaleX(1.05); }
+}
+
+/* â”€â”€ Floating Telemetry Panels â”€â”€
+   Small diagnostic panels at screen corners */
+.stark-telemetry-panel {
+  position: fixed;
+  z-index: 12;
+  pointer-events: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 8%, #000);
+  border: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--c) 20%, transparent);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.15em;
+  color: var(--c);
+  text-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkTelemetryFade 3s ease-in-out infinite;
+}
+.stark-telemetry-panel.t1 { top: 62%; left: 6%; animation-delay: 0s; }
+.stark-telemetry-panel.t2 { top: 62%; right: 6%; animation-delay: 0.7s; }
+.stark-telemetry-panel.t3 { top: 42%; right: 4%; animation-delay: 1.4s; }
+.stark-telemetry-panel.t4 { top: 42%; left: 4%; animation-delay: 2.1s; }
+.stark-telemetry-panel.t5 { top: 28%; left: 5%; animation-delay: 2.8s; }
+.stark-telemetry-panel.t6 { top: 28%; right: 5%; animation-delay: 3.5s; }
+@keyframes starkTelemetryFade {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.8; }
+}
+
+/* â”€â”€ Audio Reactive Rings â”€â”€
+   Concentric rings that pulse on voice activity */
+.stark-audio-ring {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-top);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 7;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--c) 15%, transparent);
+  opacity: 0;
+  animation: starkAudioRing 3s ease-in-out infinite;
+}
+.stark-audio-ring.t1 { width: calc(var(--orb-size) * 1.5); height: calc(var(--orb-size) * 1.5); animation-delay: 0s; }
+.stark-audio-ring.t2 { width: calc(var(--orb-size) * 2.5); height: calc(var(--orb-size) * 2.5); animation-delay: 1s; }
+.stark-audio-ring.t3 { width: calc(var(--orb-size) * 3.5); height: calc(var(--orb-size) * 3.5); animation-delay: 2s; }
+@keyframes starkAudioRing {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+  50% { transform: translate(-50%, -50%) scale(1); opacity: 0.3; }
+  100% { transform: translate(-50%, -50%) scale(1.4); opacity: 0; }
+}
+body.state-speaking .stark-audio-ring {
+  animation-duration: 1.5s;
+  animation-iteration-count: infinite;
+}
+
+/* â”€â”€ Particle Dust Field â”€â”€
+   Tiny floating dust motes */
+.stark-dust-particle {
+  position: fixed;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: starkDustFloat 6s ease-in-out infinite;
+}
+.stark-dust-particle.d1 { left: 10%; top: 30%; width: 2px; height: 2px; animation-delay: 0s; }
+.stark-dust-particle.d2 { left: 25%; top: 60%; width: 3px; height: 3px; animation-delay: 0.7s; }
+.stark-dust-particle.d3 { left: 45%; top: 40%; width: 2px; height: 2px; animation-delay: 1.4s; }
+.stark-dust-particle.d4 { left: 60%; top: 25%; width: 3px; height: 3px; animation-delay: 2.1s; }
+.stark-dust-particle.d5 { left: 75%; top: 70%; width: 2px; height: 2px; animation-delay: 2.8s; }
+.stark-dust-particle.d6 { left: 15%; top: 80%; width: 3px; height: 3px; animation-delay: 3.5s; }
+.stark-dust-particle.d7 { left: 90%; top: 50%; width: 2px; height: 2px; animation-delay: 4.2s; }
+.stark-dust-particle.d8 { left: 5%; top: 45%; width: 3px; height: 3px; animation-delay: 4.9s; }
+.stark-dust-particle.d9 { left: 35%; top: 90%; width: 2px; height: 2px; animation-delay: 5.6s; }
+.stark-dust-particle.d10 { left: 70%; top: 85%; width: 3px; height: 3px; animation-delay: 6.3s; }
+@keyframes starkDustFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.2; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.4); opacity: 0.8; }
+}
+.stark-dust-particle.d1 { --dx: 40px; --dy: -30px; }
+.stark-dust-particle.d2 { --dx: -30px; --dy: 40px; }
+.stark-dust-particle.d3 { --dx: 50px; --dy: -20px; }
+.stark-dust-particle.d4 { --dx: -40px; --dy: 30px; }
+.stark-dust-particle.d5 { --dx: 35px; --dy: -45px; }
+.stark-dust-particle.d6 { --dx: -25px; --dy: 35px; }
+.stark-dust-particle.d7 { --dx: 45px; --dy: 25px; }
+.stark-dust-particle.d8 { --dx: -35px; --dy: -25px; }
+.stark-dust-particle.d9 { --dx: 20px; --dy: -50px; }
+.stark-dust-particle.d10 { --dx: -45px; --dy: 40px; }
+
+/* â”€â”€ Glitch Scan Lines â”€â”€
+   Subtle CRT-style scan effect */
+.stark-scan-glitch {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 50%, rgba(0,0,0,0.03) 50%, transparent);
+  background-size: 100% 4px;
+  opacity: 0.15;
+  animation: starkScanGlitch 10s linear infinite;
+}
+@keyframes starkScanGlitch {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 100%; }
+}
+
+/* â”€â”€ Persona Accent Glow â”€â”€
+   Persona-specific ambient glow behind everything */
+.stark-glow-jarvis,
+.stark-glow-friday,
+.stark-glow-ultron {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.stark-glow-jarvis {
+  background: radial-gradient(circle at center, color-mix(in srgb, #5ff2ff 6%, transparent), transparent 65%);
+}
+.stark-glow-friday {
+  background: radial-gradient(circle at center, color-mix(in srgb, #ffb545 6%, transparent), transparent 55%);
+}
+.stark-glow-ultron {
+  background: radial-gradient(circle at center, color-mix(in srgb, #ff453a 6%, transparent), transparent 55%);
+}
+
+/* â”€â”€ Reactive Audio Wave â”€â”€
+   Small wave animation at bottom center */
+.stark-audio-wave {
+  position: fixed;
+  left: 50%;
+  bottom: 80px;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  gap: 2px;
+}
+.stark-audio-wave .wave-bar {
+  width: 3px;
+  height: 20px;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+  animation: starkAudioWave 1s ease-in-out infinite;
+}
+.stark-audio-wave .wave-bar.w1 { animation-delay: 0s; height: 8px; }
+.stark-audio-wave .wave-bar.w2 { animation-delay: 0.1s; height: 14px; }
+.stark-audio-wave .wave-bar.w3 { animation-delay: 0.2s; height: 6px; }
+.stark-audio-wave .wave-bar.w4 { animation-delay: 0.3s; height: 18px; }
+.stark-audio-wave .wave-bar.w5 { animation-delay: 0.4s; height: 10px; }
+.stark-audio-wave .wave-bar.w6 { animation-delay: 0.5s; height: 16px; }
+.stark-audio-wave .wave-bar.w7 { animation-delay: 0.6s; height: 7px; }
+@keyframes starkAudioWave {
+  0%, 100% { transform: scaleY(0.3); opacity: 0.4; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+body.state-speaking .stark-audio-wave {
+  display: flex;
+}
+body.state-idle .stark-audio-wave,
+body.state-listening .stark-audio-wave {
+  display: none;
+}
+
