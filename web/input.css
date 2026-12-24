@@ -512,7 +512,7 @@ header { position:fixed; z-index:7; left:0; right:0; top:0; height:88px; }
 .in input { flex:1; min-width:0; min-height:44px; box-sizing:border-box; caret-color:var(--c); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0;
   padding:10px 4px; color:#fff; font:inherit; font-size:14px; letter-spacing:.03em; }
 .in input::placeholder { color:var(--muted); }
-.in input:focus-visible { outline:0; border-bottom-color:var(--c); box-shadow:0 2px 14px -4px var(--c); }
+.in input:focus-visible { outline:2px solid var(--c); outline-offset:2px; border-bottom-color:var(--c); box-shadow:0 2px 14px -4px var(--c); }
 #send { font:inherit; font-size:10px; letter-spacing:.2em; color:var(--c); position:relative; overflow:hidden;
   background:color-mix(in srgb,var(--c) 7%,transparent); border:1px solid color-mix(in srgb,var(--c) 42%,transparent);
   padding:10px 16px; min-height:44px; cursor:pointer; transition:background .18s,border-color .18s,box-shadow .18s; }
@@ -654,10 +654,10 @@ body.state-thinking .core-ring i:last-child { animation-duration:18s; }
 .palette-glyph::after { content:""; position:absolute; left:-4px; right:-4px; top:50%; height:1px; margin-top:-.5px;
   background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 70%, transparent), transparent); }
 .palette-input { flex:1 1 auto; min-width:0; height:30px; margin:0; padding:0 2px; background:none; border:0;
-  outline:none; font:inherit; font-size:13px; letter-spacing:.05em; color:#f2fbff; caret-color:var(--c); }
+  outline:2px solid var(--c); outline-offset:2px; font:inherit; font-size:13px; letter-spacing:.05em; color:#f2fbff; caret-color:var(--c); }
 .palette-input::placeholder { color:color-mix(in srgb, var(--muted) 82%, transparent); font-size:10px;
   letter-spacing:.2em; text-transform:uppercase; opacity:1; }
-.palette-input:focus-visible { outline:none; }
+.palette-input:focus-visible { outline:2px solid var(--c); outline-offset:2px; }
 .palette-bar:has(.palette-input:focus-visible) { box-shadow:inset 2px 0 0 var(--c); }
 .palette-esc { flex:0 0 auto; font:inherit; font-size:8px; font-weight:600; letter-spacing:.16em; color:var(--muted);
   background:none; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); border-radius:var(--radius-interactive);
@@ -2035,6 +2035,10 @@ body.link-down .status-island i { background:var(--color-ultron); box-shadow:0 0
 /* ---- Focus mode: even more minimal ---- */
 body.focus-mode .conversation { left:8vw; right:8vw; }
 body.focus-mode .in { left:8vw; right:8vw; }
+/* Dim ambient washes in focus mode so users can concentrate on conversation. */
+body.focus-mode .aura, body.focus-mode .stark-wash, body.focus-mode .stark-noise { opacity:0.15 !important; }
+body.motion-paused { animation:none !important; }
+body.motion-paused .aura, body.motion-paused .stark-wash, body.motion-paused .stark-noise { opacity:0.15 !important; }
 
 /* ========================================================================
    PHASE 2 — HOLOGRAPHIC DEPTH
@@ -2097,11 +2101,13 @@ body.focus-mode .in { left:8vw; right:8vw; }
 }
 body { animation:starkFlicker 7s ease-in-out infinite; }
 
-/* ---- Holographic noise overlay: fine grain that gives the projection texture ---- */
+/* ---- Holographic noise overlay: fine grain that gives the projection texture.
+     Static grain (no animation) by default — animating noise at ~10 Hz is a
+     photosensitive trigger; animation only under reduced-motion OFF. ---- */
 .stark-noise { position:fixed; inset:0; z-index:22; pointer-events:none;
-  opacity:.04; mix-blend-mode:overlay;
+  opacity:.02; mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.4 0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size:100px 100px; animation:starkNoise 0.1s steps(5) infinite; }
+  background-size:100px 100px; }
 @keyframes starkNoise { 0%,100%{opacity:.03} 50%{opacity:.06} }
 
 /* ---- Chromatic rim: thin colored edge glows that shift with persona ---- */
@@ -2264,6 +2270,45 @@ body.state-ultron::after { content:""; position:fixed; inset:0; z-index:16;
   pointer-events:none; }
 @keyframes starkPersonaRing { 0%{transform:translate(-50%,-50%) rotate(0deg);}
   100%{transform:translate(-50%,-50%) rotate(360deg);} }
+
+
+/* ========================================================================
+   HIGH CONTRAST / FORCED COLORS — WCAG 1.4.11 Non-text Contrast
+   When the user forces high contrast (Windows HCM, macOS increase contrast),
+   translucent glass, color-mix washes, and backdrop-filter can disappear.
+   Force solid colors and visible borders so nothing vanishes.
+   ======================================================================== */
+@media (forced-colors: active) {
+  .hud-glass, .palette, .modal, .mem-drawer, .loading-overlay, .toast,
+  .stark-wash, .stark-noise, .stark-rim {
+    background: Canvas !important;
+    backdrop-filter: none !important;
+    border: 1px solid CanvasText !important;
+  }
+  .head-btn, .chip-btn, .mode-btn, .filter-chip, .dash-svc-item {
+    border: 2px solid CanvasText !important;
+    forced-color-adjust: exact !important;
+  }
+  .hq-value, .dash-ring-val, .dash-svc-status, .tele-value {
+    color: CanvasText !important;
+  }
+  body { color: CanvasText !important; background: Canvas !important; }
+  .stark-orb-fallback, .stark-persona-ring, .stark-beam,
+  .stark-reticle, .stark-reticle-spoke {
+    border-color: CanvasText !important;
+    background: CanvasText !important;
+  }
+}
+
+/* Increased contrast mode — raise tiny muted labels and thin borders. */
+@media (prefers-contrast: more) {
+  .muted, .tele-label, .session-log li, .log-kind, .hq-label {
+    color: #eef9ff !important;
+  }
+  .head-btn, .chip-btn, .mode-btn, .filter-chip, .dash-svc-item {
+    border-width: 2px !important;
+  }
+}
 
 
 

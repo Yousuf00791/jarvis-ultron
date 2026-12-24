@@ -294,12 +294,12 @@ _PAGE = """<!doctype html>
 <div id="health-quadrant" class="health-quadrant" role="region" aria-label="System health" tabindex="0">
   <div class="hq-head">SYSTEM HEALTH</div>
   <div class="hq-grid">
-    <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink">-- MS</b></div>
-    <div class="hq-tile"><span class="hq-label">TOOLS</span><b class="hq-value" id="hqTools">--</b></div>
-    <div class="hq-tile"><span class="hq-label">VOICE</span><b class="hq-value" id="hqVoice">--%</b></div>
-    <div class="hq-tile"><span class="hq-label">UPTIME</span><b class="hq-value" id="hqUptime">00:00</b></div>
-    <div class="hq-tile"><span class="hq-label">JOBS</span><b class="hq-value" id="hqJobs">0</b></div>
-    <div class="hq-tile"><span class="hq-label">REMINDERS</span><b class="hq-value" id="hqReminders">0</b></div>
+    <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink" aria-label="Link status">-- MS</b></div>
+    <div class="hq-tile"><span class="hq-label">TOOLS</span><b class="hq-value" id="hqTools" aria-label="Tools status">--</b></div>
+    <div class="hq-tile"><span class="hq-label">VOICE</span><b class="hq-value" id="hqVoice" aria-label="Voice status">--%</b></div>
+    <div class="hq-tile"><span class="hq-label">UPTIME</span><b class="hq-value" id="hqUptime" aria-label="Uptime">00:00</b></div>
+    <div class="hq-tile"><span class="hq-label">JOBS</span><b class="hq-value" id="hqJobs" aria-label="Jobs status">0</b></div>
+    <div class="hq-tile"><span class="hq-label">REMINDERS</span><b class="hq-value" id="hqReminders" aria-label="Reminders status">0</b></div>
     <div class="hq-tile hq-tile-services"><span class="hq-label">SERVICES</span><div id="serviceHealth" class="hq-service-grid">--</div></div>
   </div>
 </div>

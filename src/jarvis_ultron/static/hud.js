@@ -524,6 +524,7 @@ let lastOutPct = 34;        // coOut callout only repaints on a real change
 let lastVoicePct = -1;      // tele trend sparkline only redraws on real change
 let voicePeak = 0;          // fast-attack/slow-decay peak hold for transient response
 let audioFrame = 0;         // throttle expensive audio analysis to every other frame
+let lastHealthState = null; // track health gauge state changes for announcements
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
@@ -927,31 +928,41 @@ function setState(next) {
     return;
   }
   const m = MOTION[state.mode] || MOTION.jarvis;
-  gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale]);
+  const fx = PERSONA[state.mode] || PERSONA.jarvis;
+  gsap.killTweensOf([cloudUniforms.uMorph, cloudUniforms.uBrightness, bloom, chroma.uniforms.amount, orb.scale, orb.rotation, cloud.rotation, ring2.rotation, dust.rotation, cage.rotation, teleRing.rotation, bezel.rotation]);
+  /* ---- Choreographed state transitions: anticipation → main → follow-through.
+     Elements stagger by 40-60ms so nothing hits at once. ---- */
+  const tl = gsap.timeline();
+  const ant = 0.08;    // anticipation wind-down
+  const main = m.duration;
+  const settle = m.duration * 1.4;  // follow-through settle
+
   if (next === 'idle') {
-    const fx = PERSONA[state.mode] || PERSONA.jarvis;
-    gsap.to(cloudUniforms.uMorph, { value: fx.morph, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(cloudUniforms.uBrightness, { value: 0.95, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: fx.bloom, duration: m.duration, overwrite: true });
-    gsap.to(chroma.uniforms.amount, { value: 0.0008, duration: m.duration, overwrite: true });
-    gsap.to(orb.scale, { x: 1, y: 1, z: 1, duration: m.duration, ease: m.ease, overwrite: true });
+    tl.to(orb.scale, { x: 0.82, y: 0.82, z: 0.82, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation
+      .to(cloudUniforms.uMorph, { value: fx.morph, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
+      .to(cloudUniforms.uBrightness, { value: 0.95, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(bloom, { strength: fx.bloom, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(chroma.uniforms.amount, { value: 0.0008, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(orb.scale, { x: 1, y: 1, z: 1, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
   } else if (next === 'listening') {
-    gsap.to(cloudUniforms.uMorph, { value: 0.72, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(cloudUniforms.uBrightness, { value: 1.15, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.33, duration: m.duration, overwrite: true });
-    gsap.to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: m.duration, ease: m.ease, overwrite: true });
+    tl.to(orb.scale, { x: 0.78, y: 0.78, z: 0.78, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation (dip before expand)
+      .to(cloudUniforms.uMorph, { value: 0.72, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
+      .to(cloudUniforms.uBrightness, { value: 1.15, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(bloom, { strength: 0.33, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
   } else if (next === 'thinking') {
-    gsap.to(cloudUniforms.uMorph, { value: 0.12, duration: m.duration, ease: m.ease, overwrite: true });
-    gsap.to(cloudUniforms.uBrightness, { value: 0.82, duration: m.duration, overwrite: true });
-    gsap.to(bloom, { strength: 0.15, duration: m.duration, overwrite: true });
-    gsap.to(chroma.uniforms.amount, { value: 0.002, duration: m.duration, overwrite: true });
-    gsap.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: m.duration, ease: m.ease, overwrite: true });
+    tl.to(orb.scale, { x: 0.85, y: 0.85, z: 0.85, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation (contract)
+      .to(cloudUniforms.uMorph, { value: 0.12, duration: main, ease: m.ease, overwrite: true }, '<+0.04')
+      .to(cloudUniforms.uBrightness, { value: 0.82, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(bloom, { strength: 0.15, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(chroma.uniforms.amount, { value: 0.002, duration: main, ease: m.ease, overwrite: true }, '<')
+      .to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: settle, ease: 'cubic-bezier(0.16,1,0.3,1)', overwrite: true }, '<+0.06'); // follow-through settle
   } else if (next === 'speaking') {
-    gsap.timeline({ repeat: 2, yoyo: true })
-      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: 0.16 })
-      .to(orb.scale, { x: 1, y: 1, z: 1, duration: 0.16 });
-    gsap.to(cloudUniforms.uBrightness, { value: 1.06, duration: 0.2, overwrite: true });
-    gsap.to(bloom, { strength: 0.26, duration: 0.2, overwrite: true });
+    tl.to(orb.scale, { x: 0.9, y: 0.9, z: 0.9, duration: ant, ease: 'power2.in', overwrite: true })   // anticipation
+      .to(cloudUniforms.uBrightness, { value: 1.06, duration: main * 0.6, ease: m.ease, overwrite: true }, '<+0.04')
+      .to(bloom, { strength: 0.26, duration: main * 0.6, ease: m.ease, overwrite: true }, '<')
+      .to(orb.scale, { x: 1 + m.scale, y: 1 + m.scale, z: 1 + m.scale, duration: main, ease: m.ease, overwrite: true }, '<+0.04');
+    /* Speaking pulse is audio-synced in animate() via voicePeak — no fixed metronome here. */
   }
 }
 
@@ -1068,6 +1079,7 @@ function setLink(up) {
   document.body.classList.toggle('link-down', !up);
   const meta = document.getElementById('sysMeta');
   if (meta) meta.textContent = up ? 'SYS // ONLINE' : 'SYS // OFFLINE';
+  announce(up ? 'Link restored' : 'Link lost — backend unreachable');
 }
 
 /* The top-right reminder chip counts down to the next due reminder; the
@@ -1109,6 +1121,7 @@ async function refreshReminders() {
   const pending = remCache.length;
   if (pending !== remSeen) {
     logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
+    announce(pending ? String(pending) + ' pending reminders' : 'Reminders clear');
     remSeen = pending;
   }
   paintHealthQuadrant();
@@ -1657,7 +1670,7 @@ function renderWorkflowDetail(wf) {
       wfRuns.map(r => {
         const statusCls = r.status === 'completed' ? 'completed' :
           r.status === 'failed' ? 'failed' : 'running';
-        return '<div class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
+        return '<button type="button" class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
           '<span class="wf-run-id">' + r.id + '</span>' +
           '<span class="wf-run-status ' + statusCls + '">' + r.status.toUpperCase() + '</span>' +
           '<span class="wf-run-input">' + escapeHtml(r.input_text) + '</span>' +
@@ -1783,6 +1796,15 @@ function paintDashboardHealth(h, payload) {
     sync.textContent = 'SYNC ' + stamp + ' \u00b7 LINK ' + (h.link_up ? 'OK' : 'DOWN');
     sync.classList.toggle('down', !h.link_up);
   }
+  /* Announce when any gauge crosses into danger/warn. */
+  const state = (h.cpu_percent >= 90 || h.memory_percent >= 90 || h.disk_percent >= 90) ? 'danger' :
+                (h.cpu_percent >= 70 || h.memory_percent >= 70 || h.disk_percent >= 70) ? 'warn' : 'ok';
+  if (lastHealthState !== state) {
+    const msg = state === 'danger' ? 'Critical system health — one or more gauges at danger level' :
+                state === 'warn' ? 'System health warning — one or more gauges elevated' : 'System health restored — all gauges nominal';
+    announce(msg);
+    lastHealthState = state;
+  }
 }
 
 function paintDashboardServices(s) {
@@ -1798,10 +1820,11 @@ function paintDashboardServices(s) {
     const name = escapeHtml(String(svc.name || ''));
     const arg = escapeAttr(String(svc.name || ''));
     return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + arg + '\')" ' +
-      'title="' + escapeAttr(String(svc.description || 'open service detail')) + '">' +
+      'title="' + escapeAttr(String(svc.description || 'open service detail')) + '" ' +
+      'aria-label="' + escapeAttr(String(svc.name || '')) + ', status: ' + escapeAttr(String(svc.status || 'unknown')) + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
       '<span class="dash-svc-name">' + name + '</span>' +
-      '<span class="dash-svc-status ' + cls + '">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
+      '<span class="dash-svc-status ' + cls + '" aria-hidden="true">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
       '</button>';
   }).join('');
 }
