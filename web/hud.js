@@ -4680,3 +4680,80 @@ window.triggerGlitch = triggerGlitch;
   setInterval(updateReadouts, 3000);
   updateReadouts();
 })();
+/* ======================================================================
+   STARK PASS 8 EXTREME JS — reactive particle trails and dynamic effects
+   All additive — no changes to existing JS.
+   ====================================================================== */
+
+/* ── Reactive Particle Trails ──
+   Particles that follow the mouse cursor around the screen. */
+(function() {
+  const trailContainer = document.createElement('div');
+  trailContainer.id = 'stark-particle-trails';
+  trailContainer.style.position = 'fixed';
+  trailContainer.style.inset = '0';
+  trailContainer.style.zIndex = '15';
+  trailContainer.style.pointerEvents = 'none';
+  document.body.appendChild(trailContainer);
+
+  const colors = ['#5ff2ff', '#ffb545', '#ff453a'];
+  let particleCount = 0;
+
+  function createParticle(x, y) {
+    const p = document.createElement('div');
+    p.className = 'stark-particle-trail';
+    p.style.left = x + 'px';
+    p.style.top = y + 'px';
+    p.style.width = Math.random() * 6 + 2 + 'px';
+    p.style.height = p.style.width;
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    trailContainer.appendChild(p);
+    particleCount++;
+
+    setTimeout(() => {
+      if (p.parentNode) p.parentNode.removeChild(p);
+      particleCount--;
+    }, 2000);
+  }
+
+  let lastTime = 0;
+  document.addEventListener('mousemove', (e) => {
+    const now = Date.now();
+    if (now - lastTime < 50) return;
+    lastTime = now;
+    createParticle(e.clientX, e.clientY);
+
+    if (particleCount > 50) {
+      const oldest = trailContainer.firstChild;
+      if (oldest) oldest.remove();
+    }
+  });
+})();
+
+/* ── Dynamic Readout Cycling ──
+   Cycle telemetry panel values to show live data */
+(function() {
+  const readoutData = [
+    { label: 'SYS', values: ['ONLINE', 'ACTIVE', 'NOMINAL', 'STABLE'] },
+    { label: 'LNK', values: ['ENCRYPTED', 'SECURE', 'ACTIVE', 'LINKED'] },
+    { label: 'PWR', values: ['98%', '99%', '100%', '97%'] },
+    { label: 'THR', values: ['0%', '12%', '45%', '0%'] },
+    { label: 'COR', values: ['42°C', '45°C', '38°C', '44°C'] },
+    { label: 'MEM', values: ['34%', '31%', '38%', '36%'] },
+    { label: 'VOX', values: ['ONLINE', 'READY', 'LIVE', 'CLEAR'] },
+    { label: 'DAT', values: ['STREAM', 'SYNC', 'READY', 'ACTIVE'] },
+  ];
+
+  let idx = 0;
+  function updateReadouts() {
+    const panels = document.querySelectorAll('.stark-holo-badge');
+    panels.forEach((panel, i) => {
+      const data = readoutData[i % readoutData.length];
+      const val = data.values[idx % data.values.length];
+      panel.textContent = data.label + ' // ' + val;
+    });
+    idx = (idx + 1) % 4;
+  }
+  setInterval(updateReadouts, 3000);
+  updateReadouts();
+})();
