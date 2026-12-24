@@ -207,7 +207,7 @@ _PAGE = """<!doctype html>
   <span class="callout co-c"><span class="co-txt"><b>Voice core</b><em id="coOut">OUTPUT 34%</em></span><i></i></span>
 </div>
 
-<div id="health-quadrant" class="health-quadrant" role="region" aria-label="System health">
+<div id="health-quadrant" class="health-quadrant" role="region" aria-label="System health" tabindex="0">
   <div class="hq-head">SYSTEM HEALTH</div>
   <div class="hq-grid">
     <div class="hq-tile"><span class="hq-label">LINK</span><b class="hq-value" id="hqLink">-- MS</b></div>
