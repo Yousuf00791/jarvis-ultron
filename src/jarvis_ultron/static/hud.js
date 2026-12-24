@@ -4604,7 +4604,7 @@ function applyPersonaBehavior(persona) {
 window.applyPersonaBehavior = applyPersonaBehavior;
 window.triggerGlitch = triggerGlitch;
 /* ======================================================================
-   STARK PASS 9 ADVANCED JS — dynamic behaviors on Pass 9 core
+   STARK PASS 8 ADVANCED JS — dynamic behaviors on Pass 8 core
    Persona transitions, live metrics, 3D depth tilt, target lock,
    holographic instability, power core animation. All additive.
    ====================================================================== */
