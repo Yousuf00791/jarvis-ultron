@@ -825,7 +825,7 @@ function setState(next) {
     void holo.offsetWidth;
     holo.classList.add('glitch');
     clearTimeout(glitchTimer);
-    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 320);
+    glitchTimer = setTimeout(() => holo.classList.remove('glitch'), 660);
     glitchArmed = false;
   }
   if (next === 'speaking' && !audioActive) scheduleIdle(1600);
@@ -4597,7 +4597,9 @@ function applyOverlay(mask, speak) {
   if (speak) {
     if (any) {
       const names = overlayLabel(overlayMask);
-      notice('OVERLAYS ON - ' + names, 'Overlays on: ' + names.toLowerCase() + '.');
+      /* All four channels reads as one short line, so phones don't truncate it. */
+      const shown = overlayMask === OVERLAY_ALL ? 'ALL CHANNELS' : names;
+      notice('OVERLAYS ON - ' + shown, 'Overlays on: ' + names.toLowerCase() + '.');
     } else {
       notice('OVERLAYS OFF', 'Overlays off.');
     }

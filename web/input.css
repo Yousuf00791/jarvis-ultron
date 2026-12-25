@@ -108,11 +108,23 @@ body.state-speaking .aura { opacity:.9; }
   border-color:color-mix(in srgb, var(--c) 46%, transparent); }
 .floor-rings i:nth-child(3) { inset:37%; opacity:.46;
   border-color:color-mix(in srgb, var(--c) 26%, transparent); }
+/* Sweep wake: a comet, not a wedge. The leading edge rides the 360deg->0deg
+   wrap as a thin bright arc; behind it a long wake bleeds out over ~66deg.
+   The radial mask fades the outer rim (the part that passes the caption) so
+   the sweep reads as motion on the deck instead of a shard through the text. */
 .floor-rings::after { content:""; position:absolute; inset:0; border-radius:50%;
-  background:conic-gradient(from 0deg, color-mix(in srgb,var(--c) 46%,transparent) 0deg,
-    color-mix(in srgb,var(--c) 14%,transparent) 22deg, transparent 58deg, transparent 360deg);
-  -webkit-mask-image:radial-gradient(closest-side, transparent 33%, #000 35%, #000 97%, transparent 100%);
-  mask-image:radial-gradient(closest-side, transparent 33%, #000 35%, #000 97%, transparent 100%);
+  background:conic-gradient(from 0deg,
+    color-mix(in srgb,var(--c) 26%,transparent) 0deg,
+    color-mix(in srgb,var(--c) 15%,transparent) 9deg,
+    color-mix(in srgb,var(--c) 6%,transparent) 24deg,
+    color-mix(in srgb,var(--c) 2%,transparent) 42deg,
+    transparent 66deg, transparent 353deg,
+    color-mix(in srgb,var(--c) 10%,transparent) 357.5deg,
+    color-mix(in srgb,var(--c) 22%,transparent) 359.2deg,
+    color-mix(in srgb,var(--c) 26%,transparent) 360deg);
+  -webkit-mask-image:radial-gradient(closest-side, transparent 34%, #000 37%, #000 68%, transparent 97%);
+  mask-image:radial-gradient(closest-side, transparent 34%, #000 37%, #000 68%, transparent 97%);
+  filter:blur(1.6px);
   animation:floorSweep 11s linear infinite; }
 @keyframes floorSweep { to { transform:rotate(360deg); } }
 /* Radar dial: a tick ring and slow sweep circle the core, echoing the WebGL bezel in DOM ink. */
@@ -546,8 +558,11 @@ body.state-speaking .core-ring i:first-child { animation-duration:11s; }
 body.state-thinking .core-ring i:last-child { animation-duration:18s; }
 .orbit-caption { position:fixed; z-index:6; left:50%; top:calc(var(--orb-top) + var(--orb-size) * 0.5 + 8px);
   transform:translateX(-50%); width:min(92vw,680px); text-align:center; pointer-events:none; }
-.orbit-caption::before { content:""; display:block; width:64px; height:1px; margin:0 auto 11px;
-  background:linear-gradient(90deg,transparent,var(--c),transparent); opacity:.8; }
+.orbit-caption::before { content:""; display:block; width:148px; height:7px; margin:0 auto 8px;
+  background:
+    linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 62%,transparent) 16%,var(--c) 50%,color-mix(in srgb,var(--c) 62%,transparent) 84%,transparent) center/100% 1px no-repeat,
+    linear-gradient(45deg,transparent 42%,var(--c) 42% 58%,transparent 58%) center/7px 7px no-repeat,
+    linear-gradient(-45deg,transparent 42%,var(--c) 42% 58%,transparent 58%) center/7px 7px no-repeat; opacity:.9; }
 .orbit-caption::after { content:"\25C6  \25C7  \25C6"; display:block; margin-top:9px; font-size:6px; letter-spacing:.5em;
   color:color-mix(in srgb,var(--c) 55%,transparent); }
 #orbName { display:block; font-family:var(--font-display); font-size:18px; font-weight:700;
@@ -2298,4 +2313,151 @@ body.motion-paused .ov-channels { animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .ov-dock { transition: none !important; }
+}
+
+/* =====================================================================
+   PASS 11 — STARK-GRADE SURFACES
+   Deep-review polish on top of Pass 10: a comet-wake floor sweep, an
+   identity plate under the core, structured instrument readouts, opaque
+   machined glass for the key legend, a refraction pulse on every persona
+   switch and a sharper boot. Core Pass 8 geometry, the orb and the Pass 10
+   overlay channels are untouched.
+   ===================================================================== */
+
+/* ---- Core identity plate: the caption sits on a soft dark lens so the
+   floor sweep, grid and cage never cut through the name. ---- */
+.orbit-caption {
+  padding: 2px 0 8px;
+  background: radial-gradient(ellipse 42% 54% at 50% 56%, color-mix(in srgb, var(--bg) 90%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 66%, transparent) 44%, transparent 76%);
+}
+#orbName {
+  background: linear-gradient(180deg, #ffffff 0%, color-mix(in srgb, var(--c) 88%, #ffffff) 52%, var(--c) 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent; text-shadow: none;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 55%, transparent));
+}
+
+/* ---- Persona switch: a refraction shock-ring and spectral wash leave the
+   core when the glitch accent fires on a mode change. ---- */
+#holo::before, #holo::after { content:""; position:absolute; pointer-events:none; opacity:0; z-index:13; }
+#holo::before { left:50%; top:var(--orb-top); width:calc(var(--orb-size) * .5); height:calc(var(--orb-size) * .5);
+  margin:calc(var(--orb-size) * -.25) 0 0 calc(var(--orb-size) * -.25); border-radius:50%;
+  border:1px solid color-mix(in srgb, var(--c) 78%, #fff);
+  box-shadow:0 0 24px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 28px color-mix(in srgb, var(--c) 26%, transparent); }
+#holo::after { inset:0; border-radius:0;
+  background:
+    radial-gradient(circle at 50% var(--orb-top), color-mix(in srgb, var(--c) 16%, transparent) 0%, transparent 46%),
+    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--c) 9%, transparent) 48%, transparent 100%); }
+#holo.glitch::before { animation:refractRing .62s cubic-bezier(.15,.72,.2,1) 1; }
+#holo.glitch::after { animation:refractWash .5s ease-out 1; }
+@keyframes refractRing { 0% { opacity:0; transform:scale(.2); } 14% { opacity:.95; } 100% { opacity:0; transform:scale(5.6); } }
+@keyframes refractWash { 0% { opacity:0; } 16% { opacity:1; } 100% { opacity:0; } }
+body.motion-paused #holo::before, body.motion-paused #holo::after { display:none !important; }
+
+/* ---- Right instrument rail: each readout becomes a calibrated cell with a
+   label / value baseline and an accent tick on the hairline. ---- */
+.side-instrument { width:164px; gap:0; }
+.side-cell { position:relative; display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  padding:6px 2px 5px 0; border-bottom:1px solid color-mix(in srgb, var(--c) 11%, transparent); }
+.side-cell::after { content:""; position:absolute; left:0; bottom:-1px; width:14px; height:1px;
+  background:var(--c); opacity:.7; }
+.side-cell .rail-label { flex:0 0 auto; flex-direction:row; margin:0; letter-spacing:.18em; }
+.side-cell .rail-label::after { display:none; }
+.side-value { flex:1 1 auto; margin:0; text-align:right; font-size:10.5px; letter-spacing:.14em; white-space:nowrap; }
+.side-cell .link-bars { flex:1 1 auto; justify-content:flex-end; align-items:center; height:14px; margin:0; }
+.side-cell-trend { display:block; padding-bottom:0; border-bottom:0; }
+.side-cell-trend::after { display:none; }
+.side-cell-trend .rail-label { display:flex; margin:6px 0 5px; letter-spacing:.24em; }
+.side-cell-trend .rail-label::after { display:block; background:linear-gradient(270deg,color-mix(in srgb,var(--c) 32%,transparent),transparent); }
+.side-instrument .trend { margin:0; padding:0; border-top:0; }
+
+/* ---- Voice ladder: bars read as segmented LEDs over the shared baseline. ---- */
+.vu { position:relative; }
+.vu::after { content:""; position:absolute; inset:2px 0 0 8px; pointer-events:none;
+  background:repeating-linear-gradient(0deg, transparent 0 2px, color-mix(in srgb, var(--bg) 86%, transparent) 2px 4px); }
+
+/* ---- Key legend: opaque machined glass so the orb never ghosts through the
+   legend, corner fiducials, an aligned two-column map and a proper custom
+   keys footer row. ---- */
+.keys-overlay {
+  width:min(528px, calc(100vw - 40px)); gap:11px; padding:18px 20px 20px;
+  -webkit-backdrop-filter:blur(24px) saturate(130%); backdrop-filter:blur(24px) saturate(130%);
+  box-shadow:0 30px 70px rgba(0,0,0,.72), inset 0 1px 0 color-mix(in srgb, var(--c) 22%, transparent),
+    inset 0 0 44px color-mix(in srgb, var(--c) 5%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) left 5px top 5px / 11px 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) left 5px top 5px / 1px 11px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) right 5px top 5px / 11px 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) right 5px top 5px / 1px 11px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) left 5px bottom 5px / 11px 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) left 5px bottom 5px / 1px 11px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) right 5px bottom 5px / 11px 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 62%, transparent)) right 5px bottom 5px / 1px 11px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--c) 7%, #060b12) 0%, #050a10 46%, #04080e 100%);
+}
+.keys-meta { display:flex; gap:10px; margin:-5px 0 0; font-size:8.5px; letter-spacing:.22em; color:var(--muted); }
+.keys-meta span + span::before { content:"//"; margin-right:10px; color:color-mix(in srgb, var(--c) 50%, transparent); }
+.keys-meta span:last-child { margin-left:auto; }
+.keys-grid { gap:10px 16px; align-items:start; }
+.keys-grid div { align-items:flex-start; gap:9px; }
+.keys-grid dt { min-width:58px; align-items:center; flex-wrap:wrap; }
+.keys-grid dd { padding-top:2px; line-height:1.35; letter-spacing:.025em; }
+#keybind-list { grid-column:1 / -1; align-items:center; gap:10px; margin-top:1px; padding-top:11px;
+  border-top:1px solid color-mix(in srgb, var(--c) 16%, transparent); }
+#keybind-list dt { min-width:0; font-size:9px; font-weight:600; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+#keybind-list dd { flex:1 1 auto; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding-top:0;
+  color:color-mix(in srgb, var(--text) 72%, var(--muted)); }
+
+/* Drawers and the legend sit outside #holo now, so they need their own layer
+   above the 3D stage and above the overlay dock (14). */
+.mem-drawer, .keys-overlay { z-index: 16; }
+
+/* ---- Boot: an instrument power-up instead of a splash screen. The veil is
+   opaque so the settled orb and caption never ghost through the boot copy. ---- */
+.boot { gap:12px; background:radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 9%, var(--bg)) 0%, var(--bg) 62%); }
+.boot-tag { margin:0; display:flex; justify-content:center; gap:14px; font-size:8.5px; letter-spacing:.26em;
+  color:color-mix(in srgb, var(--c) 72%, var(--muted)); }
+.boot-tag span + span::before { content:"\25C6"; margin-right:14px; font-size:6px; vertical-align:1px;
+  color:color-mix(in srgb, var(--c) 55%, transparent); }
+.boot h2 { margin:0; font-family:var(--font-display); font-size:20px; font-weight:700; letter-spacing:.46em;
+  margin-right:-.46em; color:#eefcff; text-shadow:0 0 26px color-mix(in srgb, var(--c) 65%, transparent); }
+.boot-sub { margin:-6px 0 0; font-size:9px; letter-spacing:.34em; color:var(--muted); }
+.boot-track { position:relative; width:min(420px,70vw); height:2px; margin:2px auto 0;
+  background:color-mix(in srgb, var(--c) 16%, transparent); }
+.boot-track::before { content:""; position:absolute; left:0; right:0; top:-7px; height:4px;
+  background:repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 36%, transparent) 0 1px, transparent 1px 20px);
+  opacity:.8; }
+.boot-track::after { content:""; position:absolute; left:0; right:0; top:7px; height:4px;
+  background:repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent) 0 1px, transparent 1px 5px); }
+.boot-track .boot-bar { width:100%; height:100%; background:linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent), var(--c));
+  box-shadow:0 0 18px var(--c); }
+.boot-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; column-gap:12px; row-gap:4px;
+  width:min(420px,70vw); margin:4px auto 0; }
+.boot-status small { color:var(--muted); letter-spacing:.24em; font-size:9.5px; }
+.boot-status b { font-size:8.5px; font-weight:600; letter-spacing:.2em; white-space:nowrap;
+  color:color-mix(in srgb, var(--c) 72%, var(--muted)); }
+.boot-tag, .boot-sub, .boot-status { animation:bootMeta .55s ease-out .08s both; }
+@keyframes bootMeta { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+body.motion-paused .boot-tag, body.motion-paused .boot-sub, body.motion-paused .boot-status { animation:none !important; }
+
+@media (max-width:700px) {
+  .boot { gap:10px; }
+  .boot h2 { font-size:16px; letter-spacing:.34em; margin-right:-.34em; }
+  .boot-tag { gap:8px; letter-spacing:.18em; }
+  .boot-tag span + span::before { margin-right:8px; }
+  .boot-sub { letter-spacing:.22em; font-size:8.5px; }
+  .keys-overlay { padding:16px 16px 18px; top:84px; max-height:calc(100vh - 100px);
+    max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+  .keys-grid { gap:9px 14px; }
+  .keys-grid dt { min-width:0; }
+  /* On a phone the legend is a modal above the overlay dock (z 16 > 14). The
+     global mobile rule hides rail labels; the legend brings its own title back. */
+  .keys-overlay .mem-head .rail-label { display:flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #holo.glitch::before, #holo.glitch::after, .boot-tag, .boot-sub, .boot-status { animation:none !important; }
+  body.motion-allowed #holo.glitch::before { animation:refractRing .62s cubic-bezier(.15,.72,.2,1) 1 !important; }
+  body.motion-allowed #holo.glitch::after { animation:refractWash .5s ease-out 1 !important; }
 }

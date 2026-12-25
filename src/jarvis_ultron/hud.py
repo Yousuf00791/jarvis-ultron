@@ -305,13 +305,6 @@ _PAGE = """<!doctype html>
 <div class="projector" aria-hidden="true"></div>
 <div class="glitch-band" aria-hidden="true"></div>
 
-<div id="boot" class="boot">
-  <div class="boot-reticle"><i></i><i></i><i></i><i></i></div>
-  <h2>STARK INDUSTRIES</h2>
-  <div class="boot-bar"></div>
-  <small>INITIALIZING COMMAND INTERFACE</small>
-</div>
-
 <header>
   <div class="brand"><svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1" class="fill"/></svg>STARK INDUSTRIES <span>// COMMAND INTERFACE</span></div>
   <div class="status-island hud-glass holo-glass">
@@ -363,23 +356,19 @@ _PAGE = """<!doctype html>
   </div>
 </aside>
 <aside class="side-instrument" aria-hidden="true">
-  <p class="rail-label">AUTONOMY</p>
-  <p class="side-value" id="autonomyTag">CONFIRM</p>
-  <p class="rail-label">AGENT</p>
-  <p class="side-value" id="agentTag">GENERAL</p>
-  <p class="rail-label">VOICE LINK</p>
-  <div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <p class="rail-label">LINK RTT</p>
-  <p class="side-value" id="linkRtt">-- MS</p>
-  <p class="rail-label">PIPELINE</p>
-  <p class="side-value">LOCAL</p>
-  <p class="rail-label">EVENT BUFFER</p>
-  <p class="side-value" id="logBufferTag">0 HELD</p>
-  <p class="rail-label">TREND</p>
-  <div class="trend">
-    <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44" role="img" aria-label="Memory trend sparkline"></canvas><b id="trMemV">--</b></div>
-    <div class="trend-row"><span>LAT</span><canvas id="trLat" width="112" height="44" role="img" aria-label="Latency trend sparkline"></canvas><b id="trLatV">--</b></div>
-    <div class="trend-row"><span>FPS</span><canvas id="trFps" width="112" height="44" role="img" aria-label="Frame rate trend sparkline"></canvas><b id="trFpsV">--</b></div>
+  <div class="side-cell"><p class="rail-label">AUTONOMY</p><p class="side-value" id="autonomyTag">CONFIRM</p></div>
+  <div class="side-cell"><p class="rail-label">AGENT</p><p class="side-value" id="agentTag">GENERAL</p></div>
+  <div class="side-cell"><p class="rail-label">VOICE LINK</p><div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div class="side-cell"><p class="rail-label">LINK RTT</p><p class="side-value" id="linkRtt">-- MS</p></div>
+  <div class="side-cell"><p class="rail-label">PIPELINE</p><p class="side-value">LOCAL</p></div>
+  <div class="side-cell"><p class="rail-label">EVENT BUFFER</p><p class="side-value" id="logBufferTag">0 HELD</p></div>
+  <div class="side-cell side-cell-trend">
+    <p class="rail-label">TREND</p>
+    <div class="trend">
+      <div class="trend-row"><span>MEM</span><canvas id="trMem" width="112" height="44" role="img" aria-label="Memory trend sparkline"></canvas><b id="trMemV">--</b></div>
+      <div class="trend-row"><span>LAT</span><canvas id="trLat" width="112" height="44" role="img" aria-label="Latency trend sparkline"></canvas><b id="trLatV">--</b></div>
+      <div class="trend-row"><span>FPS</span><canvas id="trFps" width="112" height="44" role="img" aria-label="Frame rate trend sparkline"></canvas><b id="trFpsV">--</b></div>
+    </div>
   </div>
 </aside>
 
@@ -435,6 +424,18 @@ _PAGE = """<!doctype html>
   <canvas id="vuMeter" width="200" height="40" role="img" aria-label="Voice level meter"></canvas>
 </div>
 <div id="reminders" class="reminders" aria-hidden="true"></div>
+</div>
+
+<!-- Boot and overlays live outside #holo: the stage is a preserve-3d context, so
+     the orb's translateZ(120px) would otherwise composite above anything inside it. -->
+<div id="boot" class="boot">
+  <div class="boot-reticle"><i></i><i></i><i></i><i></i></div>
+  <p class="boot-tag" aria-hidden="true"><span>HOLO-CORE</span><span>MK VII</span><span>SECURE LINK</span></p>
+  <h2>STARK INDUSTRIES</h2>
+  <p class="boot-sub" aria-hidden="true">JUST A RATHER VERY INTELLIGENT SYSTEM</p>
+  <div class="boot-track"><div class="boot-bar"></div></div>
+  <div class="boot-status"><small>INITIALIZING COMMAND INTERFACE</small><b aria-hidden="true">STARK OS // 7.4</b></div>
+</div>
 
 <aside id="memDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Memory store">
   <div class="mem-head">
@@ -450,6 +451,7 @@ _PAGE = """<!doctype html>
     <p class="rail-label" id="keysTitle">KEY BINDINGS</p>
     <button type="button" class="head-btn" id="keysClose">CLOSE</button>
   </div>
+  <p class="keys-meta" aria-hidden="true"><span>INPUT MAP</span><span>SESSION 01</span></p>
   <dl class="keys-grid">
     <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>switch persona</dd></div>
     <div><dt><kbd>/</kbd></dt><dd>focus command line</dd></div>
@@ -462,12 +464,11 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>N</kbd></dt><dd>notification center</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
-    <div><dt><kbd>H</kbd></dt><dd>show / hide overlay channels</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
-    <div><dt><kbd>Esc</kbd></dt><dd>close overlays, stop listening</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>close overlay, stop voice</dd></div>
     <div id="keybind-list"><dt>Custom keys</dt><dd id="keybind-list-items">loading keybindings…</dd></div>
   </dl>
-</div>
 </div>
 
 <div id="paletteOverlay" class="palette-overlay" hidden>
