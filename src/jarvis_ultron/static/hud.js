@@ -1081,9 +1081,41 @@ async function paintHealthQuadrant() {
       const rows = tools.tools;
       const risks = { safe: 0, confirm: 0, dangerous: 0 };
       rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
-      toolsEl.textContent = risks.safe + ' safe \u00b7 ' + risks.confirm + ' ask \u00b7 ' + risks.dangerous + ' risk';
+      /* Colour-coded breakdown + proportional risk bar; textContent stays "N safe · N ask · N risk". */
+      const breakdown = [
+        [risks.safe, 'safe', 'safe'],
+        [risks.confirm, 'ask', 'confirm'],
+        [risks.dangerous, 'risk', 'danger'],
+      ];
+      toolsEl.textContent = '';
+      const line = document.createElement('span');
+      line.className = 'hq-risk-line';
+      const bar = document.createElement('span');
+      bar.className = 'hq-risk-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      breakdown.forEach(([n, label, kind], idx) => {
+        if (idx) {
+          const sep = document.createElement('span');
+          sep.className = 'hq-risk-sep';
+          sep.setAttribute('aria-hidden', 'true');
+          sep.textContent = ' \u00b7 ';
+          line.appendChild(sep);
+        }
+        const part = document.createElement('span');
+        part.className = 'hq-risk hq-risk-' + kind;
+        part.textContent = n + ' ' + label;
+        line.appendChild(part);
+        if (n > 0) {
+          const seg = document.createElement('i');
+          seg.className = 'hq-risk-seg ' + kind;
+          seg.style.flexGrow = String(n);
+          bar.appendChild(seg);
+        }
+      });
+      toolsEl.appendChild(line);
+      toolsEl.appendChild(bar);
       toolsEl.title = risks.safe + ' safe, ' + risks.confirm + ' need confirmation, ' + risks.dangerous + ' dangerous';
-      toolsEl.className = 'hq-value ' + (risks.dangerous ? 'danger' : risks.confirm ? 'warn' : 'ok');
+      toolsEl.className = 'hq-value hq-tools-value';
     }
     if (voiceEl) {
       const pct = Math.round((0.34 + (voiceEnergy || 0) * 0.66) * 100);
@@ -2921,13 +2953,26 @@ function drawTrend(key) {
   const x = i => (i / (TREND_MAX - 1)) * (w - 3) + 1.5;
   const y = v => h - 3 - ((v - lo) / span) * (h - 8);
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
+  /* Instrument graticule: three faint rules give the trace a scale to read against. */
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  [h - 3.5, h / 2, 3.5].forEach(gy => {
+    const yy = Math.round(gy) + 0.5;
+    ctx.moveTo(1, yy);
+    ctx.lineTo(w - 1, yy);
+  });
+  ctx.stroke();
+  ctx.restore();
   ctx.beginPath();
   ctx.moveTo(x(0), y(data[0]));
   for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
   ctx.lineTo(x(data.length - 1), h);
   ctx.lineTo(x(0), h);
   ctx.closePath();
-  ctx.globalAlpha = 0.26;
+  ctx.globalAlpha = 0.22;
   ctx.fillStyle = accent;
   ctx.fill();
   ctx.globalAlpha = 1;
@@ -2937,9 +2982,19 @@ function drawTrend(key) {
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.6;
   ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   ctx.stroke();
+  const ex = x(data.length - 1);
+  const ey = y(data[data.length - 1]);
   ctx.beginPath();
-  ctx.arc(x(data.length - 1), y(data[data.length - 1]), 2.2, 0, Math.PI * 2);
+  ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
   ctx.fillStyle = accent;
   ctx.fill();
 }
@@ -4463,297 +4518,19 @@ sendChat = function() {
   }
   return _sendChatOrig.call(this);
 };
-// Create floating particles around the orb
-function createOrbParticles() {
-  const orb = document.getElementById('orb');
-  const particlesContainer = document.createElement('div');
-  particlesContainer.className = 'orb-particles';
-  document.body.appendChild(particlesContainer);
-
-  for (let i = 0; i < 12; i++) {
-    const p = document.createElement('div');
-    p.className = 'stark-particle';
-    const angle = (i / 12) * Math.PI * 2;
-    const radius = 110 + Math.random() * 60;
-    p.style.left = '50%';
-    p.style.top = 'var(--orb-top)';
-    p.style.transform = 'translate(-50%, -50%)';
-    p.style.setProperty('--dx', Math.cos(angle) * radius + 'px');
-    p.style.setProperty('--dy', Math.sin(angle) * radius * 0.6 + 'px');
-    const delay = i * 0.5;
-    p.style.animationDelay = delay + 's';
-    particlesContainer.appendChild(p);
-  }
-}
-
-// Toggle HUD overlay visibility
-function toggleStarkHUD() {
+/* HUD view toggle: collapses the command surface to the orb while the orb and
+   this control stay reachable. aria-pressed reflects HUD visibility (true = shown). */
+(function initHudToggle() {
   const hud = document.getElementById('stark-hud');
   const btn = document.getElementById('hudToggleBtn');
-  if (hud.classList.contains('visible')) {
-    hud.classList.remove('visible');
-    btn.textContent = '⚡';
-    btn.title = 'Show HUD overlay';
-  } else {
-    hud.classList.add('visible');
-    btn.textContent = '✖';
-    btn.title = 'Hide HUD overlay';
-  }
-}
-
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
-  createOrbParticles();
-
-  const toggleBtn = document.getElementById('hudToggleBtn');
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', toggleStarkHUD);
-  }
-});
-
-/* Toggle speak on/off with 's' key */
-function toggleSpeak() {
-  speakEnabled = !speakEnabled;
-  const soundBtn = document.getElementById('sound');
-  if (soundBtn) {
-    soundBtn.textContent = speakEnabled ? '🔊' : '🔇';
-    soundBtn.title = speakEnabled ? 'Voice output on' : 'Voice output off';
-  }
-}
-
-document.addEventListener('keydown', function(e) {
-  if (e.key === 's' || e.key === 'S') {
-    e.preventDefault();
-    toggleSpeak();
-  }
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-  createOrbParticles();
-
-  const toggleBtn = document.getElementById('hudToggleBtn');
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', toggleStarkHUD);
-  }
-});
-/* ======================================================================
-   STARK ADVANCED JS — dynamic holographic behaviors
-   Drives readout values, glitch triggers, persona-specific orb effects,
-   and reactive visual feedback. All additive.
-   ====================================================================== */
-
-// Dynamic readout values — cycle through realistic diagnostics
-const readoutData = [
-  { label: 'CORE', values: ['98.4%', '99.1%', '97.8%', '98.9%', '100.0%'] },
-  { label: 'MODE', values: ['STANDBY', 'ACTIVE', 'COMBAT', 'STEALTH', 'DIAGNOSTIC'] },
-  { label: 'LINK', values: ['ACTIVE', 'ENCRYPTED', 'SECURE', 'NOMINAL', 'STABLE'] },
-  { label: 'VOICE', values: ['ONLINE', 'READY', 'LISTENING', 'RESPONDING', 'CLEAR'] },
-  { label: 'CPU', values: ['12%', '8%', '15%', '11%', '9%'] },
-  { label: 'MEM', values: ['34%', '31%', '38%', '33%', '36%'] },
-];
-
-let readoutIndex = 0;
-function updateReadouts() {
-  const readouts = document.querySelectorAll('.stark-readout');
-  readouts.forEach((el, i) => {
-    const data = readoutData[i % readoutData.length];
-    const val = data.values[readoutIndex % data.values.length];
-    el.textContent = `${data.label} // ${val}`;
-  });
-  readoutIndex = (readoutIndex + 1) % 5;
-}
-setInterval(updateReadouts, 2500);
-updateReadouts(); // initial
-
-// Glitch band trigger — random distortion sweeps
-function triggerGlitch() {
-  const band = document.querySelector('.stark-glitch-band');
-  if (!band) return;
-  band.style.animation = 'none';
-  band.offsetHeight; // force reflow
-  band.style.animation = 'starkGlitchBand 0.4s ease-in-out';
-}
-setInterval(triggerGlitch, 3500);
-
-// Voice-reactive: when AI speaks, increase glitch frequency and orb pulse
-const origSpeak = window.speak;
-if (typeof origSpeak === 'function') {
-  window.speak = function(text) {
-    triggerGlitch();
-    return origSpeak.call(this, text);
+  if (!hud || !btn) return;
+  const apply = (hidden) => {
+    hud.classList.toggle('hud-hidden', hidden);
+    document.body.classList.toggle('hud-collapsed', hidden);
+    btn.setAttribute('aria-pressed', String(!hidden));
+    btn.setAttribute('aria-label', hidden ? 'HUD — show command interface' : 'HUD — hide command interface');
+    btn.title = hidden ? 'Show command interface' : 'Hide command interface';
   };
-}
-
-// Persona-specific orb behavior
-function applyPersonaBehavior(persona) {
-  const ring = document.querySelector('.stark-persona-ring');
-  if (!ring) return;
-  ring.className = 'stark-persona-ring';
-  if (persona === 'jarvis') {
-    ring.style.animation = 'starkPersonaRing 3s linear infinite';
-    ring.style.animationDirection = 'normal';
-  } else if (persona === 'friday') {
-    ring.style.animation = 'starkPersonaRing 2s linear infinite';
-    ring.style.animationDirection = 'reverse';
-  } else if (persona === 'ultron') {
-    ring.style.animation = 'starkPersonaRing 1.2s linear infinite';
-  }
-}
-
-// Expose for use by the main HUD code
-window.applyPersonaBehavior = applyPersonaBehavior;
-window.triggerGlitch = triggerGlitch;
-/* ======================================================================
-   STARK PASS 8 NEXT LEVEL JS — reactive particle trails and dynamic effects
-   All additive — no changes to existing JS.
-   ====================================================================== */
-
-/* ── Reactive Particle Trails ──
-   Particles that follow the mouse cursor around the screen. */
-(function() {
-  const trailContainer = document.createElement('div');
-  trailContainer.id = 'stark-particle-trails';
-  trailContainer.style.position = 'fixed';
-  trailContainer.style.inset = '0';
-  trailContainer.style.zIndex = '14';
-  trailContainer.style.pointerEvents = 'none';
-  document.body.appendChild(trailContainer);
-
-  const colors = ['#5ff2ff', '#ffb545', '#ff453a'];
-  let particleCount = 0;
-
-  function createParticle(x, y) {
-    const p = document.createElement('div');
-    p.className = 'stark-particle-trail';
-    p.style.left = x + 'px';
-    p.style.top = y + 'px';
-    p.style.width = Math.random() * 6 + 2 + 'px';
-    p.style.height = p.style.width;
-    p.style.background = colors[Math.floor(Math.random() * colors.length)];
-    trailContainer.appendChild(p);
-    particleCount++;
-
-    setTimeout(() => {
-      if (p.parentNode) p.parentNode.removeChild(p);
-      particleCount--;
-    }, 2000);
-  }
-
-  let lastTime = 0;
-  document.addEventListener('mousemove', (e) => {
-    const now = Date.now();
-    if (now - lastTime < 50) return;
-    lastTime = now;
-    createParticle(e.clientX, e.clientY);
-
-    if (particleCount > 50) {
-      const oldest = trailContainer.firstChild;
-      if (oldest) oldest.remove();
-    }
-  });
-})();
-
-/* ── Dynamic Readout Cycling ──
-   Cycle telemetry panel values to show live data */
-(function() {
-  const readoutData = [
-    { label: 'SYS', values: ['ONLINE', 'ACTIVE', 'NOMINAL', 'STABLE'] },
-    { label: 'LNK', values: ['ENCRYPTED', 'SECURE', 'ACTIVE', 'LINKED'] },
-    { label: 'PWR', values: ['98%', '99%', '100%', '97%'] },
-    { label: 'THR', values: ['0%', '12%', '45%', '0%'] },
-    { label: 'COR', values: ['42°C', '45°C', '38°C', '44°C'] },
-    { label: 'MEM', values: ['34%', '31%', '38%', '36%'] },
-    { label: 'VOX', values: ['ONLINE', 'READY', 'LIVE', 'CLEAR'] },
-    { label: 'DAT', values: ['STREAM', 'SYNC', 'READY', 'ACTIVE'] },
-  ];
-
-  let idx = 0;
-  function updateReadouts() {
-    const panels = document.querySelectorAll('.stark-holo-badge');
-    panels.forEach((panel, i) => {
-      const data = readoutData[i % readoutData.length];
-      const val = data.values[idx % data.values.length];
-      panel.textContent = data.label + ' // ' + val;
-    });
-    idx = (idx + 1) % 4;
-  }
-  setInterval(updateReadouts, 3000);
-  updateReadouts();
-})();
-/* ======================================================================
-   STARK PASS 8 EXTREME JS — reactive particle trails and dynamic effects
-   All additive — no changes to existing JS.
-   ====================================================================== */
-
-/* ── Reactive Particle Trails ──
-   Particles that follow the mouse cursor around the screen. */
-(function() {
-  const trailContainer = document.createElement('div');
-  trailContainer.id = 'stark-particle-trails';
-  trailContainer.style.position = 'fixed';
-  trailContainer.style.inset = '0';
-  trailContainer.style.zIndex = '15';
-  trailContainer.style.pointerEvents = 'none';
-  document.body.appendChild(trailContainer);
-
-  const colors = ['#5ff2ff', '#ffb545', '#ff453a'];
-  let particleCount = 0;
-
-  function createParticle(x, y) {
-    const p = document.createElement('div');
-    p.className = 'stark-particle-trail';
-    p.style.left = x + 'px';
-    p.style.top = y + 'px';
-    p.style.width = Math.random() * 6 + 2 + 'px';
-    p.style.height = p.style.width;
-    p.style.background = colors[Math.floor(Math.random() * colors.length)];
-    trailContainer.appendChild(p);
-    particleCount++;
-
-    setTimeout(() => {
-      if (p.parentNode) p.parentNode.removeChild(p);
-      particleCount--;
-    }, 2000);
-  }
-
-  let lastTime = 0;
-  document.addEventListener('mousemove', (e) => {
-    const now = Date.now();
-    if (now - lastTime < 50) return;
-    lastTime = now;
-    createParticle(e.clientX, e.clientY);
-
-    if (particleCount > 50) {
-      const oldest = trailContainer.firstChild;
-      if (oldest) oldest.remove();
-    }
-  });
-})();
-
-/* ── Dynamic Readout Cycling ──
-   Cycle telemetry panel values to show live data */
-(function() {
-  const readoutData = [
-    { label: 'SYS', values: ['ONLINE', 'ACTIVE', 'NOMINAL', 'STABLE'] },
-    { label: 'LNK', values: ['ENCRYPTED', 'SECURE', 'ACTIVE', 'LINKED'] },
-    { label: 'PWR', values: ['98%', '99%', '100%', '97%'] },
-    { label: 'THR', values: ['0%', '12%', '45%', '0%'] },
-    { label: 'COR', values: ['42°C', '45°C', '38°C', '44°C'] },
-    { label: 'MEM', values: ['34%', '31%', '38%', '36%'] },
-    { label: 'VOX', values: ['ONLINE', 'READY', 'LIVE', 'CLEAR'] },
-    { label: 'DAT', values: ['STREAM', 'SYNC', 'READY', 'ACTIVE'] },
-  ];
-
-  let idx = 0;
-  function updateReadouts() {
-    const panels = document.querySelectorAll('.stark-holo-badge');
-    panels.forEach((panel, i) => {
-      const data = readoutData[i % readoutData.length];
-      const val = data.values[idx % data.values.length];
-      panel.textContent = data.label + ' // ' + val;
-    });
-    idx = (idx + 1) % 4;
-  }
-  setInterval(updateReadouts, 3000);
-  updateReadouts();
+  apply(false);
+  btn.addEventListener('click', () => apply(!hud.classList.contains('hud-hidden')));
 })();
