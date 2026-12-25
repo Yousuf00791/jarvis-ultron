@@ -196,7 +196,15 @@ _PAGE = """<!doctype html>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
 <div class="orbit-caption" aria-hidden="true"><span id="orbName">JARVIS</span><small id="orbTag">Composed. Dry. Efficient.</small></div>
-<button type="button" class="hud-toggle-btn" aria-label="HUD — hide command interface" aria-pressed="true" aria-controls="stark-hud" title="Hide command interface" id="hudToggleBtn">HUD</button>
+<div id="ovDock" class="ov-dock">
+  <div id="ovChannels" class="ov-channels" role="group" aria-label="Overlay channels" hidden>
+    <button type="button" class="ov-chan" data-ov="telemetry" aria-pressed="false" title="Telemetry: system rails, health card, status readouts">TELEMETRY</button>
+    <button type="button" class="ov-chan" data-ov="persona" aria-pressed="false" title="Persona: command rail">PERSONA</button>
+    <button type="button" class="ov-chan" data-ov="ops" aria-pressed="false" title="Operations: action dock and quick actions">OPS</button>
+    <button type="button" class="ov-chan" data-ov="shell" aria-pressed="false" title="Shell: instrument frame and orb callouts">SHELL</button>
+  </div>
+  <button type="button" class="hud-toggle-btn" aria-label="HUD — show overlays" aria-pressed="false" aria-controls="stark-hud" title="Show overlays (H)" id="hudToggleBtn">HUD</button>
+</div>
 <div id="stark-hud" class="stark-hud">
 <div class="stark-frame" aria-hidden="true">
   <span class="sf-rail sf-top"></span><span class="sf-rail sf-bottom"></span>
@@ -454,6 +462,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>N</kbd></dt><dd>notification center</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>show / hide overlay channels</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>close overlays, stop listening</dd></div>
     <div id="keybind-list"><dt>Custom keys</dt><dd id="keybind-list-items">loading keybindings…</dd></div>

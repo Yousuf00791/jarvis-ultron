@@ -3015,6 +3015,7 @@ const COMMANDS = [
   { cmd: '/logs', desc: 'open the event log console', tag: 'OPEN' },
   { cmd: '/keys', desc: 'open the key legend', tag: 'OPEN' },
   { cmd: '/palette', desc: 'open the command palette', tag: 'OPEN' },
+  { cmd: '/overlay', desc: '/overlay [telemetry|persona|ops|shell|all|none]', tag: 'HUD', args: true },
   { cmd: '/focus', desc: 'toggle focus mode', tag: 'TOGGLE' },
   { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
   { cmd: '/mute', desc: 'toggle voice output', tag: 'TOGGLE' },
@@ -3247,6 +3248,14 @@ async function execSlash(raw) {
     if (!['jarvis', 'friday', 'ultron'].includes(want)) return usage('/persona jarvis | friday | ultron');
     const btn = document.querySelector('.mode-btn[data-mode="' + want + '"]');
     if (btn && !btn.classList.contains('active')) btn.click();
+    return;
+  }
+  if (name === '/overlay') {
+    const want = (args[0] || '').toLowerCase();
+    if (!want) { overlayMaster(true); return; }
+    if (want === 'all') { applyOverlay(OVERLAY_ALL, true); return; }
+    if (want === 'none' || want === 'off') { applyOverlay(0, true); return; }
+    if (!overlayChannel(want)) return usage('/overlay [telemetry|persona|ops|shell|all|none]');
     return;
   }
   if (name === '/help') {
@@ -4089,7 +4098,7 @@ function pushRecent(text) {
 
 /* Keyboard: 1/2/3 switch persona, "/" jumps to the command line,
    M/F/T/V/? open the store, focus, tools, voice capture and the legend,
-   Esc closes overlays. */
+   H toggles the overlay channels, Esc closes overlays. */
 const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
 function closeOverlays() {
   setMemory(false);
@@ -4143,6 +4152,8 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     const mic = document.getElementById('mic');
     if (mic) mic.click();
+  } else if (e.key === 'h' || e.key === 'H') {
+    overlayMaster(true);
   } else if (e.key === '?') {
     setLegend(!keysOverlay.classList.contains('open'));
   }
@@ -4518,19 +4529,100 @@ sendChat = function() {
   }
   return _sendChatOrig.call(this);
 };
-/* HUD view toggle: collapses the command surface to the orb while the orb and
-   this control stay reachable. aria-pressed reflects HUD visibility (true = shown). */
-(function initHudToggle() {
-  const hud = document.getElementById('stark-hud');
+/* ---- Overlay control: the HUD boots clean and secondary chrome is revealed
+   on demand. Each channel is a body class (ov-telemetry, ov-persona, ov-ops,
+   ov-shell) toggled by the dock, the H key or /overlay. The live mask is never
+   persisted -- every load starts clean -- but the last non-empty mask is kept
+   so the master switch restores what the user last had open. ---- */
+const OVERLAY_KEY = 'jarvis.overlay.v1';
+const OVERLAY_CHANNELS = ['telemetry', 'persona', 'ops', 'shell'];
+const OVERLAY_ALL = (1 << OVERLAY_CHANNELS.length) - 1;
+let overlayMask = 0;
+let overlayLast = 0;
+let overlayInTimer = null;
+try {
+  const stored = parseInt(localStorage.getItem(OVERLAY_KEY), 10);
+  if (stored > 0 && stored <= OVERLAY_ALL) overlayLast = stored;
+} catch (e) { /* storage unavailable: memory-only */ }
+
+function overlayLabel(mask) {
+  const on = OVERLAY_CHANNELS.filter((_, i) => mask & (1 << i));
+  return on.length ? on.join(' + ').toUpperCase() : 'OFF';
+}
+
+function applyOverlay(mask, speak) {
+  const prev = overlayMask;
+  overlayMask = (mask | 0) & OVERLAY_ALL;
+  if (overlayMask) overlayLast = overlayMask;
+  try { localStorage.setItem(OVERLAY_KEY, String(overlayLast)); } catch (e) {}
+  const body = document.body;
+  const incoming = [];
+  let leaving = false;
+  OVERLAY_CHANNELS.forEach((name, i) => {
+    const bit = 1 << i;
+    const on = !!(overlayMask & bit);
+    body.classList.toggle('ov-' + name, on);
+    body.classList.remove('ov-in-' + name);
+    if (on && !(prev & bit)) incoming.push('ov-in-' + name);
+    if (!on && (prev & bit)) leaving = true;
+  });
+  body.classList.toggle('ov-bar', overlayMask !== 0);
+  const any = overlayMask !== 0;
   const btn = document.getElementById('hudToggleBtn');
-  if (!hud || !btn) return;
-  const apply = (hidden) => {
-    hud.classList.toggle('hud-hidden', hidden);
-    document.body.classList.toggle('hud-collapsed', hidden);
-    btn.setAttribute('aria-pressed', String(!hidden));
-    btn.setAttribute('aria-label', hidden ? 'HUD — show command interface' : 'HUD — hide command interface');
-    btn.title = hidden ? 'Show command interface' : 'Hide command interface';
-  };
-  apply(false);
-  btn.addEventListener('click', () => apply(!hud.classList.contains('hud-hidden')));
+  const bar = document.getElementById('ovChannels');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(any));
+    btn.setAttribute('aria-label', any ? 'HUD — hide overlays' : 'HUD — show overlays');
+    btn.title = any ? 'Hide overlays (H)' : 'Show overlays (H)';
+  }
+  if (bar) bar.hidden = !any;
+  document.querySelectorAll('.ov-chan').forEach(b => {
+    const bit = 1 << OVERLAY_CHANNELS.indexOf(b.dataset.ov);
+    b.setAttribute('aria-pressed', String(!!(overlayMask & bit)));
+  });
+  clearTimeout(overlayInTimer);
+  if (incoming.length) {
+    void body.offsetWidth; /* restart the entrance from its first frame */
+    incoming.forEach(c => body.classList.add(c));
+    overlayInTimer = setTimeout(() => {
+      OVERLAY_CHANNELS.forEach(name => body.classList.remove('ov-in-' + name));
+    }, 900);
+  }
+  /* A hidden control must not keep keyboard focus: hand it to the master switch. */
+  const ae = document.activeElement;
+  if (leaving && ae && ae !== body && btn) {
+    const cs = getComputedStyle(ae);
+    if (cs.visibility === 'hidden' || cs.display === 'none') btn.focus({ preventScroll: true });
+  }
+  if (speak) {
+    if (any) {
+      const names = overlayLabel(overlayMask);
+      notice('OVERLAYS ON - ' + names, 'Overlays on: ' + names.toLowerCase() + '.');
+    } else {
+      notice('OVERLAYS OFF', 'Overlays off.');
+    }
+  }
+}
+
+function overlayMaster(speak) {
+  applyOverlay(overlayMask ? 0 : (overlayLast || OVERLAY_ALL), speak);
+}
+
+function overlayChannel(name) {
+  const i = OVERLAY_CHANNELS.indexOf(String(name || '').toLowerCase());
+  if (i < 0) return false;
+  applyOverlay(overlayMask ^ (1 << i), true);
+  return true;
+}
+
+(function initOverlayDock() {
+  const btn = document.getElementById('hudToggleBtn');
+  const bar = document.getElementById('ovChannels');
+  if (!btn || !bar) return;
+  btn.addEventListener('click', () => overlayMaster(true));
+  bar.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.ov-chan') : null;
+    if (b) overlayChannel(b.dataset.ov);
+  });
+  applyOverlay(0, false);
 })();
