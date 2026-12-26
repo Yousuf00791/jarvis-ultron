@@ -2461,3 +2461,249 @@ body.motion-paused .boot-tag, body.motion-paused .boot-sub, body.motion-paused .
   body.motion-allowed #holo.glitch::before { animation:refractRing .62s cubic-bezier(.15,.72,.2,1) 1 !important; }
   body.motion-allowed #holo.glitch::after { animation:refractWash .5s ease-out 1 !important; }
 }
+
+/* =====================================================================
+   PASS 12 — HOLO-NET: diagnostic matrix, sentinel watch, neural core
+   A deep-review upgrade on top of Pass 11. The Pass 8 core layout and the
+   orb are untouched: this block only adds a root-level diagnostic modal,
+   live meter reactivity, a stage shockwave, two dashboard cards and a
+   small-window overlay fix.
+   ===================================================================== */
+
+/* ---- Status-island meter: voice/activity driven when motion is live ----
+   JS writes per-bar scaleY inline and adds .si-live; the autonomous CSS
+   breathe stays as the no-JS/paused fallback. */
+.si-meter.si-live b { animation:none; }
+body.motion-paused .si-meter b { animation:none !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.motion-allowed .si-meter.si-live b { animation:none !important; }
+}
+
+/* ---- Stage shockwave: TX expands from the core, RX collapses back in.
+   Root-level element behind #holo so the orb itself is never touched. ---- */
+.tx-shock { position:fixed; left:50%; top:var(--orb-top); width:var(--orb-size); height:var(--orb-size);
+  transform:translate(-50%,-50%); z-index:3; pointer-events:none; display:none; }
+.tx-shock i { position:absolute; inset:0; border-radius:50%; opacity:0;
+  border:2px solid color-mix(in srgb, var(--c) 72%, #fff);
+  box-shadow:0 0 26px color-mix(in srgb, var(--c) 50%, transparent),
+    inset 0 0 30px color-mix(in srgb, var(--c) 22%, transparent); }
+.tx-shock i + i { border-width:1px; border-color:color-mix(in srgb, var(--c) 46%, transparent); }
+body.tx-pulse .tx-shock, body.rx-pulse .tx-shock { display:block; }
+body.tx-pulse .tx-shock i { animation:txShock .92s cubic-bezier(.16,.72,.24,1) 1 both; }
+body.tx-pulse .tx-shock i + i { animation-delay:.1s; }
+body.rx-pulse .tx-shock i { animation:rxShock .86s cubic-bezier(.2,.7,.2,1) 1 both; }
+body.rx-pulse .tx-shock i + i { animation-delay:.09s; }
+@keyframes txShock {
+  0% { opacity:0; transform:scale(.6); }
+  16% { opacity:.92; }
+  100% { opacity:0; transform:scale(1.66); }
+}
+@keyframes rxShock {
+  0% { opacity:0; transform:scale(1.6); }
+  16% { opacity:.9; }
+  100% { opacity:0; transform:scale(.54); }
+}
+body.motion-paused .tx-shock { display:none !important; }
+
+/* ---- Diagnostic Matrix: root-level sequential self-test modal (z 21,
+   below the command palette and the boot screen, above drawers). ---- */
+.diag-overlay[hidden] { display:none; }
+.diag-overlay { position:fixed; inset:0; z-index:21; display:flex; align-items:center; justify-content:center;
+  padding:20px 14px;
+  background:
+    radial-gradient(ellipse 70% 46% at 50% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 70%),
+    color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter:blur(10px) saturate(1.12); backdrop-filter:blur(10px) saturate(1.12); }
+.diag-panel { position:relative; display:flex; flex-direction:column; width:min(780px, calc(100vw - 28px));
+  max-height:min(86vh, 740px); max-height:min(86dvh, 740px); border-radius:8px; overflow:hidden;
+  background:
+    radial-gradient(110% 70% at 50% 0%, color-mix(in srgb, var(--c) 10%, transparent), transparent 60%),
+    color-mix(in srgb, var(--bg) 96%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 34%, transparent);
+  box-shadow:0 36px 96px rgba(0,0,0,.74), 0 0 0 1px rgba(0,0,0,.55),
+    0 0 64px color-mix(in srgb, var(--c) 10%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c) 24%, transparent);
+  -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px); }
+.diag-panel::before { content:""; position:absolute; inset:-1px; z-index:2; pointer-events:none; border-radius:inherit;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / 16px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / 1px 16px no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / 16px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / 1px 16px no-repeat;
+  opacity:.9; filter:drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent)); }
+.diag-overlay.open { animation:diagVeil .18s ease-out both; }
+.diag-overlay.open .diag-panel { animation:diagIn .26s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes diagVeil { from { opacity:0; } to { opacity:1; } }
+@keyframes diagIn { from { opacity:0; transform:translateY(10px) scale(.985); } to { opacity:1; transform:none; } }
+.diag-head { display:flex; align-items:center; gap:12px; padding:13px 15px; min-width:0;
+  border-bottom:1px solid color-mix(in srgb, var(--c) 16%, transparent);
+  background:color-mix(in srgb, var(--c) 4%, transparent); }
+.diag-head .rail-label { display:flex; margin:0; flex:1 1 auto; min-width:0; color:var(--c);
+  font-family:var(--font-display); font-size:11px; font-weight:600; letter-spacing:.22em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.diag-head .rail-label::after { display:none; }
+.diag-verdict { flex:0 1 auto; min-width:0; font-family:var(--font-mono); font-size:10px; font-weight:600;
+  letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  padding:4px 9px; border-radius:4px; color:var(--muted);
+  border:1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  background:color-mix(in srgb, var(--muted) 10%, transparent); }
+.diag-verdict[data-state="run"] { color:var(--color-thinking);
+  border-color:color-mix(in srgb, var(--color-thinking) 48%, transparent);
+  background:color-mix(in srgb, var(--color-thinking) 12%, transparent); }
+.diag-verdict[data-state="pass"] { color:var(--color-jarvis);
+  border-color:color-mix(in srgb, var(--color-jarvis) 48%, transparent);
+  background:color-mix(in srgb, var(--color-jarvis) 12%, transparent); }
+.diag-verdict[data-state="warn"] { color:var(--color-friday);
+  border-color:color-mix(in srgb, var(--color-friday) 48%, transparent);
+  background:color-mix(in srgb, var(--color-friday) 12%, transparent); }
+.diag-verdict[data-state="fail"] { color:var(--color-ultron);
+  border-color:color-mix(in srgb, var(--color-ultron) 48%, transparent);
+  background:color-mix(in srgb, var(--color-ultron) 12%, transparent); }
+.diag-close { flex:0 0 auto; }
+.diag-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.12em; color:var(--muted);
+  border-bottom:1px solid color-mix(in srgb, var(--c) 10%, transparent); font-variant-numeric:tabular-nums; }
+.diag-list { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; list-style:none;
+  margin:0; padding:8px 10px; display:flex; flex-direction:column; gap:5px;
+  scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.diag-row { --tone:var(--muted); display:grid; align-items:center; column-gap:10px; row-gap:2px;
+  grid-template-columns:26px 126px minmax(0,1fr) 54px 62px;
+  grid-template-areas:"idx name detail lat tag";
+  padding:8px 10px; border-radius:5px; min-height:40px;
+  border:1px solid color-mix(in srgb, var(--c) 10%, transparent);
+  border-left:2px solid color-mix(in srgb, var(--tone) 60%, transparent);
+  background:color-mix(in srgb, var(--tone) 4%, transparent); }
+.diag-row[data-state="run"] { --tone:var(--color-thinking);
+  border-color:color-mix(in srgb, var(--tone) 34%, transparent);
+  background:color-mix(in srgb, var(--tone) 9%, transparent); }
+.diag-row[data-state="pass"] { --tone:var(--color-jarvis); }
+.diag-row[data-state="warn"] { --tone:var(--color-friday);
+  border-color:color-mix(in srgb, var(--tone) 30%, transparent);
+  background:color-mix(in srgb, var(--tone) 8%, transparent); }
+.diag-row[data-state="fail"] { --tone:var(--color-ultron);
+  border-color:color-mix(in srgb, var(--tone) 38%, transparent);
+  background:color-mix(in srgb, var(--tone) 10%, transparent); }
+.diag-idx { grid-area:idx; font-family:var(--font-mono); font-size:10px; color:var(--muted);
+  font-variant-numeric:tabular-nums; }
+.diag-name { grid-area:name; font-family:var(--font-display); font-size:10px; font-weight:600;
+  letter-spacing:.16em; color:#eef9ff; text-transform:uppercase;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.diag-detail { grid-area:detail; min-width:0; font-family:var(--font-mono); font-size:10px;
+  letter-spacing:.04em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.diag-row[data-state="pass"] .diag-detail,
+.diag-row[data-state="warn"] .diag-detail,
+.diag-row[data-state="fail"] .diag-detail { color:color-mix(in srgb, var(--tone) 72%, #eef9ff); }
+.diag-lat { grid-area:lat; justify-self:end; font-family:var(--font-mono); font-size:10px; color:var(--muted);
+  font-variant-numeric:tabular-nums; white-space:nowrap; }
+.diag-tag { grid-area:tag; justify-self:end; min-width:52px; text-align:center; padding:3px 6px;
+  border-radius:3px; font-family:var(--font-mono); font-size:9px; font-weight:600; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--tone);
+  border:1px solid color-mix(in srgb, var(--tone) 42%, transparent);
+  background:color-mix(in srgb, var(--tone) 10%, transparent); white-space:nowrap; }
+.diag-foot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:11px 15px 13px;
+  border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent);
+  background:color-mix(in srgb, var(--c) 3%, transparent); }
+.diag-foot .head-btn { font-family:var(--font-display); letter-spacing:.16em; }
+.diag-run { border-color:color-mix(in srgb, var(--c) 46%, transparent); }
+.diag-run.is-busy { opacity:.7; cursor:progress; }
+#diagExport { margin-left:auto; }
+#diagExport.is-ready { color:#04121a; background:var(--c); border-color:var(--c);
+  box-shadow:0 0 16px color-mix(in srgb, var(--c) 40%, transparent); }
+#diagExport.is-ready:hover, #diagExport.is-ready:focus-visible { background:color-mix(in srgb, var(--c) 86%, #fff); color:#04121a; }
+
+/* ---- Dashboard: Sentinel threat watch + Neural core cards ---- */
+.dash-head-sub { color:var(--muted); font-weight:500; letter-spacing:.16em; font-size:9px; }
+.dash-sentinel { grid-column:span 7; }
+.dash-neural { grid-column:span 5; }
+.sent-state { display:flex; align-items:center; gap:10px; min-width:0; padding:9px 12px; border-radius:6px;
+  border:1px solid color-mix(in srgb, var(--color-jarvis) 22%, transparent);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--color-jarvis) 10%, transparent), transparent 70%); }
+.sent-dot { width:8px; height:8px; border-radius:50%; flex:0 0 auto; background:var(--muted);
+  box-shadow:0 0 8px color-mix(in srgb, var(--muted) 60%, transparent); }
+.sent-dot.armed { background:var(--color-jarvis); box-shadow:0 0 10px var(--color-jarvis); }
+.sent-dot.standby { background:var(--muted); box-shadow:none; }
+.sent-dot.alert { background:var(--color-ultron); box-shadow:0 0 12px var(--color-ultron); }
+.sent-state b { font-family:var(--font-display); font-size:11px; letter-spacing:.2em; color:#eef9ff; flex:0 0 auto; }
+.sent-sub { margin-left:auto; min-width:0; font-family:var(--font-mono); font-size:10px; letter-spacing:.06em;
+  color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sent-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.sent-cell { display:flex; flex-direction:column; gap:4px; padding:8px 10px; border-radius:5px;
+  border:1px solid color-mix(in srgb, var(--c) 12%, transparent);
+  background:color-mix(in srgb, var(--c) 4%, transparent); }
+.sent-cell span { font-family:var(--font-mono); font-size:9px; letter-spacing:.14em; color:var(--muted); }
+.sent-cell b { font-family:var(--font-mono); font-size:13px; font-weight:700; color:#eef9ff;
+  font-variant-numeric:tabular-nums; }
+.sent-feed { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px;
+  max-height:92px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.sent-empty { font-family:var(--font-mono); font-size:10px; letter-spacing:.14em; color:var(--muted);
+  padding:9px 10px; border:1px dashed color-mix(in srgb, var(--c) 18%, transparent); border-radius:5px;
+  text-align:center; }
+.sent-item { display:flex; align-items:baseline; gap:10px; padding:6px 10px; border-radius:4px;
+  border-left:2px solid var(--c); background:color-mix(in srgb, var(--c) 5%, transparent); }
+.sent-item b { flex:0 0 auto; font-family:var(--font-mono); font-size:10px; font-weight:500; color:var(--muted);
+  font-variant-numeric:tabular-nums; }
+.sent-item span { min-width:0; font-family:var(--font-mono); font-size:11px; color:#eef9ff;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sent-item.k-alert { border-left-color:var(--color-ultron);
+  background:color-mix(in srgb, var(--color-ultron) 8%, transparent); }
+.sent-item.k-ok { border-left-color:var(--color-jarvis); }
+.sent-item.k-held { border-left-color:var(--color-friday);
+  background:color-mix(in srgb, var(--color-friday) 6%, transparent); }
+
+.dash-neural { gap:8px; }
+.dash-neural-row { display:flex; align-items:center; gap:12px; padding:8px 10px; border-radius:5px;
+  border:1px solid color-mix(in srgb, var(--c) 12%, transparent);
+  background:color-mix(in srgb, var(--c) 4%, transparent); }
+.dash-neural-row span { flex:0 0 auto; font-family:var(--font-mono); font-size:10px; letter-spacing:.12em;
+  color:var(--muted); }
+.dash-neural-row b { margin-left:auto; min-width:0; font-family:var(--font-mono); font-size:11px;
+  font-weight:600; color:#eef9ff; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dash-neural-row b.ok { color:var(--color-jarvis); }
+.dash-neural-row b.danger { color:var(--color-ultron); }
+
+@media (max-width:1100px) {
+  .dash-sentinel, .dash-neural { grid-column:span 6; }
+}
+@media (max-width:700px) {
+  .sent-state { flex-wrap:wrap; }
+  .sent-sub { flex:1 1 100%; margin-left:0; white-space:normal; }
+}
+
+/* ---- Small windows with overlays ON: the overlay dock is the active surface,
+   so the quick-action strip stands down instead of colliding with the persona
+   rail and the health card (900-990px windows). ---- */
+@media (min-width:701px) and (max-width:990px) {
+  body.ov-bar .quick-chips, body.ov-bar .macro-chips { display:none; }
+}
+
+/* ---- Pass 12 motion guards ---- */
+body.motion-paused .diag-overlay.open,
+body.motion-paused .diag-overlay.open .diag-panel { animation:none !important; }
+
+@media (max-width:620px) {
+  .diag-overlay { padding:12px 8px; }
+  .diag-panel { width:calc(100vw - 16px); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); }
+  .diag-head { flex-wrap:wrap; gap:8px; padding:11px 12px; }
+  .diag-head .rail-label { flex:1 1 100%; }
+  .diag-verdict { flex:1 1 auto; }
+  .diag-meta { padding:7px 12px; flex-wrap:wrap; gap:4px 10px; }
+  .diag-row { grid-template-columns:24px minmax(0,1fr) auto auto;
+    grid-template-areas:"idx name lat tag" ". detail detail detail"; row-gap:4px; }
+  .diag-detail { white-space:normal; overflow-wrap:anywhere; }
+  .diag-foot { padding:10px 12px 12px; }
+  .diag-run, #diagExport { flex:1 1 auto; }
+  #diagExport { margin-left:0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diag-overlay.open, .diag-overlay.open .diag-panel { animation:none !important; }
+  body.motion-allowed .diag-overlay.open { animation:diagVeil .18s ease-out both !important; }
+  body.motion-allowed .diag-overlay.open .diag-panel { animation:diagIn .26s cubic-bezier(.2,.8,.2,1) both !important; }
+  .tx-shock { display:none !important; }
+  body.motion-allowed.tx-pulse .tx-shock,
+  body.motion-allowed.rx-pulse .tx-shock { display:block !important; }
+  body.motion-allowed.tx-pulse .tx-shock i { animation:txShock .92s cubic-bezier(.16,.72,.24,1) 1 both !important; }
+  body.motion-allowed.tx-pulse .tx-shock i + i { animation-delay:.1s !important; }
+  body.motion-allowed.rx-pulse .tx-shock i { animation:rxShock .86s cubic-bezier(.2,.7,.2,1) 1 both !important; }
+  body.motion-allowed.rx-pulse .tx-shock i + i { animation-delay:.09s !important; }
+}

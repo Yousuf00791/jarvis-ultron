@@ -299,7 +299,37 @@ _PAGE = """<!doctype html>
       <div class="dash-tool-row"><span><i class="dot danger" aria-hidden="true"></i>DANGER</span><b id="dashToolsDanger">0</b></div>
     </section>
   </div>
+  <!-- Pass 12: Sentinel threat watch + Neural core -->
+  <div class="dash-row dash-row-full">
+    <section class="dash-card dash-sentinel" aria-label="Sentinel threat watch">
+      <div class="dash-card-head">SENTINEL <span class="dash-head-sub">// THREAT WATCH</span></div>
+      <div class="sent-state">
+        <span class="sent-dot" id="sentDot" aria-hidden="true"></span>
+        <b id="sentState">ARMED</b>
+        <span class="sent-sub" id="sentSub">AWAITING BASELINE</span>
+      </div>
+      <div class="sent-grid">
+        <div class="sent-cell"><span>WATCHING</span><b id="sentWatched">0</b></div>
+        <div class="sent-cell"><span>ALERTS</span><b id="sentAlerts">0</b></div>
+        <div class="sent-cell"><span>LAST CHECK</span><b id="sentLast">--:--:--</b></div>
+      </div>
+      <ul class="sent-feed" id="sentFeed" aria-label="Sentinel event feed">
+        <li class="sent-empty">NO THREAT EVENTS</li>
+      </ul>
+    </section>
+    <section class="dash-card dash-neural" aria-label="Neural core">
+      <div class="dash-card-head">NEURAL CORE <span class="dash-head-sub">// INFERENCE STACK</span></div>
+      <div class="dash-neural-row"><span>BACKEND</span><b id="dashBrainBackend">--</b></div>
+      <div class="dash-neural-row"><span>STATUS</span><b id="dashBrainOnline">--</b></div>
+      <div class="dash-neural-row"><span>ACTIVE MODEL</span><b id="dashBrainModel">--</b></div>
+      <div class="dash-neural-row"><span>EMBED</span><b id="dashBrainEmbed">--</b></div>
+      <div class="dash-neural-row"><span>CATALOG</span><b id="dashBrainModels">0</b></div>
+    </section>
+  </div>
 </div>
+
+<!-- Pass 12: stage transmit/receive shockwave (root-level, behind the orb layer) -->
+<div id="txShock" class="tx-shock" aria-hidden="true"><i></i><i></i></div>
 
 <div id="holo" class="holo-stage">
 <div class="projector" aria-hidden="true"></div>
@@ -461,6 +491,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>M</kbd></dt><dd>memory store</dd></div>
     <div><dt><kbd>T</kbd></dt><dd>tool registry</dd></div>
     <div><dt><kbd>L</kbd></dt><dd>event log console</dd></div>
+    <div><dt><kbd>D</kbd></dt><dd>diagnostic matrix</dd></div>
     <div><dt><kbd>N</kbd></dt><dd>notification center</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
@@ -571,6 +602,26 @@ _PAGE = """<!doctype html>
     <div class="wf-empty">select a workflow</div>
   </div>
 </aside>
+
+<!-- Pass 12: Diagnostic Matrix — sequential self-test across every HUD channel -->
+<div id="diagOverlay" class="diag-overlay" role="dialog" aria-modal="true" aria-labelledby="diagTitle" hidden>
+  <div class="diag-panel">
+    <div class="diag-head">
+      <p class="rail-label" id="diagTitle">DIAGNOSTIC MATRIX</p>
+      <span class="diag-verdict" id="diagVerdict">STANDBY</span>
+      <button type="button" class="head-btn diag-close" id="diagClose">CLOSE</button>
+    </div>
+    <div class="diag-meta" aria-hidden="true">
+      <span id="diagProgress">CHANNELS 00 / 00</span>
+      <span id="diagStamp">LAST RUN --:--:--</span>
+    </div>
+    <ol class="diag-list" id="diagList" aria-label="Diagnostic channels"></ol>
+    <div class="diag-foot">
+      <button type="button" class="head-btn diag-run" id="diagRun">RUN SELF-TEST</button>
+      <button type="button" class="head-btn" id="diagExport">EXPORT REPORT</button>
+    </div>
+  </div>
+</div>
 
 <script src="/static/gsap.min.js"></script>
 <script src="/static/sw.js"></script>
@@ -787,6 +838,16 @@ def make_server(
                     health = assistant.brain.health()
                 except Exception:
                     health = {"backend": "unknown", "online": False, "error": "health check failed"}
+                try:
+                    health = dict(health)
+                    emb = getattr(assistant, "embedder", None)
+                    st = getattr(assistant, "settings", None)
+                    emb_name = getattr(emb, "name", None) or (getattr(st, "embed_model", "hash-256") if st else "hash-256")
+                    health.setdefault("embed_provider", getattr(st, "embed", "hash") if st else "hash")
+                    health.setdefault("embed_model", emb_name)
+                    health.setdefault("current_model", getattr(st, "ollama_model", None) if st else None)
+                except Exception:
+                    pass
                 self._json(health)
             elif self.path == "/api/brain/models":
                 try:
@@ -952,6 +1013,7 @@ def make_server(
                     audit = assistant.get_audit_log()
                 except Exception:
                     audit = []
+                self._json({"audit": audit})
             elif self.path == "/api/audit/export":
                 try:
                     audit = assistant.export_audit()

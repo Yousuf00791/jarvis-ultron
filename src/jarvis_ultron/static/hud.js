@@ -487,6 +487,9 @@ const motionOff = () => motionPaused;
 /* Real voice output: Piper WAV served by the HUD, analysed for the waveform. */
 const audio = new Audio();
 const waveBars = [...document.querySelectorAll('.wave-bar')];
+/* Pass 12: status-island signal meter bars (voice/activity driven when motion is live). */
+const siMeter = document.querySelector('.si-meter');
+const siBars = siMeter ? [...siMeter.querySelectorAll('b')] : [];
 /* Session instruments: turns, response latency, uptime and the voice VU. */
 const vuEl = document.getElementById('vu');
 const vuBars = [];
@@ -604,6 +607,11 @@ function recordTurn(ms) {
 function calmMeters() {
   waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
   vuBars.forEach(bar => { bar.style.transform = 'scaleY(0.12)'; });
+  /* Pass 12: hand the island meter back to its resting bars and CSS pause. */
+  if (siMeter) {
+    siMeter.classList.remove('si-live');
+    siBars.forEach((bar, i) => { bar.style.transform = 'scaleY(' + (0.3 + (i % 3) * 0.12).toFixed(2) + ')'; });
+  }
 }
 let audioCtx = null;
 let analyser = null;
@@ -962,6 +970,7 @@ async function refresh() {
     if (rtt) rtt.textContent = '-- MS';
     /* Log the transition once, never on every failed poll. */
     if (linkUp) { linkUp = false; logEvent('LINK LOST', 'alert'); setLink(false); }
+    sentinelCheck();
     return;
   }
   if (seq !== refreshSeq || modeAt !== modeSeq) return;
@@ -969,6 +978,7 @@ async function refresh() {
   if (rttEl) rttEl.textContent = Math.max(1, Math.round(performance.now() - t0)) + ' MS';
   if (!linkUp) { linkUp = true; logEvent('LINK RESTORED'); setLink(true); }
   applyState(next);
+  sentinelCheck();
 }
 
 /* Link health is a visible condition, not just a log line: the voice-link
@@ -1156,6 +1166,7 @@ async function refreshServices() {
   const d = await fetchJson('/api/services', {}, 5000).catch(() => ({ services: [] }));
   serviceCache = d.services || [];
   paintServiceHealth();
+  sentinelCheck();
 }
 
 function paintServiceHealth() {
@@ -1689,6 +1700,29 @@ async function refreshDashboard() {
   paintDashboardActivity(d.recent || []);
   paintDashboardTools(d.tools || {});
   updateOrbState(d);
+  /* Pass 12: sentinel watches the same caches; neural core reads the brain. */
+  sentinelCheck();
+  refreshBrain();
+}
+
+/* Pass 12: Neural core card — brain health, active model and embed provider. */
+let brainCache = null;
+async function refreshBrain() {
+  const d = await fetchJson('/api/brain/health', {}, 5000).catch(() => null);
+  if (d) brainCache = d;
+  paintNeuralCore(d);
+}
+function paintNeuralCore(d) {
+  const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const online = !!(d && d.online);
+  setText('dashBrainBackend', d ? String(d.backend || 'unknown').toUpperCase() : '--');
+  setText('dashBrainOnline', d ? (online ? 'ONLINE' : 'OFFLINE') : 'NO RESPONSE');
+  const st = document.getElementById('dashBrainOnline');
+  if (st) { st.classList.toggle('ok', online); st.classList.toggle('danger', !!d && !online); }
+  setText('dashBrainModel', d ? String(d.current_model || 'NONE') : '--');
+  const provider = d ? String(d.embed_provider || 'hash').toUpperCase() : '--';
+  setText('dashBrainEmbed', d ? provider + ' // ' + String(d.embed_model || 'hash-256') : '--');
+  setText('dashBrainModels', d && Array.isArray(d.models) ? d.models.length + ' LOADED' : '0');
 }
 
 /* System load gauges: a conic sweep from 12 o'clock with a rounded, honest value.
@@ -1936,6 +1970,7 @@ async function sendChat() {
   send.disabled = true;
   if (activity === 'speaking' || audioActive) stopSpeech();
   line(text, 'YOU', 'you');
+  pulseShock('tx');
   setState('thinking');
   let delivered = false;
   const t0 = performance.now();
@@ -1946,6 +1981,7 @@ async function sendChat() {
     applyState(r);
     recordTurn(performance.now() - t0);
     line(r.reply, r.display, 'ai');
+    pulseShock('rx');
     delivered = true;
     if (outgoing !== text) {
       refreshReminders();
@@ -3003,6 +3039,7 @@ function drawTrend(key) {
 const COMMANDS = [
   { cmd: '/status', desc: 'core, memory and session readout', tag: 'READ' },
   { cmd: '/scan', desc: 'run full-system diagnostics', tag: 'DIAG' },
+  { cmd: '/diagnose', desc: 'open the diagnostic matrix self-test', tag: 'DIAG' },
   { cmd: '/link', desc: 'probe the backend link round-trip', tag: 'TEST' },
   { cmd: '/copy', desc: 'copy the last reply to the clipboard', tag: 'COPY' },
   { cmd: '/remember', desc: '/remember <key> <value>', tag: 'STORE', args: true },
@@ -3016,6 +3053,7 @@ const COMMANDS = [
   { cmd: '/keys', desc: 'open the key legend', tag: 'OPEN' },
   { cmd: '/palette', desc: 'open the command palette', tag: 'OPEN' },
   { cmd: '/overlay', desc: '/overlay [telemetry|persona|ops|shell|all|none]', tag: 'HUD', args: true },
+  { cmd: '/sentinel', desc: '/sentinel [on|off|status] — threat watch', tag: 'HUD', args: true },
   { cmd: '/focus', desc: 'toggle focus mode', tag: 'TOGGLE' },
   { cmd: '/motion', desc: 'toggle interface motion', tag: 'TOGGLE' },
   { cmd: '/mute', desc: 'toggle voice output', tag: 'TOGGLE' },
@@ -3172,6 +3210,12 @@ async function execSlash(raw) {
       faults ? 'Scan complete. ' + faults + ' faults flagged.' : 'Scan complete. All systems nominal.');
     return;
   }
+  if (name === '/diagnose') {
+    /* The matrix is the visual upgrade of /scan: same spirit, per-channel
+       PASS/WARN/FAIL with latency, verdict and a downloadable report. */
+    openDiagnostics();
+    return;
+  }
   if (name === '/remember') {
     if (args.length < 2) return usage('/remember <key> <value>');
     const key = args[0];
@@ -3258,6 +3302,18 @@ async function execSlash(raw) {
     if (!overlayChannel(want)) return usage('/overlay [telemetry|persona|ops|shell|all|none]');
     return;
   }
+  if (name === '/sentinel') {
+    const want = (args[0] || 'status').toLowerCase();
+    if (want === 'on' || want === 'off') { setSentinel(want === 'on'); return; }
+    if (want !== 'status') return usage('/sentinel [on|off|status]');
+    line('SENTINEL ' + (sentinelOn ? 'ARMED' : 'STANDBY')
+      + ' // WATCHING ' + sentinelWatchedCount(sentinelSnap()) + ' SIGNALS'
+      + ' // TRANSITIONS ' + sentinelAlerts
+      + ' // BASELINE ' + (sentinelBaseline ? 'LOCKED' : 'PENDING')
+      + ' // LAST ' + (sentinelLastCheck ? new Date(sentinelLastCheck).toLocaleTimeString('en-US', { hour12: false }) : '--'),
+      state.display, 'ai');
+    return;
+  }
   if (name === '/help') {
     line(COMMANDS.map(c => c.cmd).join('   '), 'SYSTEM', 'ai');
     notice('TYPE / FOR THE COMMAND MENU', 'Type slash for the command menu.');
@@ -3327,6 +3383,19 @@ const PALETTE_PERSONAS = [
   { mode: 'jarvis', name: 'JARVIS', desc: 'Composed. Dry. Efficient.' },
   { mode: 'friday', name: 'FRIDAY', desc: 'Fast. Direct. No preamble.' },
   { mode: 'ultron', name: 'ULTRON', desc: 'Cold. Clinical. Deliberate.' },
+];
+/* Pass 12: palette quick actions — one Enter runs a HUD operation directly. */
+const PALETTE_ACTIONS = [
+  { id: 'dashboard', tag: 'OPEN', title: 'Open dashboard', desc: 'ops deck: gauges, services, sentinel, neural core' },
+  { id: 'diagnostics', tag: 'DIAG', title: 'Open diagnostic matrix', desc: 'run a self-test across every HUD channel' },
+  { id: 'sentinel', tag: 'WATCH', title: 'Toggle Sentinel threat watch', desc: 'edge-triggered alerts on link, services and load' },
+  { id: 'overlay', tag: 'HUD', title: 'Show / hide overlays', desc: 'reveal or clear the secondary chrome channels' },
+  { id: 'focus', tag: 'FOCUS', title: 'Toggle focus mode', desc: 'dim everything but the core and the directive deck' },
+  { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
+  { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
+  { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
+  { id: 'motion', tag: 'TOGGLE', title: 'Toggle interface motion', desc: 'pause or resume all stage animation' },
+  { id: 'mute', tag: 'TOGGLE', title: 'Toggle voice output', desc: 'mute or unmute spoken replies' },
 ];
 const paletteOverlay = document.getElementById('paletteOverlay');
 const paletteInput = document.getElementById('paletteInput');
@@ -3417,6 +3486,10 @@ function renderPalette(query) {
     desc: p.mode === current ? 'current persona' : p.desc,
     mode: p.mode, key: String(i + 1), hay: p.name + ' ' + p.desc + ' persona switch',
   })));
+  const actions = scoreSort(PALETTE_ACTIONS.map(a => ({
+    type: 'action', tag: a.tag, title: a.title, desc: a.desc, action: a.id,
+    key: '\u21B5', hay: a.title + ' ' + a.desc + ' action quick ' + a.tag,
+  })));
   const recents = scoreSort(recentCmds.slice(-PALETTE_RECENT_LIMIT).reverse()
     .filter(t => t.charAt(0) !== '/')
     .map(t => ({
@@ -3432,9 +3505,16 @@ function renderPalette(query) {
   }] : [];
   const prefixHit = q && !slashed && COMMANDS.some(c => c.cmd.slice(1).startsWith(q));
   const groups = [];
-  if (runItems.length && !slashed && !prefixHit) groups.push({ label: 'DIRECTIVE', items: runItems });
+  /* The free-text fallback only leads when nothing real matched; otherwise a
+     typed word like "diagnostic" would Enter-run as chat instead of the
+     quick action or directive that names it. */
+  const runGroup = runItems.length && !slashed && !prefixHit ? { label: 'DIRECTIVE', items: runItems } : null;
+  const realHits = actions.length + directives.length + personas.length + recents.length;
+  if (runGroup && !realHits) groups.push(runGroup);
+  if (actions.length) groups.push({ label: 'QUICK ACTIONS', items: actions });
   groups.push({ label: 'DIRECTIVES', items: directives });
   groups.push({ label: 'PERSONAS', items: personas });
+  if (runGroup && realHits) groups.push(runGroup);
   if (recents.length) groups.push({ label: 'RECENT', items: recents });
   if (macroCache.length) groups.push({ label: 'MACROS', items: scoreSort(macroCache.map(m => ({
     type: 'macro', tag: 'MACRO', title: m.name, desc: 'saved directive', text: m.text,
@@ -3552,7 +3632,9 @@ function execPaletteItem(item) {
   if (!item) return;
   setPalette(false);
   const input = document.getElementById('msg');
-  if (item.type === 'cmd') {
+  if (item.type === 'action') {
+    runPaletteAction(item.action);
+  } else if (item.type === 'cmd') {
     if (item.args) {
       if (input) { input.value = item.cmd + ' '; input.focus(); }
     } else {
@@ -3589,6 +3671,31 @@ function execPaletteItem(item) {
   } else if (item.type === 'workflow') {
     openWorkflowDrawer(item.text);
   }
+}
+
+/* Pass 12: palette quick-action executor. The palette is already closed by
+   execPaletteItem before this runs, so each action opens/focuses cleanly. */
+function runPaletteAction(id) {
+  if (!id) return;
+  logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
+  if (id === 'dashboard') { setDashboard(true); return; }
+  if (id === 'diagnostics') { openDiagnostics(); return; }
+  if (id === 'sentinel') { setSentinel(!sentinelOn); return; }
+  if (id === 'overlay') { overlayMaster(true); return; }
+  if (id === 'focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
+  if (id === 'crt') {
+    document.body.classList.toggle('crt');
+    const on = document.body.classList.contains('crt');
+    const chip = document.getElementById('chipCrt');
+    if (chip) chip.setAttribute('aria-pressed', String(on));
+    logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
+    toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
+    return;
+  }
+  if (id === 'copy') { execSlash('/copy'); return; }
+  if (id === 'export') { exportTranscript(); return; }
+  if (id === 'motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
+  if (id === 'mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
 }
 
 /* ---- Session load: restore a saved session snapshot ---- */
@@ -3893,7 +4000,7 @@ toolConfirmOverlay && toolConfirmOverlay.addEventListener('click', e => {
 
 function setPalette(open) {
   if (!paletteOverlay || !paletteInput) return;
-  if (open) { setMemory(false); setLegend(false); setTools(false); setLogs(false); setDashboard(false); rememberOpener(paletteBtn || msgInput); }
+  if (open) { setDiag(false); setMemory(false); setLegend(false); setTools(false); setLogs(false); setDashboard(false); rememberOpener(paletteBtn || msgInput); }
   const was = paletteOverlay.classList.contains('open');
   if (open) {
     refreshMacros();
@@ -4108,6 +4215,7 @@ function closeOverlays() {
   setPalette(false);
   setNotify(false);
   setDashboard(false);
+  setDiag(false);
   closeServiceDrawer();
   closeAgentDrawer();
   closeWorkflowDrawer();
@@ -4130,6 +4238,8 @@ document.addEventListener('keydown', e => {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   /* An open drawer or legend owns its keys; only Escape exits it. */
   if (t && t.closest && t.closest('.mem-drawer,.keys-overlay')) return;
+  /* Pass 12: the diagnostic matrix is modal — it swallows stage shortcuts. */
+  if (diagOverlay && diagOverlay.classList.contains('open')) return;
   if (e.repeat) return;
   const idx = ['1', '2', '3'].indexOf(e.key);
   if (idx >= 0) {
@@ -4152,6 +4262,8 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     const mic = document.getElementById('mic');
     if (mic) mic.click();
+  } else if (e.key === 'd' || e.key === 'D') {
+    toggleDiagnostics();
   } else if (e.key === 'h' || e.key === 'H') {
     overlayMaster(true);
   } else if (e.key === '?') {
@@ -4307,6 +4419,20 @@ function animate() {
     rootStyle.setProperty('--py', pyNow.toFixed(3));
     /* Root-level voice energy drives the status-island signal meter. */
     rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+    /* Pass 12: island meter bars ride the same activity/voice energy in real time. */
+    if (siMeter && siBars.length) {
+      if (!siMeter.classList.contains('si-live')) siMeter.classList.add('si-live');
+      const speed = activity === 'idle' ? 1.5 : activity === 'thinking' ? 5.2 : 4.4;
+      siBars.forEach((bar, i) => {
+        const swing = 0.5 + 0.5 * Math.sin(t * speed + i * 1.07);
+        let h;
+        if (activity === 'speaking') h = (0.34 + voiceEnergy * 0.5) * (0.55 + 0.45 * swing) + voiceEnergy * 0.22;
+        else if (activity === 'thinking') h = (0.44 + 0.2 * Math.sin(t * 4.6)) * (0.55 + 0.45 * swing);
+        else if (activity === 'listening') h = (0.34 + 0.2 * Math.abs(Math.sin(t * 3.8)) + voiceEnergy * 0.2) * (0.55 + 0.45 * swing);
+        else h = 0.22 + 0.3 * swing;
+        bar.style.transform = 'scaleY(' + Math.max(0.16, Math.min(1, h)).toFixed(2) + ')';
+      });
+    }
     /* The voice-core callout reports the same energy instead of a fixed number. */
     const outPct = Math.round((0.34 + voiceEnergy * 0.66) * 100);
     if (coOut && outPct !== lastOutPct) {
@@ -4438,6 +4564,7 @@ updateClock();
 setInterval(updateClock, 1000);
 resize();
 syncMotionButton();
+if (motionOff()) calmMeters();
 applyColor('#5ff2ff', true);
 paintTitle();
 animate();
@@ -4459,6 +4586,7 @@ setInterval(refreshDashboard, 5000);
 setInterval(refreshAgents, 5000);
 setInterval(refreshWorkflows, 5000);
 setInterval(refreshWorkflowHistory, 5000);
+setInterval(refreshBrain, 15000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 async function autoSaveSession() {
@@ -4628,3 +4756,442 @@ function overlayChannel(name) {
   });
   applyOverlay(0, false);
 })();
+
+/* =====================================================================
+   Pass 12: Diagnostic Matrix, Sentinel threat watch and stage shockwave
+   ===================================================================== */
+
+/* ---- Stage transmit / receive shockwave --------------------------------
+   A root-level ring behind the orb layer. TX (directive sent) expands
+   outward; RX (reply received) implodes toward the core. Paused motion
+   never arms the class, and CSS drops the rings outright when paused. */
+let shockTimer = null;
+function pulseShock(kind) {
+  const el = document.getElementById('txShock');
+  if (!el || motionOff()) return;
+  const cls = kind === 'rx' ? 'rx-pulse' : 'tx-pulse';
+  document.body.classList.remove('tx-pulse', 'rx-pulse');
+  void el.offsetWidth;            /* restart the keyframes from frame zero */
+  document.body.classList.add(cls);
+  clearTimeout(shockTimer);
+  shockTimer = setTimeout(() => { document.body.classList.remove('tx-pulse', 'rx-pulse'); }, 980);
+}
+
+/* ---- Diagnostic Matrix -------------------------------------------------
+   Eleven channels, probed one at a time so each result paints as it lands.
+   PASS = channel answered inside its contract, WARN = reachable but degraded,
+   FAIL = no answer / malformed payload. */
+const diagOverlay = document.getElementById('diagOverlay');
+const diagList = document.getElementById('diagList');
+const diagVerdict = document.getElementById('diagVerdict');
+const diagProgress = document.getElementById('diagProgress');
+const diagStamp = document.getElementById('diagStamp');
+const diagRunBtn = document.getElementById('diagRun');
+const diagExportBtn = document.getElementById('diagExport');
+const diagCloseBtn = document.getElementById('diagClose');
+let diagRunning = false;
+let diagResults = [];
+
+const DIAG_CHANNELS = [
+  { id: 'state', label: 'CORE STATE', path: '/api/state', judge: d => (d && d.display)
+      ? { level: 'pass', detail: String(d.display).toUpperCase() + ' // ' + String(d.activity || 'idle').toUpperCase() }
+      : { level: 'fail', detail: 'MALFORMED PAYLOAD' } },
+  { id: 'telemetry', label: 'TELEMETRY', path: '/api/telemetry', judge: d => {
+      if (!d || typeof d.memory_percent !== 'number') return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      const mem = Number(d.memory_percent);
+      const detail = (d.cpu_cores || '--') + ' CORES // MEM ' + mem + '% // DISK '
+        + Math.round(Number(d.disk_used_gb) || 0) + '/' + Math.round(Number(d.disk_total_gb) || 0) + ' GB';
+      return { level: mem >= 90 ? 'warn' : 'pass', detail };
+    } },
+  { id: 'brain', label: 'BRAIN HEALTH', path: '/api/brain/health', judge: d => {
+      if (!d || !d.backend) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      const models = Array.isArray(d.models) ? d.models.length : 0;
+      const detail = String(d.backend).toUpperCase() + ' // ' + (d.online ? 'ONLINE' : 'OFFLINE')
+        + ' // ' + models + ' MODEL' + (models === 1 ? '' : 'S');
+      return { level: d.online ? 'pass' : 'warn', detail };
+    } },
+  { id: 'tools', label: 'TOOL REGISTRY', path: '/api/tools', method: 'POST', body: {}, judge: d => {
+      if (!d || !Array.isArray(d.tools)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      const danger = d.tools.filter(x => x && x.risk === 'dangerous').length;
+      return { level: 'pass', detail: d.tools.length + ' TOOLS // ' + danger + ' DANGEROUS' };
+    } },
+  { id: 'memory', label: 'MEMORY STORE', path: '/api/memory', judge: d => {
+      if (!d || !Array.isArray(d.facts)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      return { level: 'pass', detail: d.facts.length + ' FACTS // ' + (Array.isArray(d.pending) ? d.pending.length : 0) + ' PENDING' };
+    } },
+  { id: 'services', label: 'SERVICES', path: '/api/services', judge: d => {
+      if (!d || !Array.isArray(d.services)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      const n = d.services.length;
+      if (!n) return { level: 'pass', detail: 'NONE REGISTERED' };
+      const offline = d.services.filter(x => x && x.status !== 'online').length;
+      return { level: offline ? 'warn' : 'pass', detail: (n - offline) + '/' + n + ' ONLINE' + (offline ? ' // ' + offline + ' OFFLINE' : '') };
+    } },
+  { id: 'agents', label: 'AGENT ROSTER', path: '/api/agents', judge: d => {
+      if (!d || !Array.isArray(d.agents)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      return { level: 'pass', detail: d.agents.length + ' SPECIALISTS' };
+    } },
+  { id: 'workflows', label: 'WORKFLOWS', path: '/api/workflows', judge: d => {
+      if (!d || !Array.isArray(d.workflows)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      return { level: 'pass', detail: d.workflows.length + ' DEFINED' };
+    } },
+  { id: 'models', label: 'MODEL CATALOG', path: '/api/models', judge: d => {
+      if (!d || !Array.isArray(d.models)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      if (!d.models.length) return { level: 'warn', detail: 'NO MODELS AVAILABLE' };
+      return { level: 'pass', detail: d.models.length + ' AVAILABLE // ACTIVE ' + String(d.current || '--') };
+    } },
+  { id: 'plugins', label: 'PLUGINS', path: '/api/plugins', judge: d => {
+      if (!d || !Array.isArray(d.plugins)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      const on = d.plugins.filter(x => x && x.enabled).length;
+      return { level: 'pass', detail: on + '/' + d.plugins.length + ' ENABLED' };
+    } },
+  { id: 'audit', label: 'AUDIT LOG', path: '/api/audit/log', judge: d => {
+      if (!d || !Array.isArray(d.audit)) return { level: 'fail', detail: 'MALFORMED PAYLOAD' };
+      return { level: 'pass', detail: d.audit.length + ' ENTRIES' };
+    } },
+];
+
+function diagRowNode(i, ch) {
+  const li = document.createElement('li');
+  li.className = 'diag-row';
+  li.dataset.state = 'pending';
+  li.dataset.id = ch.id;
+  const fill = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
+  li.append(fill('diag-idx', String(i + 1).padStart(2, '0')), fill('diag-name', ch.label),
+    fill('diag-detail', 'QUEUED // ' + ch.path), fill('diag-lat', '--'), fill('diag-tag', 'WAIT'));
+  return li;
+}
+
+function setDiag(open) {
+  if (!diagOverlay) return;
+  if (open) {
+    closeOverlays();          /* one overlay at a time; also closes the palette */
+    rememberOpener(paletteBtn || msgInput);
+  }
+  const was = diagOverlay.classList.contains('open');
+  diagOverlay.hidden = !open;
+  diagOverlay.classList.toggle('open', open);
+  document.body.classList.toggle('diag-open', open);
+  if (open) {
+    if (!diagList.children.length) diagList.replaceChildren(...DIAG_CHANNELS.map((ch, i) => diagRowNode(i, ch)));
+    if (diagProgress) diagProgress.textContent = 'CHANNELS ' + String(diagResults.length).padStart(2, '0') + ' / ' + String(DIAG_CHANNELS.length).padStart(2, '0');
+    focusPanel('diagClose');
+  } else if (was) {
+    if (diagOverlay.contains(document.activeElement)) returnFocus();
+    else drawerOpener = null;
+  }
+}
+
+function updateDiagExport() {
+  if (!diagExportBtn) return;
+  diagExportBtn.classList.toggle('is-ready', diagResults.length > 0);
+  diagExportBtn.title = diagResults.length ? 'Download the last self-test report' : 'Run the self-test first';
+}
+
+async function runDiagnostics() {
+  if (!diagList || diagRunning) return null;
+  diagRunning = true;
+  diagResults = [];
+  diagList.replaceChildren(...DIAG_CHANNELS.map((ch, i) => diagRowNode(i, ch)));
+  if (diagVerdict) { diagVerdict.textContent = 'RUNNING'; diagVerdict.dataset.state = 'run'; }
+  if (diagProgress) diagProgress.textContent = 'CHANNELS 00 / ' + String(DIAG_CHANNELS.length).padStart(2, '0');
+  if (diagRunBtn) { diagRunBtn.textContent = 'RUNNING…'; diagRunBtn.classList.add('is-busy'); }
+  logEvent('DIAG START', 'cmd');
+  const t0 = performance.now();
+  for (let i = 0; i < DIAG_CHANNELS.length; i++) {
+    const ch = DIAG_CHANNELS[i];
+    const row = diagList.children[i];
+    if (row) row.dataset.state = 'run';
+    const started = performance.now();
+    let res;
+    try {
+      const opts = ch.method === 'POST'
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ch.body || {}) }
+        : {};
+      const data = await fetchJson(ch.path, opts, 5000);
+      const verdict = ch.judge(data);
+      res = { id: ch.id, label: ch.label, path: ch.path, state: verdict.level, detail: verdict.detail, ms: Math.round(performance.now() - started) };
+    } catch (e) {
+      const ms = Math.round(performance.now() - started);
+      const msg = String((e && e.message) || '');
+      const detail = (e && e.name === 'AbortError') ? 'TIMEOUT // NO RESPONSE'
+        : /^HTTP \d+$/.test(msg) ? msg + (e.detail ? ' // ' + String(e.detail).toUpperCase().slice(0, 40) : '')
+        : 'UNREACHABLE';
+      res = { id: ch.id, label: ch.label, path: ch.path, state: 'fail', detail, ms };
+    }
+    diagResults.push(res);
+    if (row) {
+      row.dataset.state = res.state;
+      const detail = row.querySelector('.diag-detail');
+      const lat = row.querySelector('.diag-lat');
+      const tag = row.querySelector('.diag-tag');
+      if (detail) detail.textContent = res.detail + ' // ' + res.path;
+      if (lat) lat.textContent = res.ms + 'ms';
+      if (tag) tag.textContent = res.state.toUpperCase();
+    }
+    if (diagProgress) diagProgress.textContent = 'CHANNELS ' + String(i + 1).padStart(2, '0') + ' / ' + String(DIAG_CHANNELS.length).padStart(2, '0');
+  }
+  const total = Math.round(performance.now() - t0);
+  const pass = diagResults.filter(r => r.state === 'pass').length;
+  const warn = diagResults.filter(r => r.state === 'warn').length;
+  const fail = diagResults.filter(r => r.state === 'fail').length;
+  const stamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+  const grade = fail ? 'fail' : warn ? 'warn' : 'pass';
+  const verdict = fail ? 'FAULT // ' + fail + ' FAIL // ' + pass + ' PASS'
+    : warn ? 'DEGRADED // ' + warn + ' WARN // ' + pass + ' PASS'
+    : 'NOMINAL // ' + pass + ' PASS';
+  if (diagVerdict) { diagVerdict.textContent = verdict; diagVerdict.dataset.state = grade; }
+  if (diagStamp) diagStamp.textContent = 'LAST RUN ' + stamp + ' // ' + total + 'ms';
+  if (diagRunBtn) { diagRunBtn.textContent = 'RUN SELF-TEST'; diagRunBtn.classList.remove('is-busy'); }
+  diagRunning = false;
+  updateDiagExport();
+  logEvent('DIAG ' + (fail ? 'FAULT ' + fail : warn ? 'DEGRADED ' + warn : 'NOMINAL'), fail ? 'alert' : 'cmd');
+  notice('DIAGNOSTIC MATRIX // ' + verdict, 'Diagnostic matrix complete. '
+    + (fail ? fail + ' channels failed.' : warn ? warn + ' warnings.' : 'All channels passed.'));
+  return { verdict, pass, warn, fail, total, results: diagResults.slice() };
+}
+
+function openDiagnostics() {
+  if (!diagOverlay) return;
+  if (!diagOverlay.classList.contains('open')) setDiag(true);
+  if (!diagRunning) runDiagnostics();
+}
+
+function toggleDiagnostics() {
+  if (diagOverlay && diagOverlay.classList.contains('open')) setDiag(false);
+  else openDiagnostics();
+}
+
+function exportDiagReport() {
+  if (!diagResults.length) {
+    notice('NOTHING TO EXPORT - run the self-test first.', 'Nothing to export. Run the self-test first.');
+    return;
+  }
+  const pass = diagResults.filter(r => r.state === 'pass').length;
+  const warn = diagResults.filter(r => r.state === 'warn').length;
+  const fail = diagResults.filter(r => r.state === 'fail').length;
+  const head = ['# JARVIS // ULTRON - DIAGNOSTIC MATRIX REPORT', '# generated ' + new Date().toISOString(),
+    '# verdict ' + (fail ? 'FAULT' : warn ? 'DEGRADED' : 'NOMINAL') + ' // ' + pass + ' pass, ' + warn + ' warn, ' + fail + ' fail', ''];
+  const rows = diagResults.map((r, i) => String(i + 1).padStart(2, '0') + '  ' + r.label.padEnd(16, ' ')
+    + ' [' + r.state.toUpperCase() + ']  ' + String(r.ms + 'ms').padStart(6, ' ') + '  ' + r.path + '\n    ' + r.detail);
+  const blob = new Blob([head.concat(rows).join('\n') + '\n'], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  a.href = url;
+  a.download = 'jarvis-diagnostics-' + stamp + '.txt';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  logEvent('DIAG REPORT EXPORTED');
+  notice('DIAGNOSTIC REPORT EXPORTED', 'Diagnostic report exported.');
+}
+
+diagCloseBtn && (diagCloseBtn.onclick = () => setDiag(false));
+diagRunBtn && (diagRunBtn.onclick = () => { if (!diagRunning) runDiagnostics(); });
+diagExportBtn && (diagExportBtn.onclick = exportDiagReport);
+diagOverlay && diagOverlay.addEventListener('click', e => {
+  if (e.target === diagOverlay) setDiag(false);
+});
+diagOverlay && diagOverlay.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDiag(false); return; }
+  if (e.key === 'Tab') {
+    const focusables = [...diagOverlay.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')];
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    const inside = diagOverlay.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+  }
+});
+
+/* ---- Sentinel: edge-triggered threat watch -----------------------------
+   The first sample becomes the baseline (never alerts on load); only real
+   state transitions fire. Alerts go to the notification centre with a
+   cooldown so a flapping channel cannot spam the operator. */
+const SENTINEL_COOLDOWN = 30000;
+let sentinelOn = true;
+let sentinelBaseline = null;
+let sentinelAlerts = 0;
+let sentinelFeed = [];
+let sentinelLastCheck = 0;
+let sentinelLastAlertAt = 0;
+let sentinelLastEvent = '';
+
+function sentinelSnap() {
+  const h = (dashboardCache && dashboardCache.health) || null;
+  const svc = {};
+  let haveSvc = false;
+  for (const s of (serviceCache || [])) {
+    if (s && s.name && s.status) { svc[s.name] = String(s.status); haveSvc = true; }
+  }
+  return {
+    link: linkUp ? 'up' : 'down',
+    services: haveSvc ? svc : null,
+    memHigh: h && typeof h.memory_percent === 'number' ? h.memory_percent >= 90 : null,
+  };
+}
+
+function sentinelWatchedCount(snap) {
+  const s = snap || sentinelBaseline;
+  if (!s) return 0;
+  let n = 1;                                   /* the backend link */
+  if (s.services) n += Object.keys(s.services).length;
+  if (s.memHigh !== null) n += 1;              /* memory pressure threshold */
+  return n;
+}
+
+function sentinelDiff(prev, cur) {
+  const events = [];
+  if (prev.link !== cur.link) {
+    events.push(cur.link === 'down' ? { level: 'alert', text: 'LINK LOST' } : { level: 'ok', text: 'LINK RESTORED' });
+  }
+  if (prev.services && cur.services) {
+    for (const name of Object.keys(cur.services)) {
+      if (!(name in prev.services)) continue;
+      const a = prev.services[name], b = cur.services[name];
+      if (a === b) continue;
+      const label = String(name).toUpperCase();
+      if (b === 'online') events.push({ level: 'ok', text: label + ' ONLINE' });
+      else events.push({ level: 'alert', text: label + ' ' + (b === 'offline' ? 'OFFLINE' : b.toUpperCase()) });
+    }
+  }
+  if (prev.memHigh !== null && cur.memHigh !== null && prev.memHigh !== cur.memHigh) {
+    events.push(cur.memHigh ? { level: 'alert', text: 'MEMORY PRESSURE' } : { level: 'ok', text: 'MEMORY PRESSURE CLEARED' });
+  }
+  return events;
+}
+
+function sentinelPushFeed(text, kind) {
+  sentinelFeed.unshift({ text: String(text), kind: kind || 'ok', ts: Date.now() });
+  if (sentinelFeed.length > 8) sentinelFeed.length = 8;
+}
+
+function sentinelEmit(events) {
+  const now = Date.now();
+  for (const ev of events) {
+    sentinelLastEvent = ev.text;
+    if (ev.level === 'alert') {
+      if (now - sentinelLastAlertAt < SENTINEL_COOLDOWN) {
+        /* Inside the cooldown: keep the evidence in the feed, hold the toast. */
+        sentinelPushFeed(ev.text + ' (HELD)', 'held');
+        continue;
+      }
+      sentinelLastAlertAt = now;
+      sentinelAlerts++;
+      sentinelPushFeed(ev.text, 'alert');
+      notify('SENTINEL // ' + ev.text, 'alert');
+      logEvent('SENTINEL ' + ev.text, 'alert');
+    } else {
+      sentinelPushFeed(ev.text, 'ok');
+      logEvent('SENTINEL ' + ev.text, 'sys');
+    }
+  }
+  paintSentinel();
+}
+
+function sentinelCheck() {
+  sentinelLastCheck = Date.now();
+  if (!sentinelOn) { paintSentinel(); return; }
+  const cur = sentinelSnap();
+  if (!sentinelBaseline) {
+    /* First sample of a session (or after re-arming) is the baseline only. */
+    sentinelBaseline = cur;
+    paintSentinel();
+    return;
+  }
+  const prev = sentinelBaseline;
+  const events = sentinelDiff(prev, cur);
+  sentinelBaseline = {
+    link: cur.link,
+    services: cur.services || prev.services,
+    memHigh: cur.memHigh === null ? prev.memHigh : cur.memHigh,
+  };
+  if (events.length) sentinelEmit(events);
+  else paintSentinel();
+}
+
+function paintSentinel() {
+  const dot = document.getElementById('sentDot');
+  const state = document.getElementById('sentState');
+  const sub = document.getElementById('sentSub');
+  const watched = document.getElementById('sentWatched');
+  const alerts = document.getElementById('sentAlerts');
+  const last = document.getElementById('sentLast');
+  const feed = document.getElementById('sentFeed');
+  const p = n => String(n).padStart(2, '0');
+  const hhmmss = ms => { const d = new Date(ms); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+  if (state) state.textContent = sentinelOn ? 'ARMED' : 'STANDBY';
+  if (dot) {
+    dot.classList.toggle('armed', sentinelOn);
+    dot.classList.toggle('standby', !sentinelOn);
+    dot.classList.toggle('alert', sentinelOn && !!sentinelLastAlertAt && Date.now() - sentinelLastAlertAt < 15000);
+  }
+  if (sub) {
+    const text = !sentinelOn ? 'WATCH PAUSED'
+      : !sentinelBaseline ? 'AWAITING BASELINE'
+      : sentinelLastEvent ? 'LAST // ' + sentinelLastEvent
+      : 'BASELINE LOCKED // NO CHANGE';
+    sub.textContent = text;
+    sub.title = text;
+  }
+  if (watched) watched.textContent = String(sentinelWatchedCount(null));
+  if (alerts) alerts.textContent = String(sentinelAlerts);
+  if (last) last.textContent = sentinelLastCheck ? hhmmss(sentinelLastCheck) : '--:--:--';
+  if (feed) {
+    feed.replaceChildren();
+    if (!sentinelFeed.length) {
+      const li = document.createElement('li');
+      li.className = 'sent-empty';
+      li.textContent = 'NO THREAT EVENTS';
+      feed.append(li);
+    } else {
+      sentinelFeed.forEach(ev => {
+        const li = document.createElement('li');
+        li.className = 'sent-item k-' + ev.kind;
+        const b = document.createElement('b');
+        b.textContent = hhmmss(ev.ts);
+        const sp = document.createElement('span');
+        sp.textContent = ev.text + (ev.kind === 'held' ? ' // COOLDOWN' : '');
+        li.append(b, sp);
+        feed.append(li);
+      });
+    }
+  }
+}
+
+function setSentinel(on) {
+  const next = !!on;
+  if (next === sentinelOn) {
+    notice('SENTINEL ' + (next ? 'ALREADY ARMED' : 'ALREADY IN STANDBY'), 'Sentinel ' + (next ? 'already armed.' : 'already in standby.'));
+    paintSentinel();
+    return;
+  }
+  sentinelOn = next;
+  sentinelBaseline = null;
+  sentinelLastEvent = '';
+  if (sentinelOn) {
+    sentinelCheck();             /* lock a fresh baseline before watching */
+    logEvent('SENTINEL ARMED', 'sys');
+    notice('SENTINEL ARMED - BASELINE LOCKED', 'Sentinel armed. Baseline locked.');
+  } else {
+    logEvent('SENTINEL STANDBY', 'sys');
+    notice('SENTINEL STANDBY - WATCH PAUSED', 'Sentinel standby. Watch paused.');
+  }
+  paintSentinel();
+}
+
+/* Initial paint runs here (after every Pass 12 binding exists); the first
+   network samples arrive asynchronously and lock the baseline without an alert. */
+updateDiagExport();
+paintSentinel();
+refreshBrain();
+window.openDiagnostics = openDiagnostics;
+window.toggleDiagnostics = toggleDiagnostics;
+window.runDiagnostics = runDiagnostics;
+window.setDiag = setDiag;
+window.setSentinel = setSentinel;
+window.sentinelCheck = sentinelCheck;
+window.pulseShock = pulseShock;
+window.refreshBrain = refreshBrain;
+window.setDashboard = setDashboard;
