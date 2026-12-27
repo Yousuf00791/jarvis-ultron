@@ -1964,7 +1964,7 @@ function toast(kind, message, duration = 4000) {
   announce(message);
   /* Pass 14: toasts are transient, so mirror them into the persistent
      notification center; otherwise only Sentinel alerts ever landed there. */
-  recordNotification(message, kind === 'alert' ? 'alert' : 'sys');
+  recordNotification(message, kind === 'alert' ? 'alert' : kind === 'cmd' ? 'cmd' : 'sys');
   const container = document.getElementById('toastContainer') || createToastContainer();
   const el = document.createElement('div');
   el.className = 'toast k-' + kind;
@@ -2060,6 +2060,7 @@ async function sendChat() {
     if (remind) {
       outgoing = 'remind me to ' + remind[1] + ' in ' + remind[2] + ' ' + remind[3];
       logEvent('CMD /remind', 'cmd');
+      recordNotification('CMD /remind', 'cmd');
     } else if (/^\/remind\b/i.test(text)) {
       input.value = '';
       hideSlash();
@@ -2221,7 +2222,11 @@ document.getElementById('send').onclick = sendChat;
 document.getElementById('msg').addEventListener('keydown', e => {
   if (e.key === 'Escape' && slashPop && !slashPop.hidden) { e.stopPropagation(); hideSlash(); return; }
   if (e.key === 'Enter' && !e.isComposing) {
-    if (slashPop && !slashPop.hidden && slashMatches.length) { e.preventDefault(); chooseSlash(slashIdx); return; }
+    /* Pass 15: always consume Enter. Without preventDefault, a slash command
+       that moves focus to a button (e.g. /dashboard focuses the deck's CLOSE)
+       got activated by the same Enter press and closed itself immediately. */
+    e.preventDefault();
+    if (slashPop && !slashPop.hidden && slashMatches.length) { chooseSlash(slashIdx); return; }
     sendChat(); return;
   }
   if (e.isComposing) return;
@@ -2382,6 +2387,9 @@ if (soundBtn) soundBtn.onclick = () => {
   soundBtn.setAttribute('aria-pressed', String(speakEnabled));
   soundBtn.setAttribute('aria-label', speakEnabled ? 'VOL — voice output on' : 'MUTE — voice output off');
   soundBtn.textContent = speakEnabled ? 'VOL' : 'MUTE';
+  const muteChip = document.getElementById('chipMute');
+  if (muteChip) muteChip.setAttribute('aria-pressed', String(speakEnabled));
+  savePrefs({ mute: !speakEnabled });
   if (!speakEnabled) {
     stopSpeech(); /* invalidates any in-flight utterance and reveals the AI line */
     if (activity === 'speaking') setState('idle');
@@ -2396,6 +2404,8 @@ function syncMotionButton() {
      STILL the name must contain STILL, or it fails label-content-name-mismatch. */
   motionBtn.setAttribute('aria-label', off ? 'STILL — resume interface motion' : 'MOTION — pause interface motion');
   motionBtn.textContent = off ? 'STILL' : 'MOTION';
+  const motionChip = document.getElementById('chipMotion');
+  if (motionChip) motionChip.setAttribute('aria-pressed', String(!off));
   document.body.classList.toggle('motion-paused', off);
   if (off) {
     /* Depth parallax is motion: flatten it the instant motion stops. */
@@ -2412,6 +2422,7 @@ if (motionBtn) motionBtn.onclick = () => {
   if (bgMount) bgMount.setSpeed(motionOff() ? 0 : 0.1);
   if (!motionOff()) animate();
   else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; calmMeters(); composer.render(); }
+  savePrefs({ motionPaused: !!motionPaused });
 };
 document.querySelectorAll('.hint').forEach(h => {
   h.onclick = () => {
@@ -2544,6 +2555,39 @@ memSearchClear && (memSearchClear.onclick = () => {
   if (memSearch) memSearch.focus({ preventScroll: true });
 });
 
+/* Pass 15: memory store quick-add. Facts could only be stored via /remember
+   or the brain before; the drawer now has an inline, labelled form. */
+const memAddForm = document.getElementById('memAddForm');
+const memAddKey = document.getElementById('memAddKey');
+const memAddValue = document.getElementById('memAddValue');
+memAddForm && memAddForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const key = (memAddKey && memAddKey.value || '').trim();
+  const value = (memAddValue && memAddValue.value || '').trim();
+  if (!key) {
+    notice('FACT KEY REQUIRED', 'Fact key required.');
+    if (memAddKey) memAddKey.focus({ preventScroll: true });
+    return;
+  }
+  if (!value) {
+    notice('FACT VALUE REQUIRED', 'Fact value required.');
+    if (memAddValue) memAddValue.focus({ preventScroll: true });
+    return;
+  }
+  const r = await fetchJson('/api/remember', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, value }),
+  }, 6000).catch(() => null);
+  if (r && r.stored) {
+    logEvent('FACT STORED: ' + key);
+    if (memAddKey) memAddKey.value = '';
+    if (memAddValue) memAddValue.value = '';
+    await renderMemory();
+    notice('FACT STORED: ' + key, 'Fact stored: ' + key);
+    if (memAddKey) memAddKey.focus({ preventScroll: true });
+  } else notice('STORE FAILED - retry.', 'Store failed. Retry.');
+});
+
 /* Drawer focus discipline: opening moves focus to the panel's CLOSE control,
    closing hands it back to whatever opened the panel (never onto <body>). */
 let drawerOpener = null;
@@ -2674,64 +2718,139 @@ function setLegend(open) {
   }
 }
 
-let bindMode = null; // key being remapped
+/* Pass 15: custom keybinds are key -> action (a slash command, a quick action
+   name, or free text). They are loaded at boot, executed from the global
+   keyboard handler, runnable from the legend and removable per row. */
+let customBinds = {};
+
+function normalizeBindKey(raw) {
+  const k = String(raw || '').trim().toLowerCase();
+  if (!k) return '';
+  if (k.length === 1 && !/\s/.test(k)) return k;
+  if (/^f([1-9]|1[0-2])$/.test(k)) return k;
+  return '';
+}
+
+function runCustomBind(key) {
+  const k = String(key || '').toLowerCase();
+  const action = customBinds[k];
+  if (!action) return false;
+  const text = String(action).trim();
+  if (!text) return false;
+  logEvent('KEY ' + k.toUpperCase() + ' -> ' + text.toUpperCase(), 'cmd');
+  if (text.charAt(0) === '/') { execSlash(text); return true; }
+  if (['status', 'scan', 'clear', 'persona', 'mute', 'motion', 'crt', 'palette', 'audit'].includes(text)) {
+    quickAction(text);
+    return true;
+  }
+  const input = document.getElementById('msg');
+  if (input) { input.value = text; sendChat(); }
+  return true;
+}
+
+async function unbindCustomKey(key) {
+  const k = String(key || '').toLowerCase();
+  const r = await fetchJson('/api/keybinds/' + encodeURIComponent(k), { method: 'DELETE' }, 6000).catch(() => null);
+  if (r && r.deleted) {
+    delete customBinds[k];
+    logEvent('KEY UNBOUND: ' + k.toUpperCase());
+    loadKeybinds();
+    notice('KEY UNBOUND: ' + k.toUpperCase(), 'Key unbound.');
+  } else notice('KEY NOT BOUND - nothing to remove.', 'Key not bound.');
+}
 
 async function loadKeybinds() {
   const el = document.getElementById('keybind-list-items');
   if (!el) return;
   const d = await fetchJson('/api/keybinds', {}, 5000).catch(() => ({ keybinds: {} }));
   const binds = d.keybinds || {};
+  customBinds = {};
+  Object.keys(binds).forEach(k => {
+    const nk = normalizeBindKey(k);
+    if (nk && binds[k]) customBinds[nk] = String(binds[k]);
+  });
   el.replaceChildren();
-  const keys = Object.keys(binds).sort();
+  const keys = Object.keys(customBinds).sort();
   if (!keys.length) {
-    el.textContent = 'no custom keybindings';
+    el.textContent = 'none yet — /bind <key> <command>';
     return;
   }
   keys.forEach(k => {
     const row = document.createElement('div');
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
-    row.style.gap = '6px';
+    row.className = 'keys-bind-row';
     const kbtn = document.createElement('button');
     kbtn.type = 'button';
     kbtn.className = 'keys-bind-btn';
     kbtn.textContent = k.toUpperCase();
-    kbtn.title = 'click to remap';
-    kbtn.onclick = () => enterBindMode(k);
+    kbtn.title = 'run bound action';
+    kbtn.setAttribute('aria-label', 'Run key ' + k.toUpperCase() + ': ' + customBinds[k]);
+    kbtn.onclick = () => runCustomBind(k);
     const val = document.createElement('span');
-    val.textContent = '→ ' + binds[k];
-    val.style.color = 'var(--muted)';
-    val.style.fontSize = '11px';
-    row.append(kbtn, val);
+    val.className = 'keys-bind-val';
+    val.textContent = '→ ' + customBinds[k];
+    const remap = document.createElement('button');
+    remap.type = 'button';
+    remap.className = 'keys-bind-btn keys-remap';
+    remap.textContent = 'REMAP';
+    remap.setAttribute('aria-label', 'Remap key ' + k.toUpperCase());
+    remap.onclick = () => enterBindMode(k);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'keys-bind-btn keys-unbind';
+    del.textContent = 'UNBIND';
+    del.setAttribute('aria-label', 'Unbind key ' + k.toUpperCase());
+    del.onclick = () => unbindCustomKey(k);
+    row.append(kbtn, val, remap, del);
     el.append(row);
   });
 }
 
+/* Pass 15: remapping moves an existing action to a different key. The old key
+   is captured in a local before the mode resets, so the confirmation notice
+   names the real binding (the Pass 14 code read bindMode after nulling it). */
+let bindMode = null; // key being remapped
+let bindAction = '';
 function enterBindMode(key) {
-  bindMode = key;
-  const btn = document.querySelector('.keys-bind-btn.bind-mode');
-  if (btn) btn.classList.remove('bind-mode');
-  // highlight the button being remapped
-  const allBtns = document.querySelectorAll('.keys-bind-btn');
-  allBtns.forEach(b => { if (b.textContent.toUpperCase() === key.toUpperCase()) b.classList.add('bind-mode'); });
-  notice('PRESS A KEY TO BIND "' + key.toUpperCase() + '" (ESC TO CANCEL)', 'Waiting for key press…');
+  bindMode = normalizeBindKey(key);
+  if (!bindMode) return;
+  bindAction = customBinds[bindMode] || '';
+  document.querySelectorAll('.keys-bind-btn.bind-mode').forEach(b => b.classList.remove('bind-mode'));
+  document.querySelectorAll('.keys-bind-btn').forEach(b => {
+    if (b.textContent.trim().toUpperCase() === bindMode.toUpperCase()) b.classList.add('bind-mode');
+  });
+  notice('PRESS A NEW KEY FOR "' + bindMode.toUpperCase() + '" (ESC TO CANCEL)', 'Press a new key to remap ' + bindMode.toUpperCase() + '. Escape cancels.');
   document.addEventListener('keydown', onBindKey, { once: true });
 }
 
 function onBindKey(e) {
-  if (e.key === 'Escape') { bindMode = null; notice('KEYBIND CANCELLED'); return; }
-  if (!bindMode) return;
+  const oldKey = bindMode;
+  if (e.key === 'Escape') {
+    bindMode = null; bindAction = '';
+    notice('KEYBIND CANCELLED', 'Key remap cancelled.');
+    return;
+  }
+  if (!oldKey) return;
+  const newKey = normalizeBindKey(e.key);
+  if (!newKey || newKey === oldKey) {
+    bindMode = null; bindAction = '';
+    notice(!newKey ? 'KEY NOT SUPPORTED - USE A LETTER, DIGIT OR F1-F12' : 'KEYBIND UNCHANGED', 'Key remap cancelled.');
+    return;
+  }
   e.preventDefault();
-  const newKey = e.key.toLowerCase();
+  bindMode = null;
+  const action = bindAction;
+  bindAction = '';
   fetchJson('/api/keybinds', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key: bindMode, value: newKey }),
-  }, 6000).then(r => {
+    body: JSON.stringify({ key: newKey, value: action }),
+  }, 6000).then(async r => {
     if (r && r.set) {
-      logEvent('KEYBOUND ' + bindMode.toUpperCase() + ' → ' + newKey.toUpperCase());
-      bindMode = null;
-      loadKeybinds();
-      notice('KEYBOUND: ' + bindMode.toUpperCase() + ' → ' + newKey.toUpperCase(), 'Key bound.');
+      if (oldKey !== newKey) {
+        await fetchJson('/api/keybinds/' + encodeURIComponent(oldKey), { method: 'DELETE' }, 6000).catch(() => null);
+      }
+      logEvent('KEYBOUND ' + newKey.toUpperCase() + ' -> ' + action.toUpperCase());
+      await loadKeybinds();
+      notice('KEYBOUND: ' + newKey.toUpperCase() + ' -> ' + action.toUpperCase(), 'Key moved to ' + newKey.toUpperCase() + '.');
     } else notice('KEYBIND FAILED - retry.', 'Key bind failed.');
   }).catch(() => notice('KEYBIND FAILED - retry.', 'Key bind failed.'));
 }
@@ -3013,8 +3132,39 @@ function setLogs(open, opener) {
 }
 
 /* ---- Notification center: persistent toast list with per-item dismiss ---- */
+/* Pass 15: notifyBtn / notifyDrawer were referenced but never declared in the
+   module, so setNotify() threw a ReferenceError and the drawer never opened
+   from the keyboard, the header or the palette. Declare them here. */
+const notifyBtn = document.getElementById('notifyBtn');
+const notifyDrawer = document.getElementById('notifyDrawer');
 /* Pass 14: split storage from side effects so toast() can file an entry
    without re-announcing or playing the notification tone twice. */
+/* Pass 15: notification history survives a reload within the same tab. */
+const NOTIFY_KEY = 'jarvis.notify.v1';
+function persistNotify() {
+  try {
+    sessionStorage.setItem(NOTIFY_KEY, JSON.stringify(notifyHistory.slice(0, NOTIFY_CAP).map(e => ({
+      id: e.id, text: e.text, kind: e.kind,
+      ts: e.ts instanceof Date ? e.ts.getTime() : new Date(e.ts).getTime(),
+    }))));
+  } catch (e) { /* storage unavailable: memory-only */ }
+}
+function restoreNotify() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(NOTIFY_KEY) || '[]');
+    if (Array.isArray(raw)) {
+      notifyHistory = raw.slice(0, NOTIFY_CAP).filter(e => e && typeof e.text === 'string').map(e => ({
+        id: Number(e.id) || Date.now() + (++notifySeq),
+        text: String(e.text),
+        kind: ['sys', 'alert', 'cmd'].includes(e.kind) ? e.kind : 'sys',
+        ts: new Date(Number(e.ts) || Date.now()),
+      }));
+    }
+  } catch (e) { notifyHistory = []; }
+  notifySeen = 0;
+  paintNotifyBadge();
+  renderNotifications();
+}
 function recordNotification(text, kind) {
   const k = kind || 'sys';
   const entry = { id: Date.now() + (++notifySeq), text: String(text), kind: k, ts: new Date() };
@@ -3023,6 +3173,7 @@ function recordNotification(text, kind) {
   notifySeen++;
   paintNotifyBadge();
   renderNotifications();
+  persistNotify();
   return entry.id;
 }
 function notify(text, kind) {
@@ -3130,6 +3281,7 @@ notifyClearBtn && (notifyClearBtn.onclick = () => {
   notifySeen = 0;
   paintNotifyBadge();
   renderNotifications();
+  persistNotify();
   logEvent('NOTIFICATIONS CLEARED');
 });
 const notifyList = document.getElementById('notifyList');
@@ -3140,6 +3292,7 @@ notifyList && notifyList.addEventListener('click', e => {
   notifyHistory = notifyHistory.filter(e => e.id !== id);
   paintNotifyBadge();
   renderNotifications();
+  persistNotify();
 });
 
 /* Notification filter chips. */
@@ -3291,6 +3444,14 @@ const COMMANDS = [
   { cmd: '/persona', desc: '/persona jarvis | friday | ultron', tag: 'SWITCH', args: true },
   { cmd: '/macro', desc: '/macro save <name> <text> | /macro delete <name>', tag: 'MACRO', args: true },
   { cmd: '/history', desc: '/history <search> — search past directives', tag: 'SEARCH', args: true },
+  { cmd: '/dashboard', desc: 'toggle the ops deck dashboard', tag: 'OPEN' },
+  { cmd: '/notify', desc: 'open the notification center', tag: 'OPEN' },
+  { cmd: '/sessions', desc: 'list saved session snapshots', tag: 'LIST' },
+  { cmd: '/session', desc: '/session save <name> | /session load <name>', tag: 'SAVE', args: true },
+  { cmd: '/bind', desc: '/bind <key> <command or action>', tag: 'KEYS', args: true },
+  { cmd: '/unbind', desc: '/unbind <key>', tag: 'KEYS', args: true },
+  { cmd: '/crt', desc: 'toggle the CRT filter', tag: 'TOGGLE' },
+  { cmd: '/audit', desc: 'export the audit log', tag: 'SAVE' },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
 ];
 
@@ -3374,6 +3535,9 @@ async function execSlash(raw) {
   /* Directives are events too — the rail should show what was run, not just
      what the brain answered. */
   logEvent('CMD ' + name, 'cmd');
+  /* Pass 15: commands also land in the notification center under COMMANDS,
+     so that filter chip reflects real operator activity instead of sitting empty. */
+  recordNotification('CMD ' + name, 'cmd');
 
   if (name === '/status') {
     const [t, s, rem, tools] = await Promise.all([
@@ -3518,6 +3682,79 @@ async function execSlash(raw) {
   if (name === '/focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
   if (name === '/motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
   if (name === '/mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
+  if (name === '/dashboard') {
+    setDashboard(!!(dashGrid && dashGrid.hasAttribute('hidden')));
+    return;
+  }
+  if (name === '/notify') {
+    if (notifyDrawer) setNotify(!notifyDrawer.classList.contains('open'));
+    return;
+  }
+  if (name === '/crt') {
+    const on = setCrt(!document.body.classList.contains('crt'));
+    logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
+    toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
+    return;
+  }
+  if (name === '/audit') { export_audit(); return; }
+  if (name === '/sessions') {
+    const d = await fetchJson('/api/sessions', {}, 5000).catch(() => null);
+    const rows = (d && d.sessions) || [];
+    if (!rows.length) { line('NO SAVED SESSIONS - /session save <name>', state.display, 'ai'); return; }
+    line('SESSIONS // ' + rows.length + ' SAVED // ' + rows.join(' // '), state.display, 'ai');
+    return;
+  }
+  if (name === '/session') {
+    const sub = (args[0] || '').toLowerCase();
+    const sname = args.slice(1).join(' ').trim();
+    if (sub === 'load') {
+      if (!sname) return usage('/session load <name>');
+      await loadSession(sname);
+      return;
+    }
+    if (sub === 'save') {
+      if (!sname) return usage('/session save <name>');
+      const snapshot = await buildSessionSnapshot();
+      const r = await fetchJson('/api/session/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: sname, snapshot }),
+      }, 8000).catch(() => null);
+      if (r && r.saved) {
+        line('SESSION SAVED: ' + sname, state.display, 'ai');
+        notice('SESSION SAVED: ' + sname, 'Session saved: ' + sname);
+        loadSessions();
+      } else notice('SESSION SAVE FAILED - retry.', 'Session save failed.');
+      return;
+    }
+    return usage('/session save <name> | /session load <name>');
+  }
+  if (name === '/bind') {
+    const key = normalizeBindKey(args[0]);
+    const action = args.slice(1).join(' ').trim();
+    if (!key || !action) return usage('/bind <key> <command or action>');
+    const r = await fetchJson('/api/keybinds', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value: action }),
+    }, 6000).catch(() => null);
+    if (r && r.set) {
+      customBinds[key] = action;
+      loadKeybinds();
+      line('KEY BOUND: ' + key.toUpperCase() + ' -> ' + action, state.display, 'ai');
+      notice('KEY BOUND: ' + key.toUpperCase() + ' -> ' + action, 'Key bound.');
+    } else notice('KEYBIND FAILED - retry.', 'Key bind failed.');
+    return;
+  }
+  if (name === '/unbind') {
+    const key = normalizeBindKey(args[0]);
+    if (!key) return usage('/unbind <key>');
+    const r = await fetchJson('/api/keybinds/' + encodeURIComponent(key), { method: 'DELETE' }, 6000).catch(() => null);
+    if (r && r.deleted) {
+      delete customBinds[key];
+      loadKeybinds();
+      line('KEY UNBOUND: ' + key.toUpperCase(), state.display, 'ai');
+    } else notice('KEY NOT BOUND - nothing to remove.', 'Key not bound.');
+    return;
+  }
   if (name === '/persona') {
     const want = (args[0] || '').toLowerCase();
     if (!['jarvis', 'friday', 'ultron'].includes(want)) return usage('/persona jarvis | friday | ultron');
@@ -3634,6 +3871,7 @@ const PALETTE_ACTIONS = [
   { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
   { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
   { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
+  { id: 'audit', tag: 'SAVE', title: 'Export audit log', desc: 'download the assistant audit trail as a text file' },
   { id: 'motion', tag: 'TOGGLE', title: 'Toggle interface motion', desc: 'pause or resume all stage animation' },
   { id: 'mute', tag: 'TOGGLE', title: 'Toggle voice output', desc: 'mute or unmute spoken replies' },
 ];
@@ -3968,9 +4206,21 @@ function execPaletteItem(item) {
 
 /* Pass 12: palette quick-action executor. The palette is already closed by
    execPaletteItem before this runs, so each action opens/focuses cleanly. */
+function setCrt(on) {
+  const enabled = !!on;
+  document.body.classList.toggle('crt', enabled);
+  const chip = document.getElementById('chipCrt');
+  if (chip) chip.setAttribute('aria-pressed', String(enabled));
+  savePrefs({ crt: enabled });
+  return enabled;
+}
+
 function runPaletteAction(id) {
   if (!id) return;
   logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
+  /* Pass 15: palette actions file a COMMANDS notification; copy delegates to
+     execSlash, which files its own so the center never shows a duplicate. */
+  if (id !== 'copy') recordNotification('ACTION ' + String(id).toUpperCase(), 'cmd');
   if (id === 'dashboard') { setDashboard(true); return; }
   if (id === 'memory') { setMemory(true); return; }
   if (id === 'tools') { setTools(true); return; }
@@ -3981,16 +4231,14 @@ function runPaletteAction(id) {
   if (id === 'overlay') { overlayMaster(true); return; }
   if (id === 'focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
   if (id === 'crt') {
-    document.body.classList.toggle('crt');
-    const on = document.body.classList.contains('crt');
-    const chip = document.getElementById('chipCrt');
-    if (chip) chip.setAttribute('aria-pressed', String(on));
+    const on = setCrt(!document.body.classList.contains('crt'));
     logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
     toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
   }
   if (id === 'copy') { execSlash('/copy'); return; }
   if (id === 'export') { exportTranscript(); return; }
+  if (id === 'audit') { export_audit(); return; }
   if (id === 'motion') { const m = document.getElementById('motion'); if (m) m.click(); return; }
   if (id === 'mute') { const s = document.getElementById('sound'); if (s) s.click(); return; }
 }
@@ -4161,8 +4409,10 @@ async function export_audit() {
   a.download = 'jarvis-ultron-audit-' + new Date().toISOString().slice(0, 10) + '.txt';
   document.body.append(a);
   a.click();
-  document.body.remove(a);
-  URL.revokeObjectURL(url);
+  /* Pass 15: this used to be document.body.remove(a), which detached the
+     whole <body> and blanked the HUD right after an audit export. */
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
   logEvent('AUDIT EXPORTED: ' + entries.length + ' entries');
   notice('AUDIT EXPORTED', entries.length + ' entries downloaded.');
 }
@@ -4379,6 +4629,9 @@ const chipPalette = document.getElementById('chipPalette');
 
 async function quickAction(name) {
   logEvent('CHIP ' + name.toUpperCase(), 'cmd');
+  /* Pass 15: chips that do not funnel through execSlash file a COMMANDS
+     notification of their own; the three delegated ones are covered there. */
+  if (!['status', 'scan', 'clear'].includes(name)) recordNotification('CHIP ' + String(name).toUpperCase(), 'cmd');
   playToggle();
   if (name === 'status') {
     toast('sys', 'Fetching system status…');
@@ -4408,11 +4661,9 @@ async function quickAction(name) {
   if (name === 'mute') { const s = document.getElementById('sound'); if (s) { s.click(); toast('sys', 'Voice ' + (s.getAttribute('aria-pressed') === 'false' ? 'OFF' : 'ON')); } return; }
   if (name === 'motion') { const m = document.getElementById('motion'); if (m) { m.click(); toast('sys', 'Motion ' + (m.getAttribute('aria-pressed') === 'false' ? 'PAUSED' : 'ACTIVE')); } return; }
   if (name === 'crt') {
-    document.body.classList.toggle('crt');
-    const chip = document.getElementById('chipCrt');
-    if (chip) chip.setAttribute('aria-pressed', String(document.body.classList.contains('crt')));
-    logEvent(document.body.classList.contains('crt') ? 'CRT ON' : 'CRT OFF', 'sys');
-    toast('sys', document.body.classList.contains('crt') ? 'CRT filter enabled' : 'CRT filter disabled');
+    const on = setCrt(!document.body.classList.contains('crt'));
+    logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
+    toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
   }
   if (name === 'palette') {
@@ -4542,6 +4793,12 @@ document.addEventListener('keydown', e => {
   /* Pass 12: the diagnostic matrix is modal — it swallows stage shortcuts. */
   if (diagOverlay && diagOverlay.classList.contains('open')) return;
   if (e.repeat) return;
+  /* Pass 15: a user-bound key overrides a built-in shortcut of the same key. */
+  const bindKey = normalizeBindKey(e.key);
+  if (bindKey && customBinds[bindKey]) {
+    e.preventDefault();
+    if (runCustomBind(bindKey)) return;
+  }
   const idx = ['1', '2', '3'].indexOf(e.key);
   if (idx >= 0) {
     const btn = document.querySelector('.mode-btn[data-mode="' + PERSONA_ORDER[idx] + '"]');
@@ -4567,6 +4824,8 @@ document.addEventListener('keydown', e => {
     toggleDiagnostics();
   } else if (e.key === 'h' || e.key === 'H') {
     overlayMaster(true);
+  } else if (e.key === 'o' || e.key === 'O') {
+    if (dashGrid) setDashboard(dashGrid.hasAttribute('hidden'));
   } else if (e.key === '?') {
     setLegend(!keysOverlay.classList.contains('open'));
   }
@@ -4586,7 +4845,7 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 let pxTarget = 0, pyTarget = 0, pxNow = 0, pyNow = 0;
 window.addEventListener('pointermove', (e) => {
   /* Never move the hit targets under the user's cursor. */
-  if (e.target.closest && e.target.closest('main, aside, header, button, input')) {
+  if (e.target.closest && (e.target.closest('main, aside, header, button, input') || e.target.closest('.mem-drawer'))) {
     holoX = 0; holoY = 0; pxTarget = 0; pyTarget = 0;
     return;
   }
@@ -4753,6 +5012,40 @@ let soundCtx = null;
 let soundGain = null;
 let soundEnabled = true;
 
+/* Pass 15: interface preferences (mute, paused motion, CRT filter) persist
+   locally so a reload keeps the operator's chosen setup. Only the field being
+   changed is written, so an OS reduce-motion match never gets persisted. */
+const PREFS_KEY = 'jarvis.prefs.v1';
+function readPrefs() {
+  try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function savePrefs(patch) {
+  try {
+    const next = Object.assign({}, readPrefs(), patch || {});
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  } catch (e) { /* storage unavailable: session-only */ }
+}
+function applyPrefs() {
+  const p = readPrefs() || {};
+  const muted = !!p.mute;
+  speakEnabled = !muted;
+  soundEnabled = !muted;
+  const sb = document.getElementById('sound');
+  if (sb) {
+    sb.setAttribute('aria-pressed', String(!muted));
+    sb.setAttribute('aria-label', muted ? 'MUTE - voice output off' : 'VOL - voice output on');
+    sb.textContent = muted ? 'MUTE' : 'VOL';
+  }
+  /* Pass 15: keep the MUTE chip in step with the sound button on every boot
+     (it used to have no aria-pressed until first clicked). */
+  const mc = document.getElementById('chipMute');
+  if (mc) mc.setAttribute('aria-pressed', String(!muted));
+  if (p.motionPaused) motionPaused = true;
+  document.body.classList.toggle('crt', !!p.crt);
+  const cc = document.getElementById('chipCrt');
+  if (cc) cc.setAttribute('aria-pressed', String(!!p.crt));
+}
+
 function ensureAudio() {
   if (soundCtx) return soundCtx;
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -4864,12 +5157,15 @@ function updateClock() {
 updateClock();
 setInterval(updateClock, 1000);
 resize();
+applyPrefs();
 syncMotionButton();
 if (motionOff()) calmMeters();
 applyColor('#5ff2ff', true);
 paintTitle();
 animate();
 boot();
+restoreNotify();
+loadKeybinds();
 logEvent('HUD ONLINE');
 /* The session opens idle; say so once so the rail is never empty at start. */
 logEvent(ACTIVITY_TAG[activity] || activity.toUpperCase());
@@ -4890,18 +5186,22 @@ setInterval(refreshWorkflowHistory, 5000);
 setInterval(refreshBrain, 15000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
-async function autoSaveSession() {
-  /* Snapshot excludes session:* rows: the snapshot is itself stored as one,
-     so capturing it would nest the previous snapshot inside the next forever. */
+/* Pass 15: shared snapshot builder so /session save and the periodic autosave
+   capture the exact same shape. Snapshot excludes session:* rows: the snapshot
+   is itself stored as one, so capturing it would nest snapshots forever. */
+async function buildSessionSnapshot() {
   const mem = await fetchJson('/api/memory', {}, 5000).catch(() => null);
   const facts = (mem?.facts || []).filter(f => !String(f[0]).startsWith('session:'));
   const reminders = (await fetchJson('/api/reminders', {}, 5000).catch(() => null))?.pending || [];
-  const snapshot = {
+  return {
     facts,
     reminders,
     recent: recentCmds.slice(),
     timestamp: Date.now(),
   };
+}
+async function autoSaveSession() {
+  const snapshot = await buildSessionSnapshot();
   await fetchJson('/api/session/save', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'autosave', snapshot }),

@@ -2836,3 +2836,30 @@ body.dash-open .standby { display:none !important; }
 @media (prefers-reduced-motion: reduce) {
   .tools-search-input, .dash-rem-done { transition:none; }
 }
+
+/* =====================================================================
+   PASS 15 - INTERFACE COMPLETION
+   Memory quick-add, functional custom keybinds, preference persistence
+   and notification persistence. Pass 8 layout and the orb stay untouched.
+   ===================================================================== */
+
+/* Legacy wave-bar glyph (the live meter is the #vuMeter canvas): a static
+   resting bar, never a fake looping animation. */
+.wave-bar { display:inline-block; width:3px; height:100%; transform:scaleY(.6);
+  transform-origin:center bottom; border-radius:2px; background:currentColor; }
+
+/* ---- Memory store: inline add-fact form ---- */
+.mem-add { display:flex; align-items:center; gap:6px; }
+.mem-add .mem-add-input { flex:1 1 0; min-width:0; }
+.mem-add .mem-add-value { flex:1.6 1 0; }
+.mem-add .mem-add-btn { flex:0 0 auto; padding:8px 12px; }
+
+/* ---- Key legend: custom keybind rows (run on click, unbind per row) ---- */
+.keys-bind-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; }
+.keys-bind-val { flex:1 1 auto; min-width:0; color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.keys-unbind, .keys-remap { padding:8px 10px; margin-left:0; }
+.keys-bind-row .keys-bind-btn { min-width:44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mem-add-input, .keys-bind-btn { transition:none; }
+}

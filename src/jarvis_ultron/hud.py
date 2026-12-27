@@ -471,7 +471,7 @@ _PAGE = """<!doctype html>
   <div class="boot-status"><small>INITIALIZING COMMAND INTERFACE</small><b aria-hidden="true">STARK OS // 7.4</b></div>
 </div>
 
-<aside id="memDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Memory store">
+<div id="memDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Memory store">
   <div class="mem-head">
     <p class="rail-label">MEMORY STORE</p>
     <button type="button" class="head-btn" id="memClose">CLOSE</button>
@@ -482,8 +482,15 @@ _PAGE = """<!doctype html>
     <input id="memSearch" class="tools-search-input" type="search" placeholder="FILTER FACTS AND REMINDERS" autocomplete="off" spellcheck="false" aria-controls="memList">
     <button type="button" class="head-btn tools-search-clear" id="memSearchClear" aria-label="Clear memory search" hidden>CLEAR</button>
   </div>
+  <form class="mem-add" id="memAddForm" autocomplete="off">
+    <label class="sr-only" for="memAddKey">Fact key</label>
+    <input id="memAddKey" class="tools-search-input mem-add-input" type="text" placeholder="KEY" autocomplete="off" spellcheck="false">
+    <label class="sr-only" for="memAddValue">Fact value</label>
+    <input id="memAddValue" class="tools-search-input mem-add-input mem-add-value" type="text" placeholder="VALUE" autocomplete="off" spellcheck="false">
+    <button type="submit" class="head-btn mem-add-btn" id="memAddBtn">ADD</button>
+  </form>
   <ul class="mem-list" id="memList" tabindex="0" aria-label="Stored facts"></ul>
-</aside>
+</div>
 
 <div id="keysOverlay" class="keys-overlay" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
   <div class="mem-head">
@@ -505,8 +512,10 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
+    <div><dt><kbd>O</kbd></dt><dd>ops deck dashboard</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>close overlay, stop voice</dd></div>
+    <div><dt><kbd>/bind</kbd></dt><dd>map a key: /bind k /status</dd></div>
     <div id="keybind-list"><dt>Custom keys</dt><dd id="keybind-list-items">loading keybindings…</dd></div>
   </dl>
 </div>
@@ -529,7 +538,7 @@ _PAGE = """<!doctype html>
   </div>
 </div>
 
-<aside id="notifyDrawer" class="mem-drawer notify-drawer" role="dialog" aria-modal="true" aria-label="Notification center">
+<div id="notifyDrawer" class="mem-drawer notify-drawer" role="dialog" aria-modal="true" aria-label="Notification center">
   <div class="mem-head">
     <p class="rail-label" id="notifyTitle">NOTIFICATION CENTER</p>
     <button type="button" class="head-btn" id="notifyClose">CLOSE</button>
@@ -543,9 +552,9 @@ _PAGE = """<!doctype html>
   </div>
   <p class="mem-count" id="notifyCount">0 NOTIFICATIONS</p>
   <ul class="mem-list notify-list" id="notifyList" tabindex="0" aria-label="Notifications"></ul>
-</aside>
+</div>
 
-<aside id="toolsDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Tool registry">
+<div id="toolsDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Tool registry">
   <div class="mem-head">
     <p class="rail-label">TOOL REGISTRY</p>
     <button type="button" class="head-btn" id="toolsClose">CLOSE</button>
@@ -563,9 +572,9 @@ _PAGE = """<!doctype html>
     <button type="button" class="filter-chip" data-risk="dangerous" aria-pressed="false">DANGER</button>
   </div>
   <ul class="mem-list tool-list" id="toolsList" tabindex="0" aria-label="Registered tools"></ul>
-</aside>
+</div>
 
-<aside id="logDrawer" class="mem-drawer log-drawer" role="dialog" aria-modal="true" aria-label="Event log console">
+<div id="logDrawer" class="mem-drawer log-drawer" role="dialog" aria-modal="true" aria-label="Event log console">
   <div class="mem-head">
     <p class="rail-label" id="logTitle">EVENT LOG</p>
     <button type="button" class="head-btn" id="logClose">CLOSE</button>
@@ -582,10 +591,10 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="logCopy">COPY LOG</button>
     <span class="log-hint" aria-hidden="true">NEWEST FIRST &middot; LOCAL TIME</span>
   </div>
-</aside>
+</div>
 
 <!-- V18 Phase 2B: Service detail drawer -->
-<aside id="serviceDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Service detail" hidden>
+<div id="serviceDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Service detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="svcDrawerTitle">SERVICE DETAIL</p>
     <button type="button" class="head-btn" id="svcDrawerClose">CLOSE</button>
@@ -593,10 +602,10 @@ _PAGE = """<!doctype html>
   <div id="svcDrawerContent" class="svc-drawer-content">
     <div class="svc-empty">select a service</div>
   </div>
-</aside>
+</div>
 
 <!-- V19 Phase 1: Agent detail drawer -->
-<aside id="agentDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Agent detail" hidden>
+<div id="agentDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Agent detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="agtDrawerTitle">AGENT DETAIL</p>
     <button type="button" class="head-btn" id="agtDrawerClose">CLOSE</button>
@@ -604,10 +613,10 @@ _PAGE = """<!doctype html>
   <div id="agtDrawerContent" class="agt-drawer-content">
     <div class="agt-empty">select an agent</div>
   </div>
-</aside>
+</div>
 
 <!-- V19 Phase 2: Workflow drawer -->
-<aside id="workflowDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Workflow detail" hidden>
+<div id="workflowDrawer" class="mem-drawer" role="dialog" aria-modal="true" aria-label="Workflow detail" hidden>
   <div class="mem-head">
     <p class="rail-label" id="wfDrawerTitle">WORKFLOW DETAIL</p>
     <button type="button" class="head-btn" id="wfDrawerClose">CLOSE</button>
@@ -615,7 +624,7 @@ _PAGE = """<!doctype html>
   <div id="wfDrawerContent" class="wf-drawer-content">
     <div class="wf-empty">select a workflow</div>
   </div>
-</aside>
+</div>
 
 <!-- Pass 12: Diagnostic Matrix — sequential self-test across every HUD channel -->
 <div id="diagOverlay" class="diag-overlay" role="dialog" aria-modal="true" aria-labelledby="diagTitle" hidden>
@@ -1029,10 +1038,17 @@ def make_server(
                     audit = []
                 self._json({"audit": audit})
             elif self.path == "/api/audit/export":
+                # Pass 15: the export must return audit entries (ts/actor/action/
+                # target/detail), the same shape as /api/audit/log and the format
+                # the HUD downloader writes. It used to return chat history rows.
                 try:
-                    audit = assistant.export_audit()
+                    with assistant._lock:
+                        audit = assistant.memory.get_audit_log(limit=1000)
                 except Exception:
-                    audit = []
+                    try:
+                        audit = assistant.get_audit_log()
+                    except Exception:
+                        audit = []
                 self._json({"audit": audit})
             elif self.path.startswith("/static/"):
                 self._static(self.path[len("/static/"):])
@@ -1506,6 +1522,18 @@ def make_server(
                         self._json(result[0], result[1])
                     else:
                         self._json(result)
+                except (ValueError, IndexError):
+                    self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/keybinds/"):
+                try:
+                    from urllib.parse import unquote
+                    key = unquote(self.path.split("/api/keybinds/")[1]).strip().lower()
+                    if not key:
+                        self._json({"error": "key required"}, 400)
+                        return
+                    with assistant._lock:
+                        gone = assistant.memory.delete_keybind(key)
+                    self._json({"deleted": bool(gone), "key": key})
                 except (ValueError, IndexError):
                     self._json({"error": "bad request"}, 400)
             elif self.path.startswith("/api/auth/keys/"):
