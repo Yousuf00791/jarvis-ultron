@@ -521,10 +521,12 @@ let recentCmds = [];        // recent directives, newest last (re-runnable)
 let lastAiText = '';        // most recent reply line, for /copy
 let remSeen = 0;            // updateTelemetry() pending-reminder changes
 let remCache = [];          // latest pending reminders for the live countdown chip
+let remKnown = false;       // true after the first /api/reminders poll lands
 let macroCache = [];        // saved directives / macros
 let memSeen = -1;           // updateTelemetry() first sample / real movement
 let notifyHistory = [];     // notification center: persistent toast list
 let notifySeen = 0;         // unread notification count
+let notifySeq = 0;          // disambiguates rapid notifications in the same ms
 const NOTIFY_CAP = 100;     // max notifications to keep in memory
 const sessionStart = Date.now();
 function paintSession() {
@@ -1050,7 +1052,9 @@ function paintReminderChip() {
 async function refreshReminders() {
   const rem = await fetchJson('/api/reminders', {}, 5000).catch(() => ({ pending: [] }));
   remCache = rem.pending || [];
+  remKnown = true;
   paintReminderChip();
+  paintHealthCounts();
   const pending = remCache.length;
   if (pending !== remSeen) {
     logEvent(pending ? String(pending) + ' PENDING' : 'REMINDERS CLEAR');
@@ -1108,7 +1112,6 @@ async function paintHealthQuadrant() {
       fetchJson('/api/telemetry', {}, 5000).catch(() => null),
       fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null),
     ]);
-    const rtt = tel ? Math.max(1, Math.round(Date.now() - Date.now())) : 0;
     if (linkEl) {
       linkEl.textContent = st ? (linkUp ? 'OK' : 'DOWN') : '--';
       linkEl.className = 'hq-value ' + (st && linkUp ? 'ok' : st ? 'warn' : 'danger');
@@ -1159,9 +1162,25 @@ async function paintHealthQuadrant() {
       voiceEl.className = 'hq-value ' + (pct > 60 ? 'danger' : pct > 25 ? 'warn' : 'ok');
     }
     if (upEl) upEl.textContent = uptimeText();
-    if (jobsEl) jobsEl.textContent = '0';
-    if (remEl) remEl.textContent = (remCache && remCache.length) || 0;
+    paintHealthCounts();
   } catch (e) { /* non-critical */ }
+}
+
+/* Pass 14: jobs / pending reminders read the same dashboard payload the ops
+   deck renders, so the health quadrant stops reporting a hard-coded zero.
+   Falls back to the local caches before the first dashboard poll lands. */
+function paintHealthCounts() {
+  const jobsEl = document.getElementById('hqJobs');
+  const remEl = document.getElementById('hqReminders');
+  const d = dashboardCache || {};
+  const dashJobs = d.jobs ? Number(d.jobs.total) : NaN;
+  const dashRem = d.reminders ? Number(d.reminders.total) : NaN;
+  /* Once a live cache has been loaded it wins over the 5 s dashboard poll,
+     so delete/complete actions reflect in the quadrant immediately. */
+  const jobTotal = jobsKnown ? jobCache.length : (Number.isFinite(dashJobs) ? dashJobs : 0);
+  const remTotal = remKnown ? remCache.length : (Number.isFinite(dashRem) ? dashRem : 0);
+  if (jobsEl) jobsEl.textContent = String(jobTotal);
+  if (remEl) remEl.textContent = String(remTotal);
 }
 
 window.serviceAction = async function(name, action) {
@@ -1719,6 +1738,7 @@ let dashboardCache = null;
 async function refreshDashboard() {
   const d = await fetchJson('/api/dashboard', {}, 5000).catch(() => ({}));
   dashboardCache = d;
+  paintHealthCounts();
   paintDashboardHealth(d.health || {}, d);
   paintDashboardServices(d.services || {});
   paintDashboardJobs(d.jobs || {});
@@ -1830,7 +1850,8 @@ function paintDashboardJobs(j) {
     return;
   }
   list.innerHTML = items.map(job => {
-    return '<div class="dash-job-item">' +
+    const hint = job.query ? 'query: ' + String(job.query) : 'scheduled directive';
+    return '<div class="dash-job-item" title="' + escapeAttr(hint) + '">' +
       '<span class="dash-job-name">' + escapeHtml(String(job.name || 'job')) + '</span>' +
       '<span class="dash-job-interval">' + (Number(job.interval_minutes) || 0) + 'm</span>' +
       '</div>';
@@ -1847,12 +1868,43 @@ function paintDashboardReminders(r) {
   }
   list.innerHTML = items.map(rem => {
     const due = String(rem.due_at || '').replace('T', ' ').slice(5, 16);
+    const text = String(rem.message || rem.text || 'reminder');
+    const rid = Number(rem.id);
+    /* Pass 14: complete a reminder straight from the ops deck. */
+    const done = Number.isInteger(rid) && rid > 0
+      ? '<button type="button" class="dash-rem-done" onclick="completeReminder(' + rid + ')" ' +
+        'aria-label="Mark reminder done: ' + escapeAttr(text) + '">DONE</button>'
+      : '';
     return '<div class="dash-rem-item">' +
-      '<span class="dash-rem-text">' + escapeHtml(String(rem.message || rem.text || 'reminder')) + '</span>' +
-      '<span class="dash-rem-time">' + escapeHtml(due) + '</span>' +
+      '<span class="dash-rem-text">' + escapeHtml(text) + '</span>' +
+      '<span class="dash-rem-time">' + escapeHtml(due) + '</span>' + done +
       '</div>';
   }).join('');
 }
+
+/* Pass 14: ops-deck reminder completion — same endpoint and cache discipline
+   as the memory drawer's DONE button, with focus handed to the deck close
+   control when the clicked row re-renders away. */
+window.completeReminder = async function(id) {
+  const rid = Number(id);
+  if (!Number.isInteger(rid) || rid <= 0) return;
+  const r = await fetchJson('/api/reminders/complete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: rid }),
+  }, 6000).catch(() => null);
+  if (r && r.completed) {
+    logEvent('REMINDER DONE');
+    remCache = remCache.filter(x => Number(x.id) !== rid);
+    paintReminderChip();
+    if (memDrawer && memDrawer.classList.contains('open')) renderMemory();
+    await Promise.all([refreshReminders(), refreshDashboard()]);
+    if (dashGrid && !dashGrid.hasAttribute('hidden') && document.activeElement === document.body) {
+      focusPanel('dashClose');
+    }
+  } else {
+    notice('REMINDER NOT FOUND - refresh memory.', 'Reminder not found. Refresh memory.');
+  }
+};
 
 function paintDashboardActivity(events) {
   const list = document.getElementById('dashActivity');
@@ -1910,6 +1962,9 @@ function paintDashboardTools(t) {
 
 function toast(kind, message, duration = 4000) {
   announce(message);
+  /* Pass 14: toasts are transient, so mirror them into the persistent
+     notification center; otherwise only Sentinel alerts ever landed there. */
+  recordNotification(message, kind === 'alert' ? 'alert' : 'sys');
   const container = document.getElementById('toastContainer') || createToastContainer();
   const el = document.createElement('div');
   el.className = 'toast k-' + kind;
@@ -2373,20 +2428,33 @@ const memBtn = document.getElementById('memBtn');
 const memDrawer = document.getElementById('memDrawer');
 const memList = document.getElementById('memList');
 const memCount = document.getElementById('memCount');
+const memSearch = document.getElementById('memSearch');
+const memSearchClear = document.getElementById('memSearchClear');
 const keysOverlay = document.getElementById('keysOverlay');
 const keysBtn = document.getElementById('keysBtn');
 const focusBtn = document.getElementById('focusBtn');
 
-async function renderMemory() {
-  const d = await fetchJson('/api/memory', {}, 6000).catch(() => null);
-  if (!d || !memList) return;
-  /* Session snapshots live in the fact table but are not teachable facts:
-     keep them out of the store list (they stay reachable via /sessions). */
-  const facts = (d.facts || []).filter(f => !String(f[0]).startsWith('session:'));
-  const pending = d.pending || [];
+/* Pass 14: memory store search. The fetched store is cached here so typing
+   filters client-side without re-fetching or stealing focus from the input. */
+let memQuery = '';
+let memCache = { facts: [], pending: [] };
+
+function memMatches(q, ...parts) {
+  const hay = parts.join(' ').toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w));
+}
+
+function paintMemory() {
+  if (!memList) return;
+  const q = memQuery.trim().toLowerCase();
+  const facts = memCache.facts.filter(f => !q || memMatches(q, f[0], f[1]));
+  const pending = memCache.pending.filter(r => !q || memMatches(q, r.text || '', r.due_at || ''));
   if (memCount) {
-    memCount.textContent = facts.length + ' FACTS · ' + pending.length + ' PENDING';
+    memCount.textContent = q
+      ? facts.length + ' OF ' + memCache.facts.length + ' FACTS · ' + pending.length + ' OF ' + memCache.pending.length + ' PENDING'
+      : memCache.facts.length + ' FACTS · ' + pending.length + ' PENDING';
   }
+  if (memSearchClear) memSearchClear.hidden = !q;
   memList.replaceChildren();
   const add = (key, val, cls) => {
     const li = document.createElement('li');
@@ -2441,10 +2509,40 @@ async function renderMemory() {
   if (!facts.length && !pending.length) {
     const li = document.createElement('li');
     li.className = 'mem-empty';
-    li.textContent = 'NO FACTS YET - TRY "REMEMBER ..."';
+    li.textContent = q ? 'NO FACT OR REMINDER MATCHES "' + memQuery.trim().toUpperCase() + '"' : 'NO FACTS YET - TRY "REMEMBER ..."';
     memList.append(li);
   }
 }
+
+async function renderMemory() {
+  const d = await fetchJson('/api/memory', {}, 6000).catch(() => null);
+  if (!d || !memList) return;
+  /* Session snapshots live in the fact table but are not teachable facts:
+     keep them out of the store list (they stay reachable via /sessions). */
+  memCache = {
+    facts: (d.facts || []).filter(f => !String(f[0]).startsWith('session:')),
+    pending: d.pending || [],
+  };
+  paintMemory();
+}
+
+function setMemQuery(value) {
+  memQuery = String(value || '');
+  if (memSearch && memSearch.value !== memQuery) memSearch.value = memQuery;
+  paintMemory();
+}
+memSearch && memSearch.addEventListener('input', () => { memQuery = memSearch.value; paintMemory(); });
+memSearch && memSearch.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && memQuery) {
+    e.preventDefault();
+    e.stopPropagation();
+    setMemQuery('');
+  }
+});
+memSearchClear && (memSearchClear.onclick = () => {
+  setMemQuery('');
+  if (memSearch) memSearch.focus({ preventScroll: true });
+});
 
 /* Drawer focus discipline: opening moves focus to the panel's CLOSE control,
    closing hands it back to whatever opened the panel (never onto <body>). */
@@ -2722,19 +2820,35 @@ const toolsCount = document.getElementById('toolsCount');
 let toolCache = [];
 let serviceCache = [];
 let toolFilter = 'all';
+let toolQuery = '';
 const toolsFilter = document.getElementById('toolsFilter');
+const toolsSearch = document.getElementById('toolsSearch');
+const toolsSearchClear = document.getElementById('toolsSearchClear');
 
-/* Risk filter: 30+ registered tools are easier to scan by what needs approval. */
+/* Pass 14: every whitespace-separated word must appear in name, description or risk. */
+function toolMatches(t, q) {
+  const hay = (String(t.name || '') + ' ' + String(t.description || '') + ' ' + String(t.risk || 'safe')).toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w));
+}
+
+/* Risk filter + text search: 30+ registered tools are easier to scan by what
+   needs approval and by what they are called. Both narrow the same list. */
 function paintTools() {
   if (!toolsList) return;
   const risk = toolFilter;
+  const q = toolQuery.trim().toLowerCase();
   const total = toolCache.length;
-  const shown = risk === 'all' ? toolCache
-    : toolCache.filter(t => String(t.risk || 'safe') === risk);
+  const shown = toolCache.filter(t => (risk === 'all' || String(t.risk || 'safe') === risk)
+    && (!q || toolMatches(t, q)));
   if (toolsCount) {
-    toolsCount.textContent = risk === 'all' ? total + ' REGISTERED'
-      : shown.length + ' OF ' + total + ' ' + risk.toUpperCase();
+    const tags = [];
+    if (risk !== 'all') tags.push(risk.toUpperCase());
+    if (q) tags.push('MATCHING');
+    toolsCount.textContent = tags.length
+      ? shown.length + ' OF ' + total + ' // ' + tags.join(' + ')
+      : total + ' REGISTERED';
   }
+  if (toolsSearchClear) toolsSearchClear.hidden = !q;
   toolsList.replaceChildren();
   shown.forEach(t => {
     const li = document.createElement('li');
@@ -2753,7 +2867,9 @@ function paintTools() {
   if (!shown.length) {
     const li = document.createElement('li');
     li.className = 'mem-empty';
-    li.textContent = total ? 'NO ' + risk.toUpperCase() + ' TOOLS' : 'NO TOOLS REGISTERED';
+    li.textContent = !total ? 'NO TOOLS REGISTERED'
+      : q ? 'NO TOOLS MATCH "' + toolQuery.trim().toUpperCase() + '"'
+      : 'NO ' + risk.toUpperCase() + ' TOOLS';
     toolsList.append(li);
   }
 }
@@ -2768,6 +2884,23 @@ function setToolFilter(risk) {
 toolsFilter && toolsFilter.addEventListener('click', e => {
   const chip = e.target.closest('.filter-chip');
   if (chip) setToolFilter(chip.dataset.risk);
+});
+function setToolQuery(value) {
+  toolQuery = String(value || '');
+  if (toolsSearch && toolsSearch.value !== toolQuery) toolsSearch.value = toolQuery;
+  paintTools();
+}
+toolsSearch && toolsSearch.addEventListener('input', () => { toolQuery = toolsSearch.value; paintTools(); });
+toolsSearch && toolsSearch.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && toolQuery) {
+    e.preventDefault();
+    e.stopPropagation();
+    setToolQuery('');
+  }
+});
+toolsSearchClear && (toolsSearchClear.onclick = () => {
+  setToolQuery('');
+  if (toolsSearch) toolsSearch.focus({ preventScroll: true });
 });
 
 async function renderTools() {
@@ -2880,17 +3013,25 @@ function setLogs(open, opener) {
 }
 
 /* ---- Notification center: persistent toast list with per-item dismiss ---- */
-function notify(text, kind) {
-  const entry = { id: Date.now(), text: String(text), kind: kind || 'sys', ts: new Date() };
+/* Pass 14: split storage from side effects so toast() can file an entry
+   without re-announcing or playing the notification tone twice. */
+function recordNotification(text, kind) {
+  const k = kind || 'sys';
+  const entry = { id: Date.now() + (++notifySeq), text: String(text), kind: k, ts: new Date() };
   notifyHistory.unshift(entry);
   if (notifyHistory.length > NOTIFY_CAP) notifyHistory.pop();
   notifySeen++;
   paintNotifyBadge();
   renderNotifications();
-  logEvent('NOTIFY ' + kind.toUpperCase(), 'sys');
-  playNotify();
-  if (kind === 'alert') notice(text, text);
   return entry.id;
+}
+function notify(text, kind) {
+  const k = kind || 'sys';
+  const id = recordNotification(text, k);
+  logEvent('NOTIFY ' + k.toUpperCase(), 'sys');
+  playNotify();
+  if (k === 'alert') notice(text, text);
+  return id;
 }
 
 function paintNotifyBadge() {
@@ -2918,7 +3059,7 @@ function renderNotifications() {
   const count = document.getElementById('notifyCount');
   if (!list) return;
   const filter = document.getElementById('notifyFilter');
-  const kindFilter = filter ? filter.getAttribute('data-kind') : 'all';
+  const kindFilter = (filter && filter.getAttribute('data-kind')) || 'all';
   list.replaceChildren();
   let shown = 0;
   for (const e of notifyHistory) {
@@ -2944,11 +3085,21 @@ function renderNotifications() {
     li.append(ts, body, dismiss);
     list.append(li);
   }
-  if (count) count.textContent = shown + ' NOTIFICATION' + (shown !== 1 ? 'S' : '');
+  if (count) {
+    count.textContent = kindFilter === 'all'
+      ? shown + ' NOTIFICATION' + (shown !== 1 ? 'S' : '')
+      : shown + ' OF ' + notifyHistory.length + ' // ' + kindFilter.toUpperCase();
+  }
+  /* Pass 14: clear-all is only actionable when something is stored, and the
+     empty copy names the kind that is missing instead of a generic blank. */
+  const clearBtn = document.getElementById('notifyClear');
+  if (clearBtn) clearBtn.disabled = notifyHistory.length === 0;
   if (shown === 0) {
+    const labels = { all: 'NO NOTIFICATIONS YET', sys: 'NO SYSTEM NOTIFICATIONS', alert: 'NO ALERTS', cmd: 'NO COMMAND NOTIFICATIONS' };
     const empty = document.createElement('p');
     empty.className = 'notify-empty';
-    empty.textContent = 'NO NOTIFICATIONS';
+    const label = labels[kindFilter] || ('NO ' + String(kindFilter).toUpperCase() + ' NOTIFICATIONS');
+    empty.textContent = notifyHistory.length ? label + ' // TRY ALL' : label;
     list.append(empty);
   }
 }
@@ -2995,8 +3146,11 @@ notifyList && notifyList.addEventListener('click', e => {
 const notifyFilterEl = document.getElementById('notifyFilter');
 if (notifyFilterEl) {
   notifyFilterEl.addEventListener('click', e => {
-    const chip = e.target.closest('[data-kind]');
+    const chip = e.target.closest('.filter-chip[data-kind]');
     if (!chip) return;
+    /* Pass 14: renderNotifications() reads the selected kind from this
+       container attribute; the chips alone never changed it. */
+    notifyFilterEl.setAttribute('data-kind', chip.dataset.kind);
     notifyFilterEl.querySelectorAll('[data-kind]').forEach(c => c.setAttribute('aria-pressed', 'false'));
     chip.setAttribute('aria-pressed', 'true');
     renderNotifications();
@@ -3430,21 +3584,26 @@ async function execSlash(raw) {
     return;
   }
   if (name === '/history') {
-    const query = args.slice(1).join(' ');
-    if (!query) {
-      notice('USAGE - /history <search>', 'History search requires a query.');
-      return;
-    }
+    /* Pass 14: args already excludes the command word, so the first search
+       word used to be dropped. A bare /history now lists the latest turns. */
+    const query = args.join(' ').trim();
     fetchJson('/api/transcript', {}, 5000).then(d => {
-      const rows = d && d.history || [];
-      const matches = rows.filter(r => r.content && r.content.toLowerCase().includes(query.toLowerCase()));
+      const rows = (d && d.history) || [];
+      const matches = query
+        ? rows.filter(r => r.content && String(r.content).toLowerCase().includes(query.toLowerCase()))
+        : rows.slice(-8);
       if (!matches.length) {
-        line('HISTORY: no matches for "' + query + '"', state.display, 'ai');
+        line(query ? 'HISTORY: no matches for "' + query + '"' : 'HISTORY: empty transcript', state.display, 'ai');
         return;
       }
-      let out = 'HISTORY // ' + query + '\n';
-      matches.slice(0, 8).forEach(r => {
-        out += '  [' + r.mode.toUpperCase() + '] ' + r.content + '\n';
+      const capped = matches.slice(-8);
+      let out = (query
+        ? 'HISTORY // "' + query + '" // ' + matches.length + ' HIT' + (matches.length === 1 ? '' : 'S')
+        : 'HISTORY // LAST ' + capped.length + ' TURNS') + '\n';
+      capped.forEach(r => {
+        const mode = String(r.mode || state.mode || 'ai').toUpperCase();
+        const content = String(r.content || '').replace(/\s+/g, ' ').slice(0, 140);
+        out += '  [' + mode + '] ' + content + '\n';
       });
       line(out.trim(), state.display, 'ai');
     }).catch(() => notice('HISTORY SEARCH FAILED - retry.', 'History search failed.'));
@@ -3464,6 +3623,10 @@ const PALETTE_PERSONAS = [
 /* Pass 12: palette quick actions — one Enter runs a HUD operation directly. */
 const PALETTE_ACTIONS = [
   { id: 'dashboard', tag: 'OPEN', title: 'Open dashboard', desc: 'ops deck: gauges, services, sentinel, neural core' },
+  { id: 'memory', tag: 'OPEN', title: 'Open memory store', desc: 'searchable facts, pending reminders and reschedule controls' },
+  { id: 'tools', tag: 'OPEN', title: 'Open tool registry', desc: 'search registered tools by risk, name or description' },
+  { id: 'logs', tag: 'OPEN', title: 'Open event log', desc: 'filterable console over the full rolling event buffer' },
+  { id: 'notify', tag: 'OPEN', title: 'Open notification center', desc: 'persistent alerts filtered by kind' },
   { id: 'diagnostics', tag: 'DIAG', title: 'Open diagnostic matrix', desc: 'run a self-test across every HUD channel' },
   { id: 'sentinel', tag: 'WATCH', title: 'Toggle Sentinel threat watch', desc: 'edge-triggered alerts on link, services and load' },
   { id: 'overlay', tag: 'HUD', title: 'Show / hide overlays', desc: 'reveal or clear the secondary chrome channels' },
@@ -3629,7 +3792,7 @@ function renderPalette(query) {
     key: '\u21B5', hay: m.name + ' ' + m.text,
   }))) });
   if (toolCache.length) groups.push({ label: 'TOOLS', items: scoreSort(toolCache.map(t => ({
-    type: 'tool', tag: t.risk.toUpperCase(), title: t.name, desc: t.description || 'registered tool',
+    type: 'tool', tag: String(t.risk || 'safe').toUpperCase(), title: t.name, desc: t.description || 'registered tool',
     text: t.name, key: '\u21B5', hay: t.name + ' ' + t.description,
   }))) });
   const sessionCache = window.__sessionCache || [];
@@ -3650,8 +3813,8 @@ function renderPalette(query) {
     text: w.url, key: '\u21B5', hay: w.url,
   }))) });
   if (jobCache.length) groups.push({ label: 'JOBS', items: scoreSort(jobCache.map(j => ({
-    type: 'job', tag: 'JOB', title: j.name, desc: j.query + ' every ' + j.interval_minutes + 'm',
-    text: j.name, key: '\u21B5', hay: j.name + ' ' + j.query,
+    type: 'job', tag: 'JOB', title: j.name, desc: (j.query || 'scheduled directive') + ' every ' + (Number(j.interval_minutes) || 0) + 'm // \u21B5 DELETES',
+    id: j.id, text: j.name, key: '\u21B5', hay: j.name + ' ' + (j.query || ''),
   }))) });
   if (serviceCache.length) groups.push({ label: 'SERVICES', items: scoreSort(serviceCache.map(s => ({
     type: 'service', tag: s.status.toUpperCase(), title: s.name, desc: s.description || 'managed service',
@@ -3692,6 +3855,9 @@ function renderPalette(query) {
       node.setAttribute('role', 'option');
       node.setAttribute('aria-selected', 'false');
       if (it.mode) node.dataset.mode = it.mode;
+      /* Pass 14: carry record ids through to the row so execPaletteItem can
+         address the exact job instead of falling back to row 0. */
+      if (it.id !== undefined && it.id !== null) node.dataset.id = String(it.id);
       const kind = document.createElement('span');
       kind.className = 'pal-kind';
       kind.textContent = it.tag;
@@ -3789,7 +3955,10 @@ function execPaletteItem(item) {
     if (input) input.value = item.text;
     sendChat();
   } else if (item.type === 'job') {
-    delete_job(parseInt(item.dataset.id || '0', 10));
+    /* Pass 14: item is the palette record (not a DOM node) and now carries
+       the job id, so the right job is deleted instead of a TypeError. */
+    const jid = Number(item.id || '0');
+    if (Number.isInteger(jid) && jid > 0) delete_job(jid);
   } else if (item.type === 'agent') {
     openAgentDrawer(item.text);
   } else if (item.type === 'workflow') {
@@ -3803,6 +3972,10 @@ function runPaletteAction(id) {
   if (!id) return;
   logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
   if (id === 'dashboard') { setDashboard(true); return; }
+  if (id === 'memory') { setMemory(true); return; }
+  if (id === 'tools') { setTools(true); return; }
+  if (id === 'logs') { setLogs(true, logBtn); return; }
+  if (id === 'notify') { setNotify(true); return; }
   if (id === 'diagnostics') { openDiagnostics(); return; }
   if (id === 'sentinel') { setSentinel(!sentinelOn); return; }
   if (id === 'overlay') { overlayMaster(true); return; }
@@ -3955,17 +4128,21 @@ async function configure_webhook(action, url) {
    Job scheduler, audit export ----
 */
 let jobCache = [];
+let jobsKnown = false;      // true after the first /api/jobs fetch lands
 
 async function get_jobs() {
   const d = await fetchJson('/api/jobs', {}, 5000).catch(() => ({ jobs: [] }));
   jobCache = d.jobs || [];
+  jobsKnown = true;
+  paintHealthCounts();
 }
 
 async function delete_job(id) {
   if (!confirm('Delete job #' + id + '?')) return;
   const d = await fetchJson('/api/jobs/' + id, { method: 'DELETE' }, 6000).catch(() => null);
   if (d && d.deleted) {
-    get_jobs();
+    await get_jobs();
+    refreshDashboard();
     logEvent('JOB DELETED: #' + id);
     notice('JOB DELETED', 'Job #' + id + ' removed.');
   } else notice('JOB DELETE FAILED', 'Could not delete job #' + id);

@@ -477,6 +477,11 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="memClose">CLOSE</button>
   </div>
   <p class="mem-count" id="memCount">0 FACTS · 0 PENDING</p>
+  <div class="tools-search">
+    <label class="sr-only" for="memSearch">Search memory</label>
+    <input id="memSearch" class="tools-search-input" type="search" placeholder="FILTER FACTS AND REMINDERS" autocomplete="off" spellcheck="false" aria-controls="memList">
+    <button type="button" class="head-btn tools-search-clear" id="memSearchClear" aria-label="Clear memory search" hidden>CLEAR</button>
+  </div>
   <ul class="mem-list" id="memList" tabindex="0" aria-label="Stored facts"></ul>
 </aside>
 
@@ -530,7 +535,7 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="notifyClose">CLOSE</button>
     <button type="button" class="head-btn" id="notifyClear">CLEAR ALL</button>
   </div>
-  <div class="tools-filter" id="notifyFilter" role="group" aria-label="Filter notifications by kind">
+  <div class="tools-filter" id="notifyFilter" role="group" aria-label="Filter notifications by kind" data-kind="all">
     <button type="button" class="filter-chip" data-kind="all" aria-pressed="true">ALL</button>
     <button type="button" class="filter-chip" data-kind="sys" aria-pressed="false">SYSTEM</button>
     <button type="button" class="filter-chip" data-kind="alert" aria-pressed="false">ALERTS</button>
@@ -546,6 +551,11 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="toolsClose">CLOSE</button>
   </div>
   <p class="mem-count" id="toolsCount">0 REGISTERED</p>
+  <div class="tools-search">
+    <label class="sr-only" for="toolsSearch">Search tools</label>
+    <input id="toolsSearch" class="tools-search-input" type="search" placeholder="FILTER BY NAME OR DESCRIPTION" autocomplete="off" spellcheck="false" aria-controls="toolsList">
+    <button type="button" class="head-btn tools-search-clear" id="toolsSearchClear" aria-label="Clear tool search" hidden>CLEAR</button>
+  </div>
   <div class="tools-filter" id="toolsFilter" role="group" aria-label="Filter tools by risk">
     <button type="button" class="filter-chip" data-risk="all" aria-pressed="true">ALL</button>
     <button type="button" class="filter-chip" data-risk="safe" aria-pressed="false">SAFE</button>

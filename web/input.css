@@ -2770,3 +2770,69 @@ body.motion-paused .diag-overlay.open .diag-panel { animation:none !important; }
 @media (prefers-reduced-motion: reduce) {
   .line-copy, .dash-card { transition:none; }
 }
+
+/* =====================================================================
+   PASS 14 - DEEP REVIEW: searchable registries, actionable ops deck
+   The Pass 8 layout and orb are untouched. This block adds a shared search
+   row for the memory + tool drawers, a DONE action on ops-deck reminders,
+   an honest disabled clear button for the notification center, and phone
+   drawer clearance above the composer.
+   ===================================================================== */
+
+/* ---- Shared drawer search row (tools + memory) ---- */
+.tools-search { display:flex; align-items:center; gap:6px; }
+.tools-search-input { flex:1 1 auto; min-width:0; min-height:44px; padding:8px 12px;
+  font-family:var(--font-mono); font-size:11px; letter-spacing:.06em; color:#eef9ff;
+  background:color-mix(in srgb, var(--bg) 62%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  border-radius:var(--radius-interactive);
+  transition:border-color .18s ease, box-shadow .18s ease; }
+.tools-search-input::placeholder { font-size:10px; letter-spacing:.12em; color:var(--muted); opacity:1; }
+.tools-search-input:focus-visible { outline:none; border-color:var(--c);
+  box-shadow:0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent),
+    0 0 16px color-mix(in srgb, var(--c) 22%, transparent); }
+.tools-search-input::-webkit-search-cancel-button { -webkit-appearance:none; appearance:none; }
+.tools-search-clear { flex:0 0 auto; padding:8px 10px; }
+.tools-search-clear[hidden] { display:none; }
+
+/* ---- Notification center: disabled clear + kind-aware empty copy ---- */
+#notifyClear[disabled] { opacity:.35; cursor:default; pointer-events:none; }
+.notify-empty { line-height:1.6; overflow-wrap:anywhere; }
+
+/* ---- Memory drawer: pending reminders get their own action row so the
+   reminder text stays readable and every action (DONE / CANCEL / RESCHEDULE)
+   fits inside the drawer instead of clipping past its edge. ---- */
+.mem-list li.pending { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+  justify-content:stretch; align-items:center; column-gap:6px; row-gap:8px; }
+.mem-list li.pending .mem-key,
+.mem-list li.pending .mem-val { grid-column:1 / -1; max-width:none; }
+.mem-list li.pending .mem-cancel,
+.mem-list li.pending .mem-resched { margin-left:0; }
+.mem-list li.pending .resched-wrap { grid-column:1 / -1; }
+
+/* ---- Ops deck: hide the standby prompt while the deck is open so it cannot
+   show through the deck's bottom scroll-fade mask, and complete a reminder
+   in place with room under the fade mask. ---- */
+body.dash-open .standby { display:none !important; }
+.dash-rem-item { align-items:center; }
+.dash-rem-text { align-self:center; }
+.dash-rem-done { flex:0 0 auto; min-width:44px; min-height:44px; padding:0 10px; cursor:pointer;
+  font-family:var(--font-display); font-size:9px; font-weight:600; letter-spacing:.12em;
+  color:var(--color-jarvis); background:color-mix(in srgb, var(--color-jarvis) 8%, transparent);
+  border:1px solid color-mix(in srgb, var(--color-jarvis) 34%, transparent);
+  border-radius:var(--radius-interactive);
+  transition:color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.dash-rem-done:hover, .dash-rem-done:focus-visible { color:#04121a; background:var(--color-jarvis);
+  border-color:var(--color-jarvis); box-shadow:0 0 12px color-mix(in srgb, var(--color-jarvis) 42%, transparent); }
+.dashboard-grid { padding-bottom:30px; }
+
+/* ---- Phones: drawers clear the persona rail above and the composer below ---- */
+@media (max-width:700px) {
+  .mem-drawer { top:106px; max-height:calc(100vh - 236px); max-height:calc(100dvh - 236px); }
+  .dash-rem-time { display:none; }
+  .dash-rem-item { gap:8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tools-search-input, .dash-rem-done { transition:none; }
+}
