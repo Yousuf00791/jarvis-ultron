@@ -243,6 +243,7 @@ _PAGE = """<!doctype html>
   <div class="dash-head">
     <p class="dash-title">DASHBOARD <span>// LIVE</span></p>
     <span class="dash-head-sync" id="dashSync">SYNC --:--:--</span>
+    <span class="dash-more" id="dashMore" aria-hidden="true" hidden>MORE &#8595;</span>
     <button type="button" class="dash-close" id="dashClose" aria-label="Close dashboard">CLOSE</button>
   </div>
   <div class="dash-row">
@@ -252,14 +253,17 @@ _PAGE = """<!doctype html>
       <div class="dash-gauge">
         <div class="dash-health-ring" id="ringCpu"><span class="dash-ring-val" id="dashCpu">--</span><span class="dash-unit">CPU</span></div>
         <span class="dash-ring-meta" id="dashCpuMeta">-- CORES</span>
+        <canvas class="dash-spark" id="dvCpu" width="104" height="26" role="img" aria-label="CPU load trend sparkline"></canvas>
       </div>
       <div class="dash-gauge">
         <div class="dash-health-ring" id="ringMem"><span class="dash-ring-val" id="dashMem">--</span><span class="dash-unit">MEM</span></div>
         <span class="dash-ring-meta" id="dashMemMeta">SYSTEM RAM</span>
+        <canvas class="dash-spark" id="dvMem" width="104" height="26" role="img" aria-label="Memory load trend sparkline"></canvas>
       </div>
       <div class="dash-gauge">
         <div class="dash-health-ring" id="ringDisk"><span class="dash-ring-val" id="dashDisk">--</span><span class="dash-unit">DISK</span></div>
         <span class="dash-ring-meta" id="dashDiskMeta">LOCAL DISK</span>
+        <canvas class="dash-spark" id="dvDisk" width="104" height="26" role="img" aria-label="Disk usage trend sparkline"></canvas>
       </div>
     </section>
     <!-- Services strip -->
@@ -287,7 +291,7 @@ _PAGE = """<!doctype html>
   <div class="dash-row dash-row-full">
     <!-- Recent activity -->
     <section class="dash-card dash-activity" aria-label="Recent activity">
-      <div class="dash-card-head">RECENT ACTIVITY</div>
+      <div class="dash-card-head">RECENT ACTIVITY <span class="dash-head-sub" id="dashActivitySrc" hidden></span></div>
       <div class="dash-activity-list" id="dashActivity"></div>
     </section>
     <!-- Tool risk summary -->

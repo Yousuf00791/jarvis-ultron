@@ -171,6 +171,49 @@ def _default_screenshot(path: str) -> str:
     return path
 
 
+_CPU_SAMPLE: tuple[int, int] | None = None
+
+
+def _cpu_percent() -> int:
+    """Best-effort CPU utilisation (0-100) with no hard dependency.
+
+    psutil is used when present (tiny 50 ms probe); otherwise Windows
+    GetSystemTimes is sampled between calls so the gauge still moves.
+    """
+    global _CPU_SAMPLE
+    try:
+        import psutil  # type: ignore
+
+        return max(0, min(100, int(round(psutil.cpu_percent(interval=0.05)))))
+    except Exception:
+        pass
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _FT(ctypes.Structure):
+            _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+        def _val(ft) -> int:
+            return (ft.dwHighDateTime << 32) | ft.dwLowDateTime  # type: ignore[attr-defined]
+
+        idle, kernel, user = _FT(), _FT(), _FT()
+        if ctypes.windll.kernel32.GetSystemTimes(  # type: ignore[attr-defined]
+            ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
+        ):
+            total = _val(kernel) + _val(user)  # kernel time includes idle time
+            idle_v = _val(idle)
+            prev, _CPU_SAMPLE = _CPU_SAMPLE, (total, idle_v)
+            if prev:
+                dt = total - prev[0]
+                di = idle_v - prev[1]
+                if dt > 0:
+                    return max(0, min(100, int(round((1 - di / dt) * 100))))
+    except Exception:
+        pass
+    return 0
+
+
 def telemetry() -> dict:
     """Small, always-available system snapshot for the HUD telemetry panel."""
     disk = shutil.disk_usage(Path.home().anchor or ".")
@@ -178,6 +221,7 @@ def telemetry() -> dict:
         "system": f"{platform.system()} {platform.release()} ({platform.machine()})",
         "python": platform.python_version(),
         "cpu_cores": os.cpu_count() or 0,
+        "cpu_percent": 0,
         "disk_used_gb": round(disk.used / 1e9, 1),
         "disk_total_gb": round(disk.total / 1e9, 1),
         "memory_percent": 0,
@@ -201,6 +245,7 @@ def telemetry() -> dict:
             data["memory_available_gb"] = round(ms.ullAvailPhys / 1e9, 1)
     except Exception:
         pass
+    data["cpu_percent"] = _cpu_percent()
     return data
 
 

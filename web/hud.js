@@ -921,6 +921,32 @@ function line(text, who, cls) {
   txt.textContent = text;
   el.appendChild(txt);
   if (cls === 'ai' && text) lastAiText = text;
+  /* Pass 13: every reply carries its own copy affordance (44px hit target). */
+  if (cls === 'ai' && text) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'line-copy';
+    copy.textContent = 'COPY';
+    copy.setAttribute('aria-label', 'Copy reply');
+    copy.title = 'Copy reply';
+    copy.onclick = async () => {
+      const ok = await copyText(text);
+      if (ok) {
+        copy.textContent = 'COPIED';
+        copy.classList.add('is-done');
+        copy.setAttribute('aria-label', 'Reply copied');
+        clearTimeout(copy._resetTimer);
+        copy._resetTimer = setTimeout(() => {
+          copy.textContent = 'COPY';
+          copy.classList.remove('is-done');
+          copy.setAttribute('aria-label', 'Copy reply');
+        }, 1600);
+      }
+      notice(ok ? 'REPLY COPIED - ' + text.length + ' CHARS' : 'COPY BLOCKED - clipboard unavailable',
+        ok ? 'Reply copied. ' + text.length + ' characters.' : 'Copy blocked. Clipboard unavailable.');
+    };
+    el.appendChild(copy);
+  }
   log.appendChild(el);
   while (log.children.length > 30) log.removeChild(log.firstChild);
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -1703,6 +1729,7 @@ async function refreshDashboard() {
   /* Pass 12: sentinel watches the same caches; neural core reads the brain. */
   sentinelCheck();
   refreshBrain();
+  requestAnimationFrame(syncDashScroll);
 }
 
 /* Pass 12: Neural core card — brain health, active model and embed provider. */
@@ -1741,6 +1768,19 @@ function paintDashboardHealth(h, payload) {
   setRing('ringCpu', h.cpu_percent || 0, 'dashCpu');
   setRing('ringMem', h.memory_percent || 0, 'dashMem');
   setRing('ringDisk', h.disk_percent || 0, 'dashDisk');
+  /* Pass 13: feed the inline sparkline under each gauge. */
+  pushTrend('cpu', Number(h.cpu_percent) || 0);
+  pushTrend('mem', Number(h.memory_percent) || 0);
+  pushTrend('disk', Number(h.disk_percent) || 0);
+  ['dvCpu', 'dvMem', 'dvDisk'].forEach(id => {
+    const cv = document.getElementById(id);
+    if (!cv) return;
+    const label = id === 'dvCpu' ? 'CPU load' : id === 'dvMem' ? 'Memory load' : 'Disk usage';
+    const key = id === 'dvCpu' ? 'cpu' : id === 'dvMem' ? 'mem' : 'disk';
+    const arr = trendData[key];
+    const last = arr && arr.length ? Math.round(arr[arr.length - 1]) + '%' : '--';
+    cv.setAttribute('aria-label', label + ' trend sparkline, now ' + last);
+  });
   const cpuMeta = document.getElementById('dashCpuMeta');
   if (cpuMeta) cpuMeta.textContent = (h.cpu_cores || 0) + ' CORES';
   const memMeta = document.getElementById('dashMemMeta');
@@ -1817,16 +1857,31 @@ function paintDashboardReminders(r) {
 function paintDashboardActivity(events) {
   const list = document.getElementById('dashActivity');
   if (!list) return;
-  if (!events.length) {
+  const src = document.getElementById('dashActivitySrc');
+  let rows = Array.isArray(events) ? events.slice() : [];
+  let local = false;
+  /* Pass 13: the server feed only knows server-side events. Until one lands,
+     echo the client's own event buffer so the card is never a dead panel. */
+  if (!rows.length && logHistory.length) {
+    rows = logHistory.slice(-10).map(e => ({ ts: 0, kind: e.kind, message: e.text, stamp: e.t }));
+    local = true;
+  }
+  list.dataset.source = local ? 'local' : 'link';
+  if (src) {
+    src.hidden = !rows.length;
+    src.textContent = rows.length ? (local ? '// LOCAL BUFFER' : '// LINK FEED') : '';
+  }
+  if (!rows.length) {
     list.innerHTML = '<div class="dash-empty">NO RECENT ACTIVITY</div>';
     return;
   }
-  list.innerHTML = events.slice().reverse().map(ev => {
-    const ts = new Date(ev.ts * 1000).toLocaleTimeString('en-US', { hour12: false }).slice(0, 8);
+  list.innerHTML = rows.slice(-10).reverse().map(ev => {
+    const ts = ev.stamp ? String(ev.stamp)
+      : new Date((Number(ev.ts) || 0) * 1000).toLocaleTimeString('en-US', { hour12: false }).slice(0, 8);
     const kind = String(ev.kind || 'sys');
     const cls = 'k-' + kind.replace(/[^a-z]/gi, '');
     return '<div class="dash-activity-item ' + cls + '">' +
-      '<span class="dash-activity-ts">' + ts + '</span>' +
+      '<span class="dash-activity-ts">' + escapeHtml(ts) + '</span>' +
       '<span class="dash-activity-kind">' + escapeHtml(kind) + '</span>' +
       '<span class="dash-activity-msg">' + escapeHtml(String(ev.message || '')) + '</span>' +
       '</div>';
@@ -1900,6 +1955,8 @@ async function updateTelemetry() {
     }
     if (mMem) mMem.style.width = Math.max(0, Math.min(100, Number(d.memory_percent) || 0)) + '%';
     pushTrend('mem', Number(d.memory_percent) || 0);
+    if (typeof d.cpu_percent === 'number') pushTrend('cpu', d.cpu_percent);
+    pushTrend('disk', (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100);
     /* Telemetry is the heartbeat: report the first sample and then only real
        movement, so the rail proves it is alive without becoming a metronome. */
     const memNow = Number(d.memory_percent) || 0;
@@ -2384,7 +2441,7 @@ async function renderMemory() {
   if (!facts.length && !pending.length) {
     const li = document.createElement('li');
     li.className = 'mem-empty';
-    li.textContent = 'NO STORED FACTS — teach me with "remember ..."';
+    li.textContent = 'NO FACTS YET - TRY "REMEMBER ..."';
     memList.append(li);
   }
 }
@@ -2624,6 +2681,17 @@ focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains
 const dashBtn = document.getElementById('dashBtn');
 const dashGrid = document.getElementById('dashboard');
 const dashClose = document.getElementById('dashClose');
+/* Pass 13: tell the operator when the ops deck has more below the fold.
+   The class pair drives a soft bottom fade; the header chip is the hint. */
+function syncDashScroll() {
+  if (!dashGrid) return;
+  const can = dashGrid.scrollHeight > dashGrid.clientHeight + 4;
+  const more = can && (dashGrid.scrollHeight - dashGrid.scrollTop - dashGrid.clientHeight > 8);
+  dashGrid.classList.toggle('can-scroll', can);
+  dashGrid.classList.toggle('at-end', can && !more);
+  const hint = document.getElementById('dashMore');
+  if (hint) hint.hidden = !more;
+}
 function setDashboard(open) {
   if (!dashBtn || !dashGrid) return;
   if (open && !dashGrid.hasAttribute('hidden')) return;
@@ -2634,6 +2702,7 @@ function setDashboard(open) {
   document.body.classList.toggle('dash-open', open);
   if (open) {
     refreshDashboard();         /* paint fresh numbers before the deck is read */
+    requestAnimationFrame(syncDashScroll);
     focusPanel('dashClose');
   } else if (dashGrid.contains(document.activeElement)) {
     dashBtn.focus({ preventScroll: true });
@@ -2641,6 +2710,8 @@ function setDashboard(open) {
 }
 dashBtn && dashGrid && (dashBtn.onclick = () => setDashboard(dashGrid.hasAttribute('hidden')));
 dashClose && (dashClose.onclick = () => setDashboard(false));
+dashGrid && dashGrid.addEventListener('scroll', syncDashScroll, { passive: true });
+window.addEventListener('resize', () => { if (dashGrid && !dashGrid.hasAttribute('hidden')) syncDashScroll(); });
 
 /* ---- Tool registry: every action the assistant can actually take ---- */
 const toolsBtn = document.getElementById('toolsBtn');
@@ -2957,82 +3028,88 @@ agtDrawerClose && (agtDrawerClose.onclick = closeAgentDrawer);
 const wfDrawerClose = document.getElementById('wfDrawerClose');
 wfDrawerClose && (wfDrawerClose.onclick = closeWorkflowDrawer);
 
-/* ---- Trend strip:48 samples of memory, response latency and frame rate ---- */
-const trendData = { mem: [], lat: [], fps: [] };
+/* ---- Trend strip:48 samples of memory, response latency and frame rate ----
+   Pass 13 also feeds the dashboard's SYSTEM LOAD sparklines (cpu/mem/disk). */
+const trendData = { mem: [], lat: [], fps: [], cpu: [], disk: [] };
 const TREND_MAX = 48;
 const trendValue = { mem: 'trMemV', lat: 'trLatV', fps: 'trFpsV' };
+const trendCanvas = { mem: ['trMem', 'dvMem'], lat: ['trLat'], fps: ['trFps'], cpu: ['dvCpu'], disk: ['dvDisk'] };
 
 function pushTrend(key, value) {
   if (typeof value !== 'number' || !isFinite(value)) return;
   const arr = trendData[key];
   if (!arr) return;
+  /* Seed a second point on the first sample so a trace shows immediately. */
+  if (!arr.length) arr.push(value);
   arr.push(value);
-  if (arr.length > TREND_MAX) arr.shift();
+  while (arr.length > TREND_MAX) arr.shift();
   drawTrend(key);
   const label = document.getElementById(trendValue[key]);
   if (label) label.textContent = key === 'lat' ? String(Math.round(value)) : String(Math.round(value)) + (key === 'mem' ? '%' : '');
 }
 
 function drawTrend(key) {
-  const id = 'tr' + key.charAt(0).toUpperCase() + key.slice(1);
-  const cv = document.getElementById(id);
-  if (!cv || !cv.getContext) return;
   const data = trendData[key];
-  const w = cv.width;
-  const h = cv.height;
-  const ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  if (data.length < 2) return;
+  if (!data || !data.length) return;
+  const ids = trendCanvas[key] || ['tr' + key.charAt(0).toUpperCase() + key.slice(1)];
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
   const hi = Math.max.apply(null, data);
   const lo = Math.min.apply(null, data);
   const span = Math.max(hi - lo, hi * 0.08, 1);
-  const x = i => (i / (TREND_MAX - 1)) * (w - 3) + 1.5;
-  const y = v => h - 3 - ((v - lo) / span) * (h - 8);
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
-  /* Instrument graticule: three faint rules give the trace a scale to read against. */
-  ctx.save();
-  ctx.globalAlpha = 0.16;
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  [h - 3.5, h / 2, 3.5].forEach(gy => {
-    const yy = Math.round(gy) + 0.5;
-    ctx.moveTo(1, yy);
-    ctx.lineTo(w - 1, yy);
-  });
-  ctx.stroke();
-  ctx.restore();
-  ctx.beginPath();
-  ctx.moveTo(x(0), y(data[0]));
-  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
-  ctx.lineTo(x(data.length - 1), h);
-  ctx.lineTo(x(0), h);
-  ctx.closePath();
-  ctx.globalAlpha = 0.22;
-  ctx.fillStyle = accent;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.beginPath();
-  ctx.moveTo(x(0), y(data[0]));
-  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  const ex = x(data.length - 1);
-  const ey = y(data[data.length - 1]);
-  ctx.beginPath();
-  ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.beginPath();
-  ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
-  ctx.fillStyle = accent;
-  ctx.fill();
+  for (const id of ids) {
+    const cv = document.getElementById(id);
+    if (!cv || !cv.getContext) continue;
+    const w = cv.width;
+    const h = cv.height;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    const x = i => (i / (TREND_MAX - 1)) * (w - 3) + 1.5;
+    const y = v => h - 3 - ((v - lo) / span) * (h - 8);
+    /* Instrument graticule: three faint rules give the trace a scale to read against. */
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    [h - 3.5, h / 2, 3.5].forEach(gy => {
+      const yy = Math.round(gy) + 0.5;
+      ctx.moveTo(1, yy);
+      ctx.lineTo(w - 1, yy);
+    });
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(data[0]));
+    for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+    ctx.lineTo(x(data.length - 1), h);
+    ctx.lineTo(x(0), h);
+    ctx.closePath();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(data[0]));
+    for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    const ex = x(data.length - 1);
+    const ey = y(data[data.length - 1]);
+    ctx.beginPath();
+    ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+  }
 }
 
 /* ---- Slash command layer ---- */
@@ -3427,7 +3504,9 @@ function palScore(query, hay) {
     const at = t.indexOf(tok);
     if (at >= 0) {
       const boundary = startsWord(at);
-      score += (boundary ? 100 : 68) - Math.min(boundary ? 40 : 24, at * 0.35);
+      /* A leading slash is punctuation, not distance: /memory with "mem" is a clean hit. */
+      const dist = t.charAt(0) === '/' && at > 0 ? at - 1 : at;
+      score += (boundary ? 100 : 68) - Math.min(boundary ? 40 : 24, dist * 0.35);
       continue;
     }
     /* Abbreviations only for 3+ char tokens, anchored on a word start and
@@ -3445,7 +3524,7 @@ function palScore(query, hay) {
       gaps += i - pos;
       pos = i + 1;
     }
-    if (gaps > 6) return 0;
+    if (gaps > 4) return 0;
     score += Math.max(12, 36 - gaps * 2);
   }
   return score;
@@ -3463,6 +3542,29 @@ function paintPaletteSelection() {
   }
 }
 
+/* Pass 13: wrap the parts of a label that the typed query actually hits so
+   the eye lands on the reason a row matched. Returns a DocumentFragment. */
+function palHighlight(text, query) {
+  const raw = String(text || '');
+  const tokens = String(query || '').toLowerCase().split(/\s+/).filter(t => t.length >= 2);
+  if (!tokens.length) return document.createTextNode(raw);
+  const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('(' + tokens.slice().sort((a, b) => b.length - a.length).map(esc).join('|') + ')', 'gi');
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  raw.replace(re, (m, _g, idx) => {
+    if (idx > last) frag.append(document.createTextNode(raw.slice(last, idx)));
+    const mark = document.createElement('mark');
+    mark.className = 'pal-hit';
+    mark.textContent = m;
+    frag.append(mark);
+    last = idx + m.length;
+    return m;
+  });
+  if (last < raw.length) frag.append(document.createTextNode(raw.slice(last)));
+  return frag;
+}
+
 function renderPalette(query) {
   if (!paletteList || !paletteInput) return;
   const raw = String(query || '').trim();
@@ -3473,7 +3575,13 @@ function renderPalette(query) {
     if (!q) return list;
     return list.map((it, i) => ({ it, i, s: palScore(q, it.hay) }))
       .filter(x => x.s > 0)
-      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .map(x => {
+        /* A hit in the label itself outranks one buried in the description. */
+        const primary = palScore(q, String(x.it.title || ''));
+        x.it._s = x.s + primary * 0.8;
+        return x;
+      })
+      .sort((a, b) => b.it._s - a.it._s || a.i - b.i)
       .map(x => x.it);
   };
   const directives = scoreSort(COMMANDS.map(c => ({
@@ -3592,10 +3700,16 @@ function renderPalette(query) {
       const title = document.createElement('b');
       title.className = 'pal-title';
       const currentPersona = it.type === 'persona' && it.mode === current;
-      title.textContent = it.title + (currentPersona ? ' // ACTIVE' : '');
+      const titleText = it.title + (currentPersona ? ' // ACTIVE' : '');
+      title.textContent = titleText;
       const desc = document.createElement('span');
       desc.className = 'pal-desc';
       desc.textContent = it.desc;
+      /* Pass 13: match highlighting, applied as DOM nodes (never innerHTML). */
+      if (q) {
+        title.replaceChildren(palHighlight(titleText, raw));
+        desc.replaceChildren(palHighlight(it.desc, raw));
+      }
       body.append(title, desc);
       const key = document.createElement('kbd');
       key.className = 'pal-key';
@@ -3614,7 +3728,17 @@ function renderPalette(query) {
     empty.textContent = 'NO MATCHING DIRECTIVES';
     paletteList.append(empty);
   }
+  /* Land on the strongest match, not merely the first group's survivor:
+     typing "mem" should select /memory even though QUICK ACTIONS sits above. */
   palIdx = 0;
+  if (q && palItems.length) {
+    let best = 0, bestScore = -1;
+    palItems.forEach((it, i) => {
+      const s = Number(it._s) || 0;
+      if (s > bestScore) { bestScore = s; best = i; }
+    });
+    palIdx = best;
+  }
   paintPaletteSelection();
   if (paletteQuery) paletteQuery.textContent = q ? 'QUERY // ' + raw.toUpperCase().slice(0, 34) : 'FULL REGISTER';
   if (paletteMeta) paletteMeta.textContent = palItems.length

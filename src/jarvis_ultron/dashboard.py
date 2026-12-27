@@ -142,6 +142,7 @@ class DashboardStore:
             "persona_tagline": persona_tagline,
             "health": {
                 "cpu_cores": tel.get("cpu_cores", 0),
+                "cpu_percent": tel.get("cpu_percent", 0),
                 "memory_percent": tel.get("memory_percent", 0),
                 "disk_used_gb": disk_used,
                 "disk_total_gb": disk_total,

@@ -2707,3 +2707,66 @@ body.motion-paused .diag-overlay.open .diag-panel { animation:none !important; }
   body.motion-allowed.rx-pulse .tx-shock i { animation:rxShock .86s cubic-bezier(.2,.7,.2,1) 1 both !important; }
   body.motion-allowed.rx-pulse .tx-shock i + i { animation-delay:.09s !important; }
 }
+
+/* =====================================================================
+   PASS 13 - CLARITY & DEPTH
+   Palette match highlighting + strongest-match landing, per-reply copy,
+   ops-deck sparklines / scroll affordance / activity provenance,
+   phone ops-deck clearance, and memory empty-state polish.
+   ===================================================================== */
+
+/* ---- Command palette: why did this row match? ---- */
+.pal-hit { color:#fff; background:color-mix(in srgb, var(--c) 22%, transparent); border-radius:2px;
+  padding:0 1px; font-weight:inherit; box-shadow:inset 0 -1px 0 color-mix(in srgb, var(--c) 60%, transparent); }
+.pal-desc .pal-hit { color:var(--c); background:transparent; box-shadow:none; padding:0; }
+.pal-opt[aria-selected="true"] .pal-hit { background:color-mix(in srgb, var(--c) 34%, transparent); }
+.pal-opt.pal-run .pal-hit { background:color-mix(in srgb, var(--color-thinking) 26%, transparent);
+  box-shadow:inset 0 -1px 0 color-mix(in srgb, var(--color-thinking) 62%, transparent); }
+.pal-opt.pal-persona .pal-hit, .pal-opt.pal-macro .pal-hit { background:color-mix(in srgb, var(--color-friday) 22%, transparent);
+  box-shadow:inset 0 -1px 0 color-mix(in srgb, var(--color-friday) 58%, transparent); }
+
+/* ---- Transcript: per-reply copy (44px hit target, quiet until wanted) ---- */
+.line.ai { position:relative; }
+.line-copy { display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px;
+  width:max-content; margin:-10px -8px -14px auto; padding:0 9px; border-radius:6px;
+  border:1px solid transparent; background:transparent; cursor:pointer;
+  font-family:var(--font-display); font-size:10px; font-weight:600; letter-spacing:.16em;
+  color:var(--muted); opacity:.66; transition:opacity .18s, color .18s, background .18s, border-color .18s; }
+.line-copy:hover, .line-copy:focus-visible { opacity:1; color:var(--c);
+  border-color:color-mix(in srgb, var(--c) 36%, transparent);
+  background:color-mix(in srgb, var(--c) 9%, transparent); }
+.line-copy:focus-visible { outline:1px solid var(--c); outline-offset:-4px; }
+.line-copy.is-done { opacity:1; color:#04121a; background:var(--c); border-color:var(--c); }
+
+/* ---- Ops deck: live sparklines under each gauge, softer depth, scroll cue ---- */
+.dash-health .dash-gauge { gap:5px; }
+.dash-spark { display:block; width:100%; max-width:104px; height:22px; opacity:.92; }
+.dash-card { transition:border-color .2s ease, box-shadow .2s ease; }
+.dash-card::after { content:""; position:absolute; left:14px; right:14px; top:-1px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 58%, transparent), transparent);
+  opacity:.65; }
+.dash-card:hover { border-color:color-mix(in srgb, var(--c) 38%, transparent);
+  box-shadow:0 16px 38px rgba(0,0,0,.42), inset 0 1px 0 color-mix(in srgb, var(--c) 18%, transparent); }
+.dash-more { font-family:var(--font-mono); font-size:10px; letter-spacing:.14em; color:var(--c);
+  white-space:nowrap; padding:2px 8px; border-radius:999px;
+  border:1px solid color-mix(in srgb, var(--c) 32%, transparent);
+  background:color-mix(in srgb, var(--c) 8%, transparent); }
+.dash-more[hidden] { display:none; }
+.dashboard-grid.can-scroll:not(.at-end) {
+  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 30px), transparent 100%);
+  mask-image:linear-gradient(180deg, #000 calc(100% - 30px), transparent 100%); }
+.dash-head-sub { white-space:nowrap; }
+.mem-empty { letter-spacing:.1em; text-align:center; }
+
+/* ---- Phones: the ops deck owns the screen instead of hiding under the deck ---- */
+@media (max-width:700px) {
+  body.dash-open .conversation { display:none !important; }
+  .dashboard-grid { top:56px; bottom:12px; }   /* clear the floating HUD toggle */
+  .dash-close { margin-left:auto; }
+  .dash-head { gap:8px; flex-wrap:nowrap; }
+  .dash-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-copy, .dash-card { transition:none; }
+}
