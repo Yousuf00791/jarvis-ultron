@@ -176,7 +176,7 @@ _PAGE = """<!doctype html>
 { "imports": { "three": "/static/three.module.js", "three/addons/": "/static/three-addons/" } }
 </script>
 </head>
-<body class="bg-base-100 text-base-content state-idle">
+<body class="bg-base-100 text-base-content state-idle voice-only">
 <a class="skip-link" href="#log">Skip to conversation</a>
 <div id="bg" aria-hidden="true"></div>
 <div class="aurora" aria-hidden="true"><i></i><i></i></div>
@@ -292,7 +292,7 @@ _PAGE = """<!doctype html>
     <!-- Recent activity -->
     <section class="dash-card dash-activity" aria-label="Recent activity">
       <div class="dash-card-head">RECENT ACTIVITY <span class="dash-head-sub" id="dashActivitySrc" hidden></span></div>
-      <div class="dash-activity-list" id="dashActivity"></div>
+      <div class="dash-activity-list" id="dashActivity" tabindex="0"></div>
     </section>
     <!-- Tool risk summary -->
     <section class="dash-card dash-tools" aria-label="Tool registry risk">
@@ -408,7 +408,9 @@ _PAGE = """<!doctype html>
 
 <main class="conversation" aria-label="Assistant conversation">
   <div class="conversation-head"><h1>DIRECTIVE LOG // SESSION 01</h1><span class="head-meta" aria-hidden="true">TURNS <b id="turnMeta">00</b></span>
+    <button type="button" class="head-btn voice-toggle" id="voiceToggle" aria-label="TYPE - show command line (C)" title="Show command line (C)">TYPE</button>
   </div>
+  <div id="voiceCaption" class="voice-caption"><span class="voice-hint" aria-hidden="true">TAP MIC TO SPEAK &middot; PRESS C TO TYPE</span><span id="voiceLine" class="voice-line"></span></div>
   <div id="standby" class="standby">
     <span class="standby-lead">AWAITING DIRECTIVE</span>
     <span class="standby-options">
@@ -510,6 +512,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>D</kbd></dt><dd>diagnostic matrix</dd></div>
     <div><dt><kbd>N</kbd></dt><dd>notification center</dd></div>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>voice / command line</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>ops deck dashboard</dd></div>

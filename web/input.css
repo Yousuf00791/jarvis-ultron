@@ -2863,3 +2863,61 @@ body.dash-open .standby { display:none !important; }
 @media (prefers-reduced-motion: reduce) {
   .mem-add-input, .keys-bind-btn { transition:none; }
 }
+
+/* =====================================================================
+   PASS 16 - VOICE-FIRST STAGE
+   Default stage is voice-only: orb, centred mic dock and one live caption.
+   Transcript, standby hints and the text composer stay in the DOM and
+   return with the TYPE toggle (C), the /voice directive or "/".
+   Pass 8 layout and the orb stay untouched.
+   ===================================================================== */
+
+/* Toggle sits at the end of the directive header row, after TURNS. */
+.conversation-head .voice-toggle { order:3; flex:0 0 auto; padding:6px 10px; white-space:nowrap; }
+
+/* Voice caption is only painted in voice-only mode. */
+.voice-caption { display:none; }
+
+/* ---- Voice-only stage ---- */
+body.voice-only #log,
+body.voice-only #standby,
+body.voice-only .in > span[aria-hidden="true"],
+body.voice-only .in input,
+body.voice-only #send,
+body.voice-only #slashPop { display:none !important; }
+
+body.voice-only .voice-caption { display:flex; flex-direction:column; align-items:center; gap:5px;
+  padding:2px 4px 8px; text-align:center; }
+body.voice-only .voice-hint { font-size:10px; letter-spacing:.22em; color:var(--muted); }
+body.voice-only .voice-caption.has-line .voice-hint { display:none; }
+body.voice-only .voice-line { max-width:72ch; font-size:12px; line-height:1.55; letter-spacing:.04em;
+  color:var(--muted); overflow:hidden; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; }
+body.voice-only .voice-caption.is-reply .voice-line { font-size:14px; letter-spacing:.002em; color:#eef9ff;
+  text-shadow:0 0 18px color-mix(in srgb, var(--c) 20%, transparent); }
+
+body.voice-only .partial,
+body.voice-only .notice { text-align:center; }
+
+/* Centred voice dock: VOL - MIC - MOTION, no text entry. */
+body.voice-only .in { display:flex; align-items:center; justify-content:center; gap:18px;
+  width:-moz-fit-content; width:fit-content; min-width:min(300px, 100%); max-width:100%;
+  margin:0 auto; padding:10px 22px; border-radius:999px;
+  border-color:color-mix(in srgb, var(--c) 26%, transparent);
+  border-top-color:color-mix(in srgb, var(--c) 40%, transparent);
+  background:linear-gradient(180deg, color-mix(in srgb, var(--c) 8%, transparent), color-mix(in srgb, var(--bg) 62%, transparent) 52%);
+  box-shadow:0 18px 44px rgba(0,0,0,.46), inset 0 1px 0 color-mix(in srgb, var(--c) 16%, transparent); }
+body.voice-only .in:focus-within { border-color:color-mix(in srgb, var(--c) 50%, transparent);
+  border-top-color:var(--c);
+  box-shadow:0 18px 46px rgba(0,0,0,.5), 0 0 0 1px color-mix(in srgb, var(--c) 20%, transparent), inset 0 1px 0 color-mix(in srgb, var(--c) 20%, transparent); }
+body.voice-only .in .mic-btn { order:2; width:62px; height:62px; min-height:62px; flex:0 0 62px;
+  font-size:11px; letter-spacing:.14em;
+  box-shadow:0 0 22px color-mix(in srgb, var(--c) 22%, transparent), inset 0 0 14px color-mix(in srgb, var(--c) 14%, transparent); }
+body.voice-only .in .sound-btn { order:1; }
+body.voice-only .in .motion-btn { order:3; }
+
+@media (max-width:700px) {
+  body.voice-only .voice-line { max-width:46ch; }
+  body.voice-only .in { gap:14px; padding:9px 18px; }
+  body.voice-only .in .mic-btn { width:58px; height:58px; min-height:58px; flex:0 0 58px; }
+}

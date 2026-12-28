@@ -903,6 +903,61 @@ function notice(text, spoken = text) {
   if (text) announce(spoken);
 }
 
+/* ---- Pass 16: voice-first stage -----------------------------------------
+   Voice mode is the default stage: the orb, the mic dock and one live
+   caption line replace the transcript and the text composer. The command
+   line stays one click, one key (C) or one directive (/voice) away. */
+let voiceOnly = true;
+function paintVoiceToggle() {
+  const btn = document.getElementById('voiceToggle');
+  if (btn) {
+    btn.textContent = voiceOnly ? 'TYPE' : 'VOICE';
+    btn.setAttribute('aria-label', voiceOnly ? 'TYPE - show command line (C)' : 'VOICE - switch to voice-only mode (C)');
+    btn.title = voiceOnly ? 'Show command line (C)' : 'Voice-only mode (C)';
+  }
+  const skip = document.querySelector('.skip-link');
+  if (skip) {
+    skip.setAttribute('href', voiceOnly ? '#mic' : '#log');
+    skip.textContent = voiceOnly ? 'Skip to voice control' : 'Skip to conversation';
+  }
+}
+function setVoiceLine(text, isReply) {
+  const cap = document.getElementById('voiceCaption');
+  const ln = document.getElementById('voiceLine');
+  if (!cap || !ln) return;
+  ln.textContent = text || '';
+  cap.classList.toggle('has-line', !!text);
+  cap.classList.toggle('is-reply', !!text && !!isReply);
+}
+function setVoiceOnly(on, opts) {
+  const next = !!on;
+  const prev = voiceOnly;
+  const o = opts || {};
+  voiceOnly = next;
+  document.body.classList.toggle('voice-only', next);
+  paintVoiceToggle();
+  const input = document.getElementById('msg');
+  if (next) {
+    hideSlash();
+    /* Collapsing to voice-only hides the input: hand focus to MIC so a
+       keyboard user keeps a visible target instead of dropping to <body>. */
+    if (document.activeElement === input) {
+      const mic = document.getElementById('mic');
+      if (mic) mic.focus({ preventScroll: true });
+    }
+  }
+  if (o.persist !== false) savePrefs({ voiceOnly: next });
+  if (next !== prev) logEvent(next ? 'VOICE MODE ON' : 'COMMAND LINE ON', 'cmd');
+  if (!o.silent && next !== prev) {
+    notice(next ? 'VOICE MODE - TAP MIC TO SPEAK' : 'COMMAND LINE - TYPE A DIRECTIVE OR /COMMAND',
+      next ? 'Voice mode on. Tap mic to speak.' : 'Command line shown. Type a directive or slash command.');
+    if (!next && input) input.focus({ preventScroll: true });
+  }
+  return next;
+}
+const voiceToggleBtn = document.getElementById('voiceToggle');
+if (voiceToggleBtn) voiceToggleBtn.addEventListener('click', () => setVoiceOnly(!voiceOnly));
+
 function line(text, who, cls) {
   const log = document.getElementById('log');
   const standby = document.getElementById('standby');
@@ -922,7 +977,8 @@ function line(text, who, cls) {
   const txt = document.createElement('span');
   txt.textContent = text;
   el.appendChild(txt);
-  if (cls === 'ai' && text) lastAiText = text;
+  if (cls === 'ai' && text) { lastAiText = text; setVoiceLine(text, true); }
+  else if (cls === 'you' && text) setVoiceLine('\u203A ' + text, false);
   /* Pass 13: every reply carries its own copy affordance (44px hit target). */
   if (cls === 'ai' && text) {
     const copy = document.createElement('button');
@@ -2114,7 +2170,7 @@ async function sendChat() {
     if (hadFocus) input.focus();
     /* A suggested directive runs from a chip that leaves with the standby card;
        hand the command line back instead of dropping focus onto <body>. */
-    else if (!document.activeElement || document.activeElement === document.body) input.focus();
+    else if (!voiceOnly && (!document.activeElement || document.activeElement === document.body)) input.focus();
     if (!delivered && activity === 'thinking') setState('idle');
   }
 }
@@ -2133,7 +2189,9 @@ async function pollPartial() {
 async function listenOnce() {
   const mic = document.getElementById('mic');
   if (micBusy) {
-    /* Second activation really stops the turn — the label promises it. */
+    /* A live browser capture owns its own teardown (Escape route). */
+    if (browserMicStop) { browserMicStop(true); return; }
+    /* Second activation really stops the turn - the label promises it. */
     micController?.abort();
     try { await fetchJson('/api/listen-cancel', { method: 'POST' }, 3000); } catch (e) { /* best effort */ }
     micSeq++;
@@ -2263,13 +2321,13 @@ document.getElementById('msg').addEventListener('keydown', e => {
    browser, sends to /api/stt, then /api/chat, then plays /api/tts audio. */
 let mediaRecorder = null;
 let recordedChunks = [];
+/* Stops an in-flight browser recording: false = finish and transcribe, true = cancel. */
+let browserMicStop = null;
 
 async function listenOnceBrowser() {
+  const mic = document.getElementById('mic');
   if (micBusy) {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
-      mediaRecorder.stream.getTracks().forEach(t => t.stop());
-    }
+    if (browserMicStop) browserMicStop(false);
     return;
   }
 
@@ -2277,32 +2335,41 @@ async function listenOnceBrowser() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
     recordedChunks = [];
+    let finishStop;
+    const stopped = new Promise(resolve => { finishStop = resolve; });
     mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => { browserMicStop = null; finishStop(); };
+    /* Pass 16: the second MIC tap (or Escape) really ends the capture. The old
+       rAF poll waited for micBusy/seq, which only changed for the server path,
+       so a browser recording never reached STT. onstop now resolves the turn
+       after the final dataavailable chunk is flushed. */
+    browserMicStop = (cancel) => {
+      if (!mediaRecorder) { browserMicStop = null; finishStop(); return; }
+      if (cancel) micSeq++;
+      const rec = mediaRecorder;
+      stream.getTracks().forEach(t => t.stop());
+      if (rec.state !== 'inactive') rec.stop();
+      else { browserMicStop = null; finishStop(); }
+    };
     mediaRecorder.start();
 
     micBusy = true;
     const seq = ++micSeq;
     mic.classList.add('active');
     mic.setAttribute('aria-pressed', 'true');
-    mic.setAttribute('aria-label', 'MIC — listening, activate to stop');
+    mic.setAttribute('aria-label', 'MIC - listening, activate to stop');
     document.getElementById('partial').textContent = 'listening...';
     logEvent('MIC OPEN (browser)');
     setState('listening');
 
-    const stopPromise = new Promise(resolve => {
-      const checkStop = () => {
-        if (!micBusy) { resolve(); return; }
-        if (seq !== micSeq) { resolve(); return; }
-        requestAnimationFrame(checkStop);
-      };
-      checkStop();
-    });
+    await stopped;
 
-    await stopPromise;
+    if (seq !== micSeq) {
+      notice('LISTENING STOPPED', 'Listening stopped.');
+      setState('idle');
+      return;
+    }
 
-    if (seq !== micSeq) return;
-
-    mediaRecorder.stop();
     stream.getTracks().forEach(t => t.stop());
     mediaRecorder = null;
 
@@ -3115,6 +3182,21 @@ function renderLogs() {
   }
 }
 
+/* Pass 16: on phones the log console shares the stage with the bottom-anchored
+   conversation, so cap it 12px above the conversation top instead of letting a
+   long history slide underneath the directive header. */
+function sizeLogDrawer() {
+  if (!logDrawer) return;
+  if (logDrawer.classList.contains('open') && window.matchMedia('(max-width:700px)').matches) {
+    const conv = document.querySelector('.conversation');
+    const top = logDrawer.getBoundingClientRect().top;
+    const limit = (conv ? conv.getBoundingClientRect().top : window.innerHeight) - 12;
+    logDrawer.style.maxHeight = Math.max(140, Math.floor(limit - top)) + 'px';
+  } else {
+    logDrawer.style.maxHeight = '';
+  }
+}
+
 function setLogs(open, opener) {
   if (!logDrawer || !logBtn) return;
   if (open) { setMemory(false); setLegend(false); setTools(false); setPalette(false); setDashboard(false); rememberOpener(opener || logBtn); playToggle(); }
@@ -3124,8 +3206,9 @@ function setLogs(open, opener) {
   if (logRailBtn) logRailBtn.setAttribute('aria-expanded', String(open));
   if (open) {
     logUnread = 0; paintLogBadge();
-    renderLogs(); focusPanel('logClose');
+    renderLogs(); sizeLogDrawer(); focusPanel('logClose');
   } else if (was) {
+    sizeLogDrawer();
     if (logDrawer.contains(document.activeElement)) returnFocus();
     else drawerOpener = null;
   }
@@ -3451,6 +3534,7 @@ const COMMANDS = [
   { cmd: '/bind', desc: '/bind <key> <command or action>', tag: 'KEYS', args: true },
   { cmd: '/unbind', desc: '/unbind <key>', tag: 'KEYS', args: true },
   { cmd: '/crt', desc: 'toggle the CRT filter', tag: 'TOGGLE' },
+  { cmd: '/voice', desc: '/voice [on|off] - voice stage or command line', tag: 'MODE', args: true },
   { cmd: '/audit', desc: 'export the audit log', tag: 'SAVE' },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
 ];
@@ -3651,6 +3735,7 @@ async function execSlash(raw) {
     turns = 0; latencyMs = null; paintSession();
     lastAiText = '';
     pendingAiLine = null;
+    setVoiceLine('', false);
     recentCmds = []; renderRecent();
     if (sLog) sLog.replaceChildren();
     logCount = 0;
@@ -3695,6 +3780,13 @@ async function execSlash(raw) {
     logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
     toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
+  }
+  if (name === '/voice') {
+    const want = (args[0] || '').toLowerCase();
+    if (!want || want === 'toggle') { setVoiceOnly(!voiceOnly); return; }
+    if (want === 'on' || want === 'voice') { setVoiceOnly(true); return; }
+    if (want === 'off' || want === 'type' || want === 'line') { setVoiceOnly(false); return; }
+    return usage('/voice [on|off]');
   }
   if (name === '/audit') { export_audit(); return; }
   if (name === '/sessions') {
@@ -3868,6 +3960,7 @@ const PALETTE_ACTIONS = [
   { id: 'sentinel', tag: 'WATCH', title: 'Toggle Sentinel threat watch', desc: 'edge-triggered alerts on link, services and load' },
   { id: 'overlay', tag: 'HUD', title: 'Show / hide overlays', desc: 'reveal or clear the secondary chrome channels' },
   { id: 'focus', tag: 'FOCUS', title: 'Toggle focus mode', desc: 'dim everything but the core and the directive deck' },
+  { id: 'voice', tag: 'MODE', title: 'Toggle voice-only mode', desc: 'voice stage with mic, caption and orb, or the full command line' },
   { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
   { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
   { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
@@ -4164,6 +4257,8 @@ function execPaletteItem(item) {
     runPaletteAction(item.action);
   } else if (item.type === 'cmd') {
     if (item.args) {
+      /* Pass 16: an argument-taking directive needs the command line. */
+      if (voiceOnly) setVoiceOnly(false, { silent: true });
       if (input) { input.value = item.cmd + ' '; input.focus(); }
     } else {
       if (input) input.value = item.cmd;
@@ -4230,6 +4325,7 @@ function runPaletteAction(id) {
   if (id === 'sentinel') { setSentinel(!sentinelOn); return; }
   if (id === 'overlay') { overlayMaster(true); return; }
   if (id === 'focus') { setFocus(!document.body.classList.contains('focus-mode')); return; }
+  if (id === 'voice') { setVoiceOnly(!voiceOnly); return; }
   if (id === 'crt') {
     const on = setCrt(!document.body.classList.contains('crt'));
     logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
@@ -4805,7 +4901,12 @@ document.addEventListener('keydown', e => {
     if (btn && !btn.classList.contains('active')) btn.click();
   } else if (e.key === '/') {
     e.preventDefault();
+    if (voiceOnly) setVoiceOnly(false);
     document.getElementById('msg').focus();
+  } else if (e.key === 'c' || e.key === 'C') {
+    /* Pass 16: C flips the stage between the voice dock and the command line. */
+    e.preventDefault();
+    setVoiceOnly(!voiceOnly);
   } else if (e.key === 'm' || e.key === 'M') {
     setMemory(!memDrawer.classList.contains('open'));
   } else if (e.key === 'f' || e.key === 'F') {
@@ -4832,6 +4933,7 @@ document.addEventListener('keydown', e => {
 });
 
 function resize() {
+  if (logDrawer && logDrawer.classList.contains('open')) sizeLogDrawer();
   const size = canvas.clientWidth || 140;
   renderer.setSize(size, size, false);
   composer.setSize(size, size);
@@ -5027,6 +5129,9 @@ function savePrefs(patch) {
 }
 function applyPrefs() {
   const p = readPrefs() || {};
+  /* Pass 16: voice-first is the default stage; an explicit false restores
+     the command line on boot. */
+  setVoiceOnly(p.voiceOnly !== false, { persist: false, silent: true });
   const muted = !!p.mute;
   speakEnabled = !muted;
   soundEnabled = !muted;
