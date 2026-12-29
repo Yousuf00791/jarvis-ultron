@@ -5,8 +5,10 @@ import mimetypes
 import ssl
 import time
 from collections import defaultdict, deque
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from .actions import telemetry
 from .app import Assistant
@@ -391,7 +393,7 @@ _PAGE = """<!doctype html>
 </aside>
 <aside class="side-instrument" aria-hidden="true">
   <div class="side-cell"><p class="rail-label">AUTONOMY</p><p class="side-value" id="autonomyTag">CONFIRM</p></div>
-  <div class="side-cell"><p class="rail-label">AGENT</p><p class="side-value" id="agentTag">GENERAL</p></div>
+  <div class="side-cell"><p class="rail-label">AGENT</p><p class="side-value" id="agentTag" tabindex="-1">GENERAL</p></div>
   <div class="side-cell"><p class="rail-label">VOICE LINK</p><div class="link-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
   <div class="side-cell"><p class="rail-label">LINK RTT</p><p class="side-value" id="linkRtt">-- MS</p></div>
   <div class="side-cell"><p class="rail-label">PIPELINE</p><p class="side-value">LOCAL</p></div>
@@ -650,7 +652,7 @@ _PAGE = """<!doctype html>
 </div>
 
 <script src="/static/gsap.min.js"></script>
-<script src="/static/sw.js"></script>
+<!-- Service worker (sw.js) is registered by hud.js at scope /, never loaded as a page script. -->
 <script type="module" src="/static/hud.js"></script>
 
 </div>
@@ -683,6 +685,39 @@ def make_server(
         def log_message(self, *args):  # quiet
             pass
 
+        def _allowed_origin(self):
+            """Return the request Origin only when it matches this server's Host.
+
+            The HUD is a local-first app: cross-origin pages must never be able to
+            read or drive the API. Same-origin requests need no CORS grant, but
+            echoing the matching Origin keeps reverse-proxy/alternate-host setups
+            working; every other Origin (or a sandboxed "null" one) gets nothing.
+            """
+            origin = self.headers.get("Origin")
+            if not origin or origin == "null":
+                return None
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not host:
+                return None
+            try:
+                parsed = urlparse(origin)
+            except ValueError:
+                return None
+            if parsed.scheme not in ("http", "https"):
+                return None
+            if parsed.netloc.lower() != host:
+                return None
+            return origin
+
+        def _send_cors_headers(self):
+            origin = self._allowed_origin()
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+                self.send_header("Access-Control-Max-Age", "86400")
+
         def _json(self, payload: dict, status: int = 200):
             body = json.dumps(payload).encode()
             start_time = getattr(self, "_request_start_time", None)
@@ -690,9 +725,7 @@ def make_server(
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+                self._send_cors_headers()
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -721,6 +754,14 @@ def make_server(
             ONLY IF at least one API key exists (backward compatibility).
             POST /api/auth/keys is always exempt (bootstrap endpoint).
             """
+            # State-changing requests from a foreign browser origin are refused
+            # even before auth: a page on another site must not drive this API
+            # (CSRF / drive-by localhost control). Non-browser clients send no
+            # Origin header and keep working unchanged.
+            origin = self.headers.get("Origin")
+            if origin is not None and self._allowed_origin() is None:
+                self._json({"error": "cross-origin request blocked"}, 403)
+                return None, ("error", 403)
             # Read-only GETs are public
             if self.command == "GET":
                 return None, None
@@ -753,13 +794,11 @@ def make_server(
 
 
         def _options(self):
-            """Handle CORS preflight."""
+            """Handle CORS preflight (same-origin only; foreign origins get no grant)."""
             try:
                 self.send_response(204)
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
-                self.send_header("Access-Control-Max-Age", "86400")
+                self._send_cors_headers()
+                self.send_header("Allow", "GET, POST, DELETE, PATCH, OPTIONS")
                 self.end_headers()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
@@ -784,6 +823,11 @@ def make_server(
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            if target.name == "sw.js":
+                # Let the worker at /sw.js control the whole origin and make sure
+                # clients pick up a new worker promptly.
+                self.send_header("Service-Worker-Allowed", "/")
+                self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(body)
 
@@ -968,26 +1012,12 @@ def make_server(
                 except Exception:
                     pending = []
                 self._json({"pending": pending})
-            elif self.path.startswith("/api/pending-tools/") and self.path.endswith("/approve"):
-                pending_id = self.path.split("/api/pending-tools/")[1].split("/")[0]
-                try:
-                    result = assistant.approve_pending_tool(pending_id)
-                except Exception:
-                    result = {"error": "approve failed"}, 500
-                if isinstance(result, tuple):
-                    self._json(result[0], result[1])
-                else:
-                    self._json(result)
-            elif self.path.startswith("/api/pending-tools/") and self.path.endswith("/deny"):
-                pending_id = self.path.split("/api/pending-tools/")[1].split("/")[0]
-                try:
-                    result = assistant.deny_pending_tool(pending_id)
-                except Exception:
-                    result = {"error": "deny failed"}, 500
-                if isinstance(result, tuple):
-                    self._json(result[0], result[1])
-                else:
-                    self._json(result)
+            elif self.path.startswith("/api/pending-tools/") and (
+                self.path.endswith("/approve") or self.path.endswith("/deny")
+            ):
+                # Approving/denying a pending tool changes state: POST only, so a
+                # link, prefetch or <img> on another page can never trigger it.
+                self._json({"error": "method not allowed; use POST"}, 405)
             elif self.path == "/api/workflows":
                 try:
                     workflows = assistant.get_workflows()
@@ -997,21 +1027,8 @@ def make_server(
             elif self.path.startswith("/api/workflows/"):
                 rest = self.path[len("/api/workflows/"):]
                 if rest == "execute":
-                    length = int(self.headers.get("Content-Length") or 0)
-                    try:
-                        data = json.loads(self.rfile.read(length) or b"{}")
-                        name = str(data.get("name", "")).strip()
-                        input_text = str(data.get("input", "")).strip()
-                        if not name or not input_text:
-                            self._json({"error": "name and input required"}, 400)
-                            return
-                        result = assistant.execute_workflow(name, input_text)
-                        if isinstance(result, tuple):
-                            self._json(result[0], result[1])
-                        else:
-                            self._json(result)
-                    except (ValueError, json.JSONDecodeError):
-                        self._json({"error": "bad request"}, 400)
+                    # Executing a workflow runs its steps: POST only.
+                    self._json({"error": "method not allowed; use POST"}, 405)
                 elif rest == "history":
                     try:
                         history = assistant.get_workflow_history()
@@ -1053,6 +1070,9 @@ def make_server(
                     except Exception:
                         audit = []
                 self._json({"audit": audit})
+            elif self.path == "/sw.js":
+                # Root-scoped service worker URL so it can control "/" and "/api/*".
+                self._static("sw.js")
             elif self.path.startswith("/static/"):
                 self._static(self.path[len("/static/"):])
             elif self.path in ("/", "/index.html"):
@@ -1098,9 +1118,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/chat/stream":
-                key, err = self._auth_required()
-                if err:
-                    return
                 length = int(self.headers.get("Content-Length") or 0)
                 if length > _MAX_BODY_BYTES:
                     self._json({"error": "request body too large"}, 413)
@@ -1248,6 +1265,49 @@ def make_server(
                     self._json({"set": True, "key": key, "value": value})
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
+            elif self.path == "/api/reminders":
+                # Direct reminder creation (used by session restore so the
+                # original due time is kept instead of "in 1 hour").
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    text = str(data.get("text", "")).strip()
+                    due_raw = str(data.get("due_at", "")).strip()
+                    if not text or not due_raw:
+                        self._json({"error": "text and due_at required"}, 400)
+                        return
+                    due_at = datetime.fromisoformat(due_raw)
+                    if due_at.tzinfo is None:
+                        due_at = due_at.astimezone()
+                    due_at = due_at.astimezone(timezone.utc)
+                    with assistant._lock:
+                        existing = None
+                        for r in assistant.memory.pending_reminders():
+                            if r["text"] != text:
+                                continue
+                            try:
+                                ex_due = datetime.fromisoformat(str(r["due_at"]))
+                                if ex_due.tzinfo is None:
+                                    ex_due = ex_due.astimezone()
+                                if ex_due.astimezone(timezone.utc) == due_at:
+                                    existing = r
+                                    break
+                            except (ValueError, TypeError):
+                                continue
+                        if existing is not None:
+                            self._json(
+                                {
+                                    "added": False,
+                                    "duplicate": True,
+                                    "id": int(existing["id"]),
+                                    "due_at": due_at.isoformat(),
+                                }
+                            )
+                            return
+                        rid = assistant.memory.add_reminder(text, due_at)
+                    self._json({"added": True, "id": int(rid), "due_at": due_at.isoformat()})
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    self._json({"error": "bad request"}, 400)
             elif self.path == "/api/session/save":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -1354,6 +1414,23 @@ def make_server(
                     self._json({"reply": reply})
                 except Exception:
                     self._json({"error": "bad request"}, 400)
+            elif self.path.startswith("/api/pending-tools/") and (
+                self.path.endswith("/approve") or self.path.endswith("/deny")
+            ):
+                pending_id = unquote(self.path.split("/api/pending-tools/")[1].split("/")[0])
+                approving = self.path.endswith("/approve")
+                try:
+                    result = (
+                        assistant.approve_pending_tool(pending_id)
+                        if approving
+                        else assistant.deny_pending_tool(pending_id)
+                    )
+                except Exception:
+                    result = {"error": "approve failed" if approving else "deny failed"}, 500
+                if isinstance(result, tuple):
+                    self._json(result[0], result[1])
+                else:
+                    self._json(result)
             elif self.path == "/api/plugins":
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -1579,32 +1656,31 @@ def make_server(
                         self._json({"error": "due_at required"}, 400)
                         return
                     due_at = datetime.fromisoformat(due_at_str)
+                    if due_at.tzinfo is None:
+                        due_at = due_at.astimezone()
+                    due_at = due_at.astimezone(timezone.utc)
                     with assistant._lock:
                         if not any(int(r["id"]) == rid for r in assistant.memory.pending_reminders()):
                             self._json({"error": "unknown reminder"}, 404)
                             return
                         ok = assistant.memory.update_reminder(rid, due_at)
-                    self._json({"updated": bool(ok), "id": rid})
-                except (ValueError, IndexError):
+                    self._json({"updated": bool(ok), "id": rid, "due_at": due_at.isoformat()})
+                except (ValueError, TypeError, IndexError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path.startswith("/api/auth/keys/"):
                 try:
                     key_id = int(self.path.split("/api/auth/keys/")[1])
                     length = int(self.headers.get("Content-Length") or 0)
                     data = json.loads(self.rfile.read(length) or b"{}")
-                    active = bool(data.get("active", True))
-                    if active:
-                        new_active = assistant.memory.toggle_api_key(key_id)
-                        if new_active is None:
-                            self._json({"error": "api key not found"}, 404)
-                            return
-                    else:
-                        new_active = assistant.memory.toggle_api_key(key_id)
-                        if new_active is None:
-                            self._json({"error": "api key not found"}, 404)
-                            return
+                    if "active" not in data:
+                        self._json({"error": "active required"}, 400)
+                        return
+                    new_active = assistant.memory.set_api_key_active(key_id, bool(data.get("active")))
+                    if new_active is None:
+                        self._json({"error": "api key not found"}, 404)
+                        return
                     self._json({"active": new_active, "id": key_id})
-                except (ValueError, IndexError):
+                except (ValueError, IndexError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             else:
                 self._json({"error": "not found"}, 404)
@@ -1661,13 +1737,11 @@ def make_server(
 
         def do_OPTIONS(self):
             self._request_start_time = time.time()
-            """Handle CORS preflight requests."""
+            """Handle CORS preflight requests (same-origin only)."""
             try:
                 self.send_response(204)
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, PATCH, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
-                self.send_header("Access-Control-Max-Age", "86400")
+                self._send_cors_headers()
+                self.send_header("Allow", "GET, POST, DELETE, PATCH, OPTIONS")
                 self.end_headers()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass

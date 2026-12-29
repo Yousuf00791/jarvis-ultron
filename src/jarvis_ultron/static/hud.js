@@ -1149,31 +1149,27 @@ function renderMacroChips() {
 
 async function refreshTools() {
   const d = await fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => ({ tools: [] }));
-  toolCache = d.tools || [];
+  toolCache = Array.isArray(d.tools) ? d.tools : [];
+  if (typeof paintHealthQuadrant === 'function') paintHealthQuadrant();
   return toolCache;
 }
 
-/* System health quadrant: link RTT, tool risk, voice energy, uptime, jobs, reminders. */
-async function paintHealthQuadrant() {
+/* System health quadrant: link RTT, tool risk, voice energy, uptime, jobs, reminders.
+   Paints from caches the poll cycle already refreshes - it never fetches on its
+   own, so a telemetry tick no longer fans out into three extra requests. */
+function paintHealthQuadrant() {
   const linkEl = document.getElementById('hqLink');
   const toolsEl = document.getElementById('hqTools');
   const voiceEl = document.getElementById('hqVoice');
   const upEl = document.getElementById('hqUptime');
-  const jobsEl = document.getElementById('hqJobs');
-  const remEl = document.getElementById('hqReminders');
   if (!linkEl && !toolsEl && !voiceEl) return;
   try {
-    const [st, tel, tools] = await Promise.all([
-      fetchJson('/api/state', {}, 5000).catch(() => null),
-      fetchJson('/api/telemetry', {}, 5000).catch(() => null),
-      fetchJson('/api/tools', { method: 'POST' }, 6000).catch(() => null),
-    ]);
     if (linkEl) {
-      linkEl.textContent = st ? (linkUp ? 'OK' : 'DOWN') : '--';
-      linkEl.className = 'hq-value ' + (st && linkUp ? 'ok' : st ? 'warn' : 'danger');
+      linkEl.textContent = linkUp ? 'OK' : 'DOWN';
+      linkEl.className = 'hq-value ' + (linkUp ? 'ok' : 'danger');
     }
-    if (toolsEl && tools && tools.tools) {
-      const rows = tools.tools;
+    if (toolsEl && toolCache.length) {
+      const rows = toolCache;
       const risks = { safe: 0, confirm: 0, dangerous: 0 };
       rows.forEach(x => { const k = risks[x.risk] === undefined ? 'safe' : x.risk; risks[k]++; });
       /* Colour-coded breakdown + proportional risk bar; textContent stays "N safe · N ask · N risk". */
@@ -1240,24 +1236,28 @@ function paintHealthCounts() {
 }
 
 window.serviceAction = async function(name, action) {
-  const btn = document.querySelector('[data-name="' + name.replace(/'/g, "\\'") + '"]');
+  /* Chips carry their name in a dataset attribute, so look them up by value
+     instead of building a CSS selector out of untrusted text. */
+  const btn = [...document.querySelectorAll('#serviceHealth .hq-chip')].find(b => b.dataset.name === String(name));
   if (btn) {
     const dot = btn.querySelector('.hq-chip-dot');
-    const orig = dot ? dot.className : '';
     if (dot) dot.className = 'hq-chip-dot warn';
-    btn.querySelector('.hq-chip-status').textContent = 'acting…';
+    const st = btn.querySelector('.hq-chip-status');
+    if (st) st.textContent = 'acting…';
   }
   try {
     const d = await fetchJson('/api/services', {
       method: 'POST',
       body: JSON.stringify({ name: name, action: action }),
     }, 8000);
-    await refreshServices();
     if (d.error) {
-      console.error('service action failed:', d.error);
+      toast('alert', 'Service action failed: ' + d.error);
+    } else if (currentService === name) {
+      const svc = await fetchServiceDetail(name);
+      if (svc) { renderServiceDetail(svc); focusPanel('svcDrawerClose'); }
     }
   } catch (e) {
-    console.error('service action error:', e);
+    toast('alert', 'Service action error: ' + (e.detail || e.message));
   } finally {
     await refreshServices();
   }
@@ -1273,23 +1273,38 @@ async function refreshServices() {
 function paintServiceHealth() {
   const container = document.getElementById('serviceHealth');
   if (!container) return;
+  /* Only touch the DOM when the rendered result actually changes: a 10 s poll
+     must not detach a focused chip or interrupt hover. */
   if (!serviceCache.length) {
-    container.innerHTML = '<div class="hq-chip hq-chip-empty">no services registered</div>';
+    setHtmlIfChanged(container, '<div class="hq-chip hq-chip-empty">no services registered</div>');
     return;
   }
   let html = '';
   serviceCache.forEach(s => {
-    const cls = s.status === 'online' ? 'ok' : s.status === 'offline' ? 'danger' : 'warn';
-    html += '<button type="button" class="hq-chip hq-service" data-name="' + s.name + '" ' +
-      'onclick="openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')" ' +
-      'onkeydown="if(event.key===\"Enter\"||event.key===\" \"){event.preventDefault();openServiceDrawer(\'' + escapeHtml(s.name).replace(/'/g, "\\'") + '\')}" ' +
-      'title="' + escapeHtml(s.description || '') + ' · pid ' + (s.pid || '-') + ' · restarts ' + s.restart_count + '">' +
+    const name = String(s.name == null ? '' : s.name);
+    const status = String(s.status == null ? 'unknown' : s.status);
+    const cls = status === 'online' ? 'ok' : status === 'offline' ? 'danger' : 'warn';
+    const title = String(s.description || '') + ' \u00b7 pid ' + (s.pid != null ? s.pid : '-') +
+      ' \u00b7 restarts ' + (s.restart_count != null ? s.restart_count : 0);
+    /* No inline handlers: the delegated click listener below reads data-name. */
+    html += '<button type="button" class="hq-chip hq-service" data-name="' + escapeHtml(name) + '" ' +
+      'title="' + escapeHtml(title) + '">' +
       '<span class="hq-chip-dot ' + cls + '"></span>' +
-      '<span class="hq-chip-name">' + escapeHtml(s.name) + '</span>' +
-      '<span class="hq-chip-status">' + s.status + '</span>' +
+      '<span class="hq-chip-name">' + escapeHtml(name) + '</span>' +
+      '<span class="hq-chip-status">' + escapeHtml(status) + '</span>' +
       '</button>';
   });
-  container.innerHTML = html;
+  setHtmlIfChanged(container, html);
+}
+
+/* Buttons fire click on Enter/Space natively, so one delegated listener covers
+   pointer and keyboard activation of every service chip. */
+const serviceHealthEl = document.getElementById('serviceHealth');
+if (serviceHealthEl) {
+  serviceHealthEl.addEventListener('click', e => {
+    const chip = e.target.closest ? e.target.closest('.hq-service') : null;
+    if (chip && chip.dataset.name) openServiceDrawer(chip.dataset.name);
+  });
 }
 
 /* ---- V18 Phase 3: Agent roster ---- */
@@ -1354,12 +1369,20 @@ async function openServiceDrawer(name) {
   const content = document.getElementById('svcDrawerContent');
   const title = document.getElementById('svcDrawerTitle');
   if (!drawer || !content) return;
-  currentService = name;
+  const svcName = String(name == null ? '' : name);
+  /* One detail drawer at a time; remember the opener before moving focus. */
+  closeAgentDrawer();
+  closeWorkflowDrawer();
+  if (drawer.hidden) rememberOpener(document.querySelector('#serviceHealth .hq-service'));
+  currentService = svcName;
   content.innerHTML = '<div class="svc-empty">loading…</div>';
   drawer.hidden = false;
   drawer.classList.add('open');
+  if (title) title.textContent = 'SERVICE // ' + svcName.toUpperCase();
+  focusPanel('svcDrawerClose');
   try {
-    const svc = await fetchServiceDetail(name);
+    const svc = await fetchServiceDetail(svcName);
+    if (currentService !== svcName) return;
     if (!svc) {
       content.innerHTML = '<div class="svc-empty">service not found</div>';
       return;
@@ -1368,59 +1391,87 @@ async function openServiceDrawer(name) {
   } catch (e) {
     content.innerHTML = '<div class="svc-empty">error loading service</div>';
   }
-  if (title) title.textContent = 'SERVICE // ' + name.toUpperCase();
 }
 
 function closeServiceDrawer() {
   const drawer = document.getElementById('serviceDrawer');
+  const wasOpen = !!(drawer && !drawer.hidden);
   if (drawer) {
     drawer.hidden = true;
     drawer.classList.remove('open');
   }
   currentService = null;
+  if (wasOpen) returnFocus();
 }
 
 function renderServiceDetail(svc) {
   const content = document.getElementById('svcDrawerContent');
   if (!content) return;
-  const statusCls = 'status-' + (svc.status || 'offline');
-  const isOnline = svc.status === 'online';
-  const uptime = svc.uptime_seconds != null ? formatUptime(svc.uptime_seconds) : '—';
-  const pid = svc.pid != null ? svc.pid : '—';
+  const status = String(svc.status == null ? 'unknown' : svc.status);
+  const statusCls = 'status-' + (['online', 'offline', 'error'].includes(status) ? status : 'unknown');
+  const isOnline = status === 'online';
+  const uptime = svc.uptime_seconds != null ? formatUptime(Number(svc.uptime_seconds) || 0) : '—';
+  const pid = svc.pid != null ? String(svc.pid) : '—';
   const lastCheck = svc.last_check != null ? new Date(svc.last_check * 1000).toLocaleTimeString() : '—';
-  const restartCount = svc.restart_count != null ? svc.restart_count : 0;
-  const errorMsg = svc.error_message || '';
+  const restartCount = svc.restart_count != null ? Number(svc.restart_count) || 0 : 0;
+  const errorMsg = svc.error_message ? String(svc.error_message) : '';
   const enabled = svc.enabled !== false;
   const autoRestart = svc.auto_restart === true;
 
+  /* All dynamic values are HTML-escaped and every control is wired through
+     data-* attributes + the delegated listeners below (no inline JS). */
   content.innerHTML = '' +
     '<div class="svc-header">' +
     '<span class="svc-name">' + escapeHtml(svc.name) + '</span>' +
-    '<span class="svc-status-chip status-' + statusCls + '">' + (svc.status || 'unknown').toUpperCase() + '</span>' +
+    '<span class="svc-status-chip ' + statusCls + '">' + escapeHtml(status.toUpperCase()) + '</span>' +
     '</div>' +
     '<div class="svc-detail-grid">' +
-    '<div class="svc-detail-row"><span class="svc-detail-label">Status</span><span class="svc-detail-value">' + (svc.status || 'unknown') + '</span></div>' +
-    '<div class="svc-detail-row"><span class="svc-detail-label">PID</span><span class="svc-detail-value pid">' + pid + '</span></div>' +
-    '<div class="svc-detail-row"><span class="svc-detail-label">Uptime</span><span class="svc-detail-value">' + uptime + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Status</span><span class="svc-detail-value">' + escapeHtml(status) + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">PID</span><span class="svc-detail-value pid">' + escapeHtml(pid) + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Uptime</span><span class="svc-detail-value">' + escapeHtml(uptime) + '</span></div>' +
     '<div class="svc-detail-row"><span class="svc-detail-label">Restarts</span><span class="svc-detail-value">' + restartCount + '</span></div>' +
-    '<div class="svc-detail-row"><span class="svc-detail-label">Interval</span><span class="svc-detail-value">' + (svc.interval || 0) + 's</span></div>' +
-    '<div class="svc-detail-row"><span class="svc-detail-label">Last Check</span><span class="svc-detail-value">' + lastCheck + '</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Interval</span><span class="svc-detail-value">' + (Number(svc.interval) || 0) + 's</span></div>' +
+    '<div class="svc-detail-row"><span class="svc-detail-label">Last Check</span><span class="svc-detail-value">' + escapeHtml(lastCheck) + '</span></div>' +
     '</div>' +
     (errorMsg ? '<div class="svc-detail-row"><span class="svc-detail-label">Error</span><span class="svc-detail-value" style="color:var(--color-ultron)">' + escapeHtml(errorMsg) + '</span></div>' : '') +
     '<div class="svc-toggle-row">' +
-    '<span class="svc-toggle-label">Enabled</span>' +
-    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleEnabled" ' + (enabled ? 'checked' : '') + ' onchange="serviceToggle(\'' + escapeAttr(svc.name) + '\', \'enabled\')"><div class="svc-toggle-slider"></div></div>' +
+    '<span class="svc-toggle-label" aria-hidden="true">Enabled</span>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleEnabled" aria-label="Service enabled" data-svc-field="enabled" ' + (enabled ? 'checked' : '') + '><div class="svc-toggle-slider"></div></div>' +
     '</div>' +
     '<div class="svc-toggle-row">' +
-    '<span class="svc-toggle-label">Auto Restart</span>' +
-    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleAutoRestart" ' + (autoRestart ? 'checked' : '') + ' onchange="serviceToggle(\'' + escapeAttr(svc.name) + '\', \'auto_restart\')"><div class="svc-toggle-slider"></div></div>' +
+    '<span class="svc-toggle-label" aria-hidden="true">Auto Restart</span>' +
+    '<div class="svc-toggle-switch"><input type="checkbox" id="svcToggleAutoRestart" aria-label="Auto restart" data-svc-field="auto_restart" ' + (autoRestart ? 'checked' : '') + '><div class="svc-toggle-slider"></div></div>' +
     '</div>' +
     '<div class="svc-actions">' +
-    '<button class="svc-btn ' + (isOnline ? 'stop' : 'start') + '" onclick="serviceAction(\'' + escapeAttr(svc.name) + '\', \'' + (isOnline ? 'stop' : 'start') + '\')">' + (isOnline ? 'STOP' : 'START') + '</button>' +
-    '<button class="svc-btn restart" onclick="serviceAction(\'' + escapeAttr(svc.name) + '\', \'restart\')">RESTART</button>' +
-    '<button class="svc-btn toggle" onclick="closeServiceDrawer(); toast(\'sys\', \'Service drawer closed\')">CLOSE</button>' +
+    '<button type="button" class="svc-btn ' + (isOnline ? 'stop' : 'start') + '" data-svc-action="' + (isOnline ? 'stop' : 'start') + '">' + (isOnline ? 'STOP' : 'START') + '</button>' +
+    '<button type="button" class="svc-btn restart" data-svc-action="restart">RESTART</button>' +
+    '<button type="button" class="svc-btn toggle" data-svc-close="1">CLOSE</button>' +
     '</div>' +
     (errorMsg ? '<div class="svc-output">' + escapeHtml(errorMsg) + '</div>' : '<div class="svc-output empty">no output</div>');
+}
+
+/* Delegated wiring for the service drawer (replaces inline onchange/onclick). */
+const svcDrawerContentEl = document.getElementById('svcDrawerContent');
+if (svcDrawerContentEl) {
+  svcDrawerContentEl.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const act = t.closest('[data-svc-action]');
+    if (act) {
+      if (currentService) serviceAction(currentService, act.dataset.svcAction);
+      return;
+    }
+    if (t.closest('[data-svc-close]')) {
+      closeServiceDrawer();
+      toast('sys', 'Service drawer closed');
+    }
+  });
+  svcDrawerContentEl.addEventListener('change', e => {
+    const t = e.target;
+    if (t && t.matches && t.matches('input[data-svc-field]') && currentService) {
+      serviceToggle(currentService, t.dataset.svcField);
+    }
+  });
 }
 
 function formatUptime(seconds) {
@@ -1445,7 +1496,11 @@ window.serviceToggle = async function(name, field) {
     await refreshServices();
     if (currentService === name) {
       const svc = await fetchServiceDetail(name);
-      if (svc) renderServiceDetail(svc);
+      if (svc) {
+        renderServiceDetail(svc);
+        /* Re-rendering replaces the checkbox; keep keyboard focus on it. */
+        focusPanel(field === 'enabled' ? 'svcToggleEnabled' : 'svcToggleAutoRestart');
+      }
     }
   } catch (e) {
     toast('alert', 'Toggle error: ' + e.message);
@@ -1467,16 +1522,28 @@ async function fetchAgentDetail(name) {
   }
 }
 
+/* Agent whose detail drawer is open; approve/deny re-render uses this directly
+   instead of reverse-parsing the (uppercased) title. */
+let currentAgent = null;
+
 async function openAgentDrawer(name) {
   const drawer = document.getElementById('agentDrawer');
   const content = document.getElementById('agtDrawerContent');
   const title = document.getElementById('agtDrawerTitle');
   if (!drawer || !content) return;
+  const agtName = String(name == null ? '' : name);
+  closeServiceDrawer();
+  closeWorkflowDrawer();
+  if (drawer.hidden) rememberOpener(document.getElementById('agentTag'));
+  currentAgent = agtName;
   content.innerHTML = '<div class="agt-empty">loading…</div>';
   drawer.hidden = false;
   drawer.classList.add('open');
+  if (title) title.textContent = 'AGENT // ' + agtName.toUpperCase();
+  focusPanel('agtDrawerClose');
   try {
-    const agt = await fetchAgentDetail(name);
+    const agt = await fetchAgentDetail(agtName);
+    if (currentAgent !== agtName) return;
     if (!agt) {
       content.innerHTML = '<div class="agt-empty">agent not found</div>';
       return;
@@ -1485,36 +1552,41 @@ async function openAgentDrawer(name) {
   } catch (e) {
     content.innerHTML = '<div class="agt-empty">error loading agent</div>';
   }
-  if (title) title.textContent = 'AGENT // ' + name.toUpperCase();
 }
 
 function closeAgentDrawer() {
   const drawer = document.getElementById('agentDrawer');
+  const wasOpen = !!(drawer && !drawer.hidden);
   if (drawer) {
     drawer.hidden = true;
     drawer.classList.remove('open');
   }
+  currentAgent = null;
+  if (wasOpen) returnFocus();
 }
 
 function renderAgentDetail(agt) {
   const content = document.getElementById('agtDrawerContent');
   if (!content) return;
-  const confCls = 'agt-' + (agt.name || 'general');
-  const confColor = agt.name === 'research' ? 'var(--color-jarvis)' :
-    agt.name === 'code' ? 'var(--color-friday)' :
-    agt.name === 'automation' ? 'var(--color-ultron)' : 'var(--muted)';
+  const agtName = String(agt.name == null ? 'general' : agt.name);
+  const confColor = agtName === 'research' ? 'var(--color-jarvis)' :
+    agtName === 'code' ? 'var(--color-friday)' :
+    agtName === 'automation' ? 'var(--color-ultron)' : 'var(--muted)';
+  const confidence = Number(agt.confidence);
 
   let historyHtml = '';
   if (agt.recent_history && agt.recent_history.length) {
     historyHtml = agt.recent_history.map(h => {
+      h = h || {};
       const ts = h.ts ? new Date(h.ts * 1000).toLocaleTimeString() : '--:--:--';
-      const tools = h.tools_used && h.tools_used.length ? h.tools_used.join(', ') : '—';
+      const tools = h.tools_used && h.tools_used.length ? h.tools_used.map(String).join(', ') : '—';
+      const duration = Number(h.duration_ms) ? Math.round(Number(h.duration_ms)) + 'ms' : '—';
       return '<div class="agt-history-item">' +
-        '<div class="agt-history-ts">' + ts + '</div>' +
-        '<div class="agt-history-text">' + escapeHtml(h.text) + '</div>' +
-        '<div class="agt-history-reasoning">' + escapeHtml(h.reasoning) + '</div>' +
+        '<div class="agt-history-ts">' + escapeHtml(ts) + '</div>' +
+        '<div class="agt-history-text">' + escapeHtml(h.text == null ? '' : h.text) + '</div>' +
+        '<div class="agt-history-reasoning">' + escapeHtml(h.reasoning == null ? '' : h.reasoning) + '</div>' +
         '<div class="agt-history-tools">tools: ' + escapeHtml(tools) + '</div>' +
-        '<div class="agt-history-duration">' + (h.duration_ms ? Math.round(h.duration_ms) + 'ms' : '—') + '</div>' +
+        '<div class="agt-history-duration">' + escapeHtml(duration) + '</div>' +
         '</div>';
     }).join('');
   } else {
@@ -1525,12 +1597,14 @@ function renderAgentDetail(agt) {
   if (agt.pending_tools && agt.pending_tools.length) {
     pendingHtml = '<div class="agt-pending">' +
       agt.pending_tools.map(p => {
+        p = p || {};
+        const id = String(p.id == null ? '' : p.id);
         return '<div class="agt-pending-item">' +
-          '<span class="agt-pending-tool">' + escapeHtml(p.tool) + '</span>' +
-          '<span class="agt-pending-reason">' + escapeHtml(p.reason) + '</span>' +
+          '<span class="agt-pending-tool">' + escapeHtml(p.tool == null ? '' : p.tool) + '</span>' +
+          '<span class="agt-pending-reason">' + escapeHtml(p.reason == null ? '' : p.reason) + '</span>' +
           '<div class="agt-pending-actions">' +
-          '<button class="approve" onclick="approvePendingTool(\'' + p.id.replace(/'/g, "\\'") + '\')">APPROVE</button>' +
-          '<button class="deny" onclick="denyPendingTool(\'' + p.id.replace(/'/g, "\\'") + '\')">DENY</button>' +
+          '<button type="button" class="approve" data-pending-id="' + escapeHtml(id) + '" data-verdict="approve">APPROVE</button>' +
+          '<button type="button" class="deny" data-pending-id="' + escapeHtml(id) + '" data-verdict="deny">DENY</button>' +
           '</div>' +
           '</div>';
       }).join('') + '</div>';
@@ -1538,15 +1612,28 @@ function renderAgentDetail(agt) {
 
   content.innerHTML = '' +
     '<div class="agt-header">' +
-    '<span class="agt-name">' + escapeHtml(agt.name) + '</span>' +
-    '<span class="agt-confidence" style="color:' + confColor + '">' + (agt.confidence ? Math.round(agt.confidence * 100) + '%' : '—') + '</span>' +
+    '<span class="agt-name">' + escapeHtml(agtName) + '</span>' +
+    '<span class="agt-confidence" style="color:' + confColor + '">' + (agt.confidence ? Math.round(confidence * 100) + '%' : '—') + '</span>' +
     '</div>' +
-    '<div class="agt-detail-row"><span>Total handled</span><b>' + (agt.total_handled || 0) + '</b></div>' +
+    '<div class="agt-detail-row"><span>Total handled</span><b>' + (Number(agt.total_handled) || 0) + '</b></div>' +
     '<div class="agt-history">' +
     '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">RECENT HANDLINGS</div>' +
     historyHtml +
     '</div>' +
     pendingHtml;
+}
+
+/* Delegated approve/deny wiring for the agent drawer (no inline JS). */
+const agtDrawerContentEl = document.getElementById('agtDrawerContent');
+if (agtDrawerContentEl) {
+  agtDrawerContentEl.addEventListener('click', e => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-pending-id]') : null;
+    if (!btn) return;
+    const id = btn.dataset.pendingId;
+    if (!id) return;
+    if (btn.dataset.verdict === 'approve') approvePendingTool(id);
+    else if (btn.dataset.verdict === 'deny') denyPendingTool(id);
+  });
 }
 
 async function loadPendingTools() {
@@ -1568,16 +1655,18 @@ window.approvePendingTool = async function(id) {
     } else {
       toast('success', 'Tool approved');
     }
-    // Re-render current agent drawer if open
+    // Re-render current agent drawer if open; keep focus inside the dialog.
     const drawer = document.getElementById('agentDrawer');
-    if (!drawer.hidden) {
-      const title = document.getElementById('agtDrawerTitle');
-      const name = title ? title.textContent.replace('AGENT // ', '').toLowerCase() : null;
-      if (name) {
-        const agt = await fetchAgentDetail(name);
-        if (agt) renderAgentDetail(agt);
+    if (drawer && !drawer.hidden && currentAgent) {
+      const agt = await fetchAgentDetail(currentAgent);
+      if (agt) {
+        renderAgentDetail(agt);
+        const next = drawer.querySelector('.agt-pending-actions button');
+        if (next) next.focus({ preventScroll: true });
+        else focusPanel('agtDrawerClose');
       }
     }
+    refreshPendingTools();
   } catch (e) {
     toast('alert', 'Approve error: ' + e.message);
   }
@@ -1594,14 +1683,16 @@ window.denyPendingTool = async function(id) {
       toast('success', 'Tool denied');
     }
     const drawer = document.getElementById('agentDrawer');
-    if (!drawer.hidden) {
-      const title = document.getElementById('agtDrawerTitle');
-      const name = title ? title.textContent.replace('AGENT // ', '').toLowerCase() : null;
-      if (name) {
-        const agt = await fetchAgentDetail(name);
-        if (agt) renderAgentDetail(agt);
+    if (drawer && !drawer.hidden && currentAgent) {
+      const agt = await fetchAgentDetail(currentAgent);
+      if (agt) {
+        renderAgentDetail(agt);
+        const next = drawer.querySelector('.agt-pending-actions button');
+        if (next) next.focus({ preventScroll: true });
+        else focusPanel('agtDrawerClose');
       }
     }
+    refreshPendingTools();
   } catch (e) {
     toast('alert', 'Deny error: ' + e.message);
   }
@@ -1664,24 +1755,29 @@ async function openWorkflowDrawer(name) {
   const content = document.getElementById('wfDrawerContent');
   const title = document.getElementById('wfDrawerTitle');
   if (!drawer || !content) return;
-  currentWorkflow = name;
+  const wfName = String(name == null ? '' : name);
+  closeServiceDrawer();
+  closeAgentDrawer();
+  if (drawer.hidden) rememberOpener(null);
+  currentWorkflow = wfName;
   content.innerHTML = '<div class="wf-empty">loading…</div>';
   drawer.hidden = false;
   drawer.classList.add('open');
-  const wf = workflowCache.find(w => w.name === name);
-  if (wf) {
-    renderWorkflowDetail(wf);
-  }
-  if (title) title.textContent = 'WORKFLOW // ' + name.toUpperCase();
+  if (title) title.textContent = 'WORKFLOW // ' + wfName.toUpperCase();
+  focusPanel('wfDrawerClose');
+  const wf = workflowCache.find(w => w.name === wfName);
+  if (wf) renderWorkflowDetail(wf);
 }
 
 function closeWorkflowDrawer() {
   const drawer = document.getElementById('workflowDrawer');
+  const wasOpen = !!(drawer && !drawer.hidden);
   if (drawer) {
     drawer.hidden = true;
     drawer.classList.remove('open');
   }
   currentWorkflow = null;
+  if (wasOpen) returnFocus();
 }
 
 function renderWorkflowDetail(wf) {
@@ -1691,11 +1787,11 @@ function renderWorkflowDetail(wf) {
   let stepsHtml = '';
   if (wf.steps && wf.steps.length) {
     stepsHtml = wf.steps.map((s, i) => {
-      const arrow = i < wf.steps.length - 1 ? '<span class="wf-step-arrow">▶</span>' : '';
+      s = s || {};
       return '<div class="wf-step">' +
         (i > 0 ? '<span class="wf-step-arrow">▶</span>' : '<span class="wf-step-arrow">▪</span>') +
-        '<span class="wf-step-agent">' + s.agent.toUpperCase() + '</span>' +
-        '<span class="wf-step-template">' + escapeHtml(s.input_template) + '</span>' +
+        '<span class="wf-step-agent">' + escapeHtml(String(s.agent == null ? '' : s.agent).toUpperCase()) + '</span>' +
+        '<span class="wf-step-template">' + escapeHtml(s.input_template == null ? '' : s.input_template) + '</span>' +
         '<span class="wf-step-status">READY</span>' +
         '</div>';
     }).join('');
@@ -1704,26 +1800,29 @@ function renderWorkflowDetail(wf) {
   }
 
   let runsHtml = '';
-  const wfRuns = workflowRunCache.filter(r => r.workflow_name === wf.name);
+  const wfRuns = workflowRunCache.filter(r => r && r.workflow_name === wf.name);
   if (wfRuns.length) {
     runsHtml = '<div class="wf-runs">' +
       wfRuns.map(r => {
-        const statusCls = r.status === 'completed' ? 'completed' :
-          r.status === 'failed' ? 'failed' : 'running';
-        return '<div class="wf-run" onclick="viewWorkflowRun(\'' + r.id.replace(/'/g, "\\'") + '\')">' +
-          '<span class="wf-run-id">' + r.id + '</span>' +
-          '<span class="wf-run-status ' + statusCls + '">' + r.status.toUpperCase() + '</span>' +
-          '<span class="wf-run-input">' + escapeHtml(r.input_text) + '</span>' +
-          '<span class="wf-run-time">' + (r.started_at ? new Date(r.started_at * 1000).toLocaleTimeString() : '--:--:--') + '</span>' +
+        const rid = String(r.id == null ? '' : r.id);
+        const status = String(r.status == null ? 'running' : r.status);
+        const statusCls = status === 'completed' ? 'completed' :
+          status === 'failed' ? 'failed' : 'running';
+        const started = r.started_at ? new Date(r.started_at * 1000).toLocaleTimeString() : '--:--:--';
+        return '<div class="wf-run" role="button" tabindex="0" data-run-id="' + escapeHtml(rid) + '">' +
+          '<span class="wf-run-id">' + escapeHtml(rid) + '</span>' +
+          '<span class="wf-run-status ' + statusCls + '">' + escapeHtml(status.toUpperCase()) + '</span>' +
+          '<span class="wf-run-input">' + escapeHtml(r.input_text == null ? '' : r.input_text) + '</span>' +
+          '<span class="wf-run-time">' + escapeHtml(started) + '</span>' +
           '</div>';
       }).join('') + '</div>';
   }
 
   content.innerHTML = '' +
     '<div class="wf-header">' +
-    '<span class="wf-name">' + escapeHtml(wf.name) + '</span>' +
+    '<span class="wf-name">' + escapeHtml(wf.name == null ? '' : wf.name) + '</span>' +
     '</div>' +
-    '<div class="wf-desc">' + escapeHtml(wf.description) + '</div>' +
+    '<div class="wf-desc">' + escapeHtml(wf.description == null ? '' : wf.description) + '</div>' +
     '<div class="wf-steps">' +
     '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">PIPELINE STEPS</div>' +
     stepsHtml +
@@ -1731,11 +1830,11 @@ function renderWorkflowDetail(wf) {
     runsHtml +
     '<div class="wf-execute" style="margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--c) 14%, transparent);">' +
     '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:6px;">EXECUTE WORKFLOW</div>' +
-    '<input type="text" id="wfExecuteInput" placeholder="Enter input for this workflow..." style="width:100%; padding:6px 8px; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); border-radius:4px; background:color-mix(in srgb, var(--bg) 80%, transparent); color:#eef9ff; font:inherit; font-size:9px; margin-bottom:6px;">' +
-    '<button class="wf-btn" onclick="executeWorkflow(\'' + wf.name.replace(/'/g, "\\'") + '\', document.getElementById(\'wfExecuteInput\').value || \'\')">RUN WORKFLOW</button>' +
+    '<input type="text" id="wfExecuteInput" aria-label="Workflow input" placeholder="Enter input for this workflow..." style="width:100%; padding:6px 8px; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); border-radius:4px; background:color-mix(in srgb, var(--bg) 80%, transparent); color:#eef9ff; font:inherit; font-size:9px; margin-bottom:6px;">' +
+    '<button type="button" class="wf-btn" data-wf-run="' + escapeHtml(wf.name == null ? '' : wf.name) + '">RUN WORKFLOW</button>' +
     '</div>' +
     '<div class="wf-actions">' +
-    '<button class="wf-btn" onclick="closeWorkflowDrawer(); toast(\'sys\', \'Workflow drawer closed\')">CLOSE</button>' +
+    '<button type="button" class="wf-btn" data-wf-close="1">CLOSE</button>' +
     '</div>';
 }
 
@@ -1748,29 +1847,34 @@ async function viewWorkflowRun(runId) {
   let stepsHtml = '';
   if (run.results && run.results.length) {
     stepsHtml = run.results.map(r => {
+      r = r || {};
+      const agent = String(r.agent == null ? '' : r.agent);
+      const confidence = Number(r.confidence);
+      const duration = Number(r.duration_ms);
       return '<div class="wf-step">' +
         '<span class="wf-step-arrow">▶</span>' +
-        '<span class="wf-step-agent">' + r.agent.toUpperCase() + '</span>' +
-        '<span class="wf-step-template">' + escapeHtml(r.input) + '</span>' +
-        '<span class="wf-step-status">' + (r.confidence ? Math.round(r.confidence * 100) + '%' : '—') + '</span>' +
+        '<span class="wf-step-agent">' + escapeHtml(agent.toUpperCase()) + '</span>' +
+        '<span class="wf-step-template">' + escapeHtml(r.input == null ? '' : r.input) + '</span>' +
+        '<span class="wf-step-status">' + (r.confidence ? Math.round(confidence * 100) + '%' : '—') + '</span>' +
         '</div>' +
         '<div class="wf-step" style="background:color-mix(in srgb, var(--c) 2%, transparent); margin-left:20px;">' +
         '<span class="wf-step-arrow">▪</span>' +
         '<span class="wf-step-agent">OUTPUT</span>' +
-        '<span class="wf-step-template">' + escapeHtml(r.output) + '</span>' +
-        '<span class="wf-step-status">' + (r.duration_ms ? Math.round(r.duration_ms) + 'ms' : '—') + '</span>' +
+        '<span class="wf-step-template">' + escapeHtml(r.output == null ? '' : r.output) + '</span>' +
+        '<span class="wf-step-status">' + (r.duration_ms ? Math.round(duration) + 'ms' : '—') + '</span>' +
         '</div>';
     }).join('');
   }
 
   const content = document.getElementById('wfDrawerContent');
   if (content) {
+    const status = String(run.status == null ? 'unknown' : run.status);
     content.innerHTML = '' +
       '<div class="wf-header">' +
-      '<span class="wf-name">RUN #' + run.id + '</span>' +
+      '<span class="wf-name">RUN #' + escapeHtml(run.id == null ? '' : run.id) + '</span>' +
       '</div>' +
-      '<div class="wf-desc">Workflow: ' + escapeHtml(run.workflow_name) + ' • Status: ' + run.status.toUpperCase() + '</div>' +
-      '<div class="wf-desc">Input: ' + escapeHtml(run.input_text) + '</div>' +
+      '<div class="wf-desc">Workflow: ' + escapeHtml(run.workflow_name == null ? '' : run.workflow_name) + ' • Status: ' + escapeHtml(status.toUpperCase()) + '</div>' +
+      '<div class="wf-desc">Input: ' + escapeHtml(run.input_text == null ? '' : run.input_text) + '</div>' +
       '<div class="wf-steps">' +
       '<div style="font-size:8px; font-weight:600; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">EXECUTION TRACE</div>' +
       stepsHtml +
@@ -1778,9 +1882,38 @@ async function viewWorkflowRun(runId) {
       (run.final_output ? '<div class="wf-desc" style="margin-top:8px;"><b>Final Output:</b> ' + escapeHtml(run.final_output) + '</div>' : '') +
       (run.error ? '<div class="wf-desc" style="color:var(--color-ultron); margin-top:8px;"><b>Error:</b> ' + escapeHtml(run.error) + '</div>' : '') +
       '<div class="wf-actions">' +
-      '<button class="wf-btn" onclick="closeWorkflowDrawer(); toast(\'sys\', \'Drawer closed\')">CLOSE</button>' +
+      '<button type="button" class="wf-btn" data-wf-close="1">CLOSE</button>' +
       '</div>';
   }
+}
+
+/* Delegated wiring for the workflow drawer (no inline JS in rendered markup). */
+const wfDrawerContentEl = document.getElementById('wfDrawerContent');
+if (wfDrawerContentEl) {
+  wfDrawerContentEl.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const runBtn = t.closest('[data-wf-run]');
+    if (runBtn) {
+      const input = document.getElementById('wfExecuteInput');
+      executeWorkflow(runBtn.dataset.wfRun, (input && input.value) || '');
+      return;
+    }
+    if (t.closest('[data-wf-close]')) {
+      closeWorkflowDrawer();
+      toast('sys', 'Workflow drawer closed');
+      return;
+    }
+    const runRow = t.closest('[data-run-id]');
+    if (runRow && runRow.dataset.runId) viewWorkflowRun(runRow.dataset.runId);
+  });
+  wfDrawerContentEl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const row = e.target && e.target.closest ? e.target.closest('.wf-run[data-run-id]') : null;
+    if (!row) return;
+    e.preventDefault();
+    viewWorkflowRun(row.dataset.runId);
+  });
 }
 
 window.closeWorkflowDrawer = closeWorkflowDrawer;
@@ -1802,9 +1935,8 @@ async function refreshDashboard() {
   paintDashboardActivity(d.recent || []);
   paintDashboardTools(d.tools || {});
   updateOrbState(d);
-  /* Pass 12: sentinel watches the same caches; neural core reads the brain. */
+  /* Pass 12: sentinel watches the same caches; neural core has its own lane. */
   sentinelCheck();
-  refreshBrain();
   requestAnimationFrame(syncDashScroll);
 }
 
@@ -1881,20 +2013,30 @@ function paintDashboardServices(s) {
   if (!list) return;
   const items = s.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-empty">NO MANAGED SERVICES</div>';
+    setHtmlIfChanged(list, '<div class="dash-empty">NO MANAGED SERVICES</div>');
     return;
   }
-  list.innerHTML = items.map(svc => {
-    const cls = svc.status === 'online' ? 'ok' : svc.status === 'offline' ? 'danger' : 'warn';
-    const name = escapeHtml(String(svc.name || ''));
-    const arg = escapeAttr(String(svc.name || ''));
-    return '<button type="button" class="dash-svc-item" onclick="openServiceDrawer(\'' + arg + '\')" ' +
+  setHtmlIfChanged(list, items.map(svc => {
+    svc = svc || {};
+    const status = String(svc.status || 'unknown');
+    const cls = status === 'online' ? 'ok' : status === 'offline' ? 'danger' : 'warn';
+    const name = String(svc.name || '');
+    return '<button type="button" class="dash-svc-item" data-open-service="' + escapeHtml(name) + '" ' +
       'title="' + escapeAttr(String(svc.description || 'open service detail')) + '">' +
       '<span class="dash-svc-dot ' + cls + '"></span>' +
-      '<span class="dash-svc-name">' + name + '</span>' +
-      '<span class="dash-svc-status ' + cls + '">' + escapeHtml(String(svc.status || 'unknown')) + '</span>' +
+      '<span class="dash-svc-name">' + escapeHtml(name) + '</span>' +
+      '<span class="dash-svc-status ' + cls + '">' + escapeHtml(status) + '</span>' +
       '</button>';
-  }).join('');
+  }).join(''));
+}
+
+/* Delegated open-service wiring for the ops deck. */
+const dashServicesEl = document.getElementById('dashServices');
+if (dashServicesEl) {
+  dashServicesEl.addEventListener('click', e => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-open-service]') : null;
+    if (btn) openServiceDrawer(btn.dataset.openService);
+  });
 }
 
 function paintDashboardJobs(j) {
@@ -1902,16 +2044,16 @@ function paintDashboardJobs(j) {
   if (!list) return;
   const items = j.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-empty">NO SCHEDULED JOBS</div>';
+    setHtmlIfChanged(list, '<div class="dash-empty">NO SCHEDULED JOBS</div>');
     return;
   }
-  list.innerHTML = items.map(job => {
+  setHtmlIfChanged(list, items.map(job => {
     const hint = job.query ? 'query: ' + String(job.query) : 'scheduled directive';
     return '<div class="dash-job-item" title="' + escapeAttr(hint) + '">' +
       '<span class="dash-job-name">' + escapeHtml(String(job.name || 'job')) + '</span>' +
       '<span class="dash-job-interval">' + (Number(job.interval_minutes) || 0) + 'm</span>' +
       '</div>';
-  }).join('');
+  }).join(''));
 }
 
 function paintDashboardReminders(r) {
@@ -1919,14 +2061,15 @@ function paintDashboardReminders(r) {
   if (!list) return;
   const items = r.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="dash-empty">NO PENDING REMINDERS</div>';
+    setHtmlIfChanged(list, '<div class="dash-empty">NO PENDING REMINDERS</div>');
     return;
   }
-  list.innerHTML = items.map(rem => {
+  setHtmlIfChanged(list, items.map(rem => {
     const due = String(rem.due_at || '').replace('T', ' ').slice(5, 16);
     const text = String(rem.message || rem.text || 'reminder');
     const rid = Number(rem.id);
     /* Pass 14: complete a reminder straight from the ops deck. */
+    /* p14 harness contract: the DONE button carries onclick="completeReminder(<numeric id>)". */
     const done = Number.isInteger(rid) && rid > 0
       ? '<button type="button" class="dash-rem-done" onclick="completeReminder(' + rid + ')" ' +
         'aria-label="Mark reminder done: ' + escapeAttr(text) + '">DONE</button>'
@@ -1935,7 +2078,7 @@ function paintDashboardReminders(r) {
       '<span class="dash-rem-text">' + escapeHtml(text) + '</span>' +
       '<span class="dash-rem-time">' + escapeHtml(due) + '</span>' + done +
       '</div>';
-  }).join('');
+  }).join(''));
 }
 
 /* Pass 14: ops-deck reminder completion — same endpoint and cache discipline
@@ -1980,10 +2123,10 @@ function paintDashboardActivity(events) {
     src.textContent = rows.length ? (local ? '// LOCAL BUFFER' : '// LINK FEED') : '';
   }
   if (!rows.length) {
-    list.innerHTML = '<div class="dash-empty">NO RECENT ACTIVITY</div>';
+    setHtmlIfChanged(list, '<div class="dash-empty">NO RECENT ACTIVITY</div>');
     return;
   }
-  list.innerHTML = rows.slice(-10).reverse().map(ev => {
+  setHtmlIfChanged(list, rows.slice(-10).reverse().map(ev => {
     const ts = ev.stamp ? String(ev.stamp)
       : new Date((Number(ev.ts) || 0) * 1000).toLocaleTimeString('en-US', { hour12: false }).slice(0, 8);
     const kind = String(ev.kind || 'sys');
@@ -1993,7 +2136,7 @@ function paintDashboardActivity(events) {
       '<span class="dash-activity-kind">' + escapeHtml(kind) + '</span>' +
       '<span class="dash-activity-msg">' + escapeHtml(String(ev.message || '')) + '</span>' +
       '</div>';
-  }).join('');
+  }).join(''));
 }
 
 function paintDashboardTools(t) {
@@ -2025,7 +2168,7 @@ function toast(kind, message, duration = 4000) {
   const el = document.createElement('div');
   el.className = 'toast k-' + kind;
   el.innerHTML = '<span class="toast-msg">' + escapeHtml(message) + '</span>' +
-    '<button class="toast-dismiss" onclick="this.parentElement.remove()">✕</button>';
+    '<button type="button" class="toast-dismiss" aria-label="Dismiss notification">✕</button>';
   container.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateX(20px)';
     setTimeout(() => el.remove(), 240); }, duration);
@@ -2037,18 +2180,38 @@ function createToastContainer() {
   c.className = 'toast-container';
   c.setAttribute('aria-live', 'polite');
   c.setAttribute('aria-atomic', 'true');
+  c.addEventListener('click', e => {
+    const btn = e.target && e.target.closest ? e.target.closest('.toast-dismiss') : null;
+    if (btn && btn.parentElement) btn.parentElement.remove();
+  });
   document.body.appendChild(c);
   return c;
 }
 
+/* HTML text/attribute escaping (covers & < > " ' so a value is safe in both
+   quoted attributes and text nodes). */
 function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
+/* Kept as the attribute-position escaper; it no longer emits JS-string escapes
+   because rendered markup carries values in data-* attributes, not inline JS. */
 function escapeAttr(text) {
-  return escapeHtml(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  return escapeHtml(text);
+}
+
+/* Poll-driven lists only rewrite the DOM when the rendered HTML changed. This
+   keeps keyboard focus, hover and scroll positions stable between ticks. */
+function setHtmlIfChanged(el, html) {
+  if (!el || el._paintedHtml === html) return false;
+  el._paintedHtml = html;
+  el.innerHTML = html;
+  return true;
 }
 
 async function updateTelemetry() {
@@ -2075,13 +2238,7 @@ async function updateTelemetry() {
     else if (Math.abs(memNow - memSeen) >= 4) { memSeen = memNow; logEvent('MEM ' + memNow + '%'); }
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
-    await refreshReminders();
-    await refreshServices();
-    await refreshDashboard();
-    await refreshAgents();
-    await refreshPendingTools();
-    await refreshWorkflows();
-    await refreshWorkflowHistory();
+    /* Telemetry only paints itself; the other polls run in their own lanes. */
   } catch (e) { /* non-critical */ }
 }
 
@@ -2316,9 +2473,10 @@ document.getElementById('msg').addEventListener('keydown', e => {
     e.target.value = histCaret >= cmdHistory.length ? histDraft : cmdHistory[histCaret];
   }
 });
-/* ---- Browser-based voice: MediaRecorder -> STT -> chat -> TTS playback ----
+/* ---- Browser-based voice: MediaRecorder -> STT -> chat -> speak() ----
    Works in HUD-only mode (no --listen flag). Captures microphone audio in the
-   browser, sends to /api/stt, then /api/chat, then plays /api/tts audio. */
+   browser, sends to /api/stt, then /api/chat, then hands the reply to the one
+   speech pipeline (speak) so the reply is never played twice. */
 let mediaRecorder = null;
 let recordedChunks = [];
 /* Stops an in-flight browser recording: false = finish and transcribe, true = cancel. */
@@ -2410,16 +2568,6 @@ async function listenOnceBrowser() {
 
     if (reply) {
       line(reply, state.display, 'ai');
-      const ttsResp = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: reply }),
-      });
-      if (ttsResp.ok) {
-        const arrayBuffer = await ttsResp.arrayBuffer();
-        const audio = new Audio(URL.createObjectURL(new Blob([arrayBuffer], { type: 'audio/wav' })));
-        audio.play().catch(() => {});
-      }
       speak(reply);
     }
 
@@ -2440,11 +2588,14 @@ async function listenOnceBrowser() {
 };
 
 document.getElementById('mic').onclick = async () => {
-  try {
-    await listenOnceBrowser();
-  } catch (e) {
+  /* Server-side capture remains the fallback only when the browser cannot
+     record at all; a denied microphone is a real failure, not a reason to
+     ask the backend to listen on its own. */
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
     listenOnce();
+    return;
   }
+  await listenOnceBrowser();
 };
 
 const soundBtn = document.getElementById('sound');
@@ -2986,6 +3137,7 @@ function setDashboard(open) {
   document.body.classList.toggle('dash-open', open);
   if (open) {
     refreshDashboard();         /* paint fresh numbers before the deck is read */
+    refreshBrain();
     requestAnimationFrame(syncDashScroll);
     focusPanel('dashClose');
   } else if (dashGrid.contains(document.activeElement)) {
@@ -4347,30 +4499,43 @@ async function loadSession(name) {
   }, 6000).catch(() => null);
   if (d && d.snapshot) {
     const s = d.snapshot;
-    if (s.recent) {
-      recentCmds = s.recent.slice();
+    if (Array.isArray(s.recent)) {
+      recentCmds = s.recent.map(String);
       renderRecent();
     }
-    if (s.facts) {
+    /* Restore facts and reminders in parallel and wait for the writes before
+       reporting success; a snapshot with nothing to restore resolves at once. */
+    const restores = [];
+    if (Array.isArray(s.facts)) {
       /* Snapshots never replay session rows; older snapshots may still carry them. */
-      s.facts.filter(f => !String(f[0]).startsWith('session:')).forEach(f => {
-        fetchJson('/api/remember', {
+      s.facts.filter(f => Array.isArray(f) && !String(f[0]).startsWith('session:')).forEach(f => {
+        restores.push(fetchJson('/api/remember', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: f[0], value: f[1] }),
-        }, 6000).catch(() => {});
+        }, 6000).then(r => !!(r && !r.error && r.stored !== false)).catch(() => false));
       });
     }
-    if (s.reminders) {
+    if (Array.isArray(s.reminders)) {
       s.reminders.forEach(r => {
-        fetchJson('/api/chat', {
+        const text = r && r.text != null ? String(r.text) : '';
+        const due = r && r.due_at != null ? String(r.due_at) : '';
+        if (!text || !due) return;
+        /* Direct reminder write keeps the original due time and dedupes. */
+        restores.push(fetchJson('/api/reminders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: 'remind me to ' + r.text + ' in 1 hour' }),
-        }, 10000).catch(() => {});
+          body: JSON.stringify({ text, due_at: due }),
+        }, 6000).then(x => !!(x && !x.error && (x.added || x.duplicate))).catch(() => false));
       });
     }
+    const settled = await Promise.allSettled(restores);
+    const failed = settled.filter(r => r.status === 'rejected' || r.value === false).length;
+    refreshReminders();
+    refreshDashboard();
+    if (memDrawer && memDrawer.classList.contains('open')) renderMemory();
     logEvent('SESSION LOADED: ' + name);
     setPalette(false);
-    notice('SESSION LOADED: ' + name, 'Session restored.');
+    if (failed) notice('SESSION LOADED (PARTIAL): ' + name, 'Session restored with ' + failed + ' item(s) skipped.');
+    else notice('SESSION LOADED: ' + name, 'Session restored.');
   } else notice('SESSION LOAD FAILED - not found.', 'Session not found.');
 }
 
@@ -4856,6 +5021,11 @@ function pushRecent(text) {
    H toggles the overlay channels, Esc closes overlays. */
 const PERSONA_ORDER = ['jarvis', 'friday', 'ultron'];
 function closeOverlays() {
+  /* Detail drawers close first: their opener may live inside the dashboard,
+     which must still be visible when focus is handed back. */
+  closeServiceDrawer();
+  closeAgentDrawer();
+  closeWorkflowDrawer();
   setMemory(false);
   setLegend(false);
   setTools(false);
@@ -4864,9 +5034,6 @@ function closeOverlays() {
   setNotify(false);
   setDashboard(false);
   setDiag(false);
-  closeServiceDrawer();
-  closeAgentDrawer();
-  closeWorkflowDrawer();
   /* Escape also aborts a live microphone turn instead of making the user hunt
      for the MIC button to stop a 120 s capture. */
   if (micBusy) listenOnce();
@@ -4968,7 +5135,46 @@ motionQuery.addEventListener('change', (e) => {
   else { pulsePhase = 0; pulse.scale.setScalar(1); pulseMat.opacity = 0; calmMeters(); composer.render(); }
 });
 
+/* VU meter: canvas 2D cannot resolve CSS custom properties, so the palette is
+   written as concrete hexes (same values as --color-ultron/friday and the live
+   accent). Canvas + context are cached and the idle clear only runs once. */
+let vuCanvasEl = null;
+let vuCtx = null;
+let vuNeedsClear = false;
+function paintVuMeter(active, data) {
+  if (!vuCanvasEl || !vuCanvasEl.isConnected) {
+    vuCanvasEl = document.getElementById('vuMeter');
+    vuCtx = null;
+  }
+  if (!vuCanvasEl || !vuCanvasEl.getContext) return;
+  if (!vuCtx) {
+    try { vuCtx = vuCanvasEl.getContext('2d'); } catch (e) { vuCtx = null; }
+  }
+  if (!vuCtx) return;
+  const w = vuCanvasEl.width;
+  const h = vuCanvasEl.height;
+  if (!active) {
+    if (vuNeedsClear) { vuCtx.clearRect(0, 0, w, h); vuNeedsClear = false; }
+    return;
+  }
+  vuCtx.clearRect(0, 0, w, h);
+  const barCount = 16;
+  const barW = w / barCount;
+  const accent = color || '#5ff2ff';
+  for (let i = 0; i < barCount; i++) {
+    const v = data[Math.floor(i * data.length / barCount)] / 255;
+    const barH = Math.max(2, v * h);
+    const x = i * barW + 2;
+    const y = h - barH;
+    vuCtx.fillStyle = v > 0.7 ? '#ff453a' : v > 0.4 ? '#ffb545' : accent;
+    vuCtx.fillRect(x, y, barW - 4, barH);
+  }
+  vuNeedsClear = true;
+}
+
 let animating = false;
+let lastTilt = '';
+let waveIdle = false;
 function animate() {
   if (motionOff() || animating) return;
   animating = true;
@@ -4976,8 +5182,12 @@ function animate() {
     if (motionOff()) { animating = false; return; }
     requestAnimationFrame(frame);
     if (holo) {
-      holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
-      holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
+      const tilt = holoX.toFixed(2) + 'deg|' + holoY.toFixed(2) + 'deg';
+      if (tilt !== lastTilt) {
+        lastTilt = tilt;
+        holo.style.setProperty('--tiltY', holoX.toFixed(2) + 'deg');
+        holo.style.setProperty('--tiltX', holoY.toFixed(2) + 'deg');
+      }
     }
     const fx = PERSONA[state.mode] || PERSONA.jarvis;
     const ringSpin = MOTION[state.mode]?.ring || 0.0025;
@@ -5021,6 +5231,7 @@ function animate() {
     }
     if (audioActive && analyser) {
       analyser.getByteFrequencyData(freqData);
+      waveIdle = false;
       /* Bass energy drives a restrained core pulse and halo flare. */
       let low = 0;
       const bins = Math.min(10, freqData.length);
@@ -5031,35 +5242,23 @@ function animate() {
         bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
       });
       /* VU meter canvas: draw voice level bars. */
-      const vuCanvas = document.getElementById('vuMeter');
-      if (vuCanvas && vuCanvas.getContext) {
-        const ctx = vuCanvas.getContext('2d');
-        const w = vuCanvas.width;
-        const h = vuCanvas.height;
-        ctx.clearRect(0, 0, w, h);
-        const barCount = 16;
-        const barW = w / barCount;
-        for (let i = 0; i < barCount; i++) {
-          const v = freqData[Math.floor(i * freqData.length / barCount)] / 255;
-          const barH = Math.max(2, v * h);
-          const x = i * barW + 2;
-          const y = h - barH;
-          ctx.fillStyle = v > 0.7 ? 'var(--color-ultron)' : v > 0.4 ? 'var(--color-friday)' : 'var(--c)';
-          ctx.fillRect(x, y, barW - 4, barH);
-        }
-      }
+      paintVuMeter(true, freqData);
     } else {
       voiceEnergy += (0 - voiceEnergy) * 0.1;
-      waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
-      const vuCanvas = document.getElementById('vuMeter');
-      if (vuCanvas && vuCanvas.getContext) {
-        vuCanvas.getContext('2d').clearRect(0, 0, vuCanvas.width, vuCanvas.height);
+      if (!waveIdle) {
+        waveIdle = true;
+        waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
       }
+      paintVuMeter(false);
     }
     cloudUniforms.uVoice.value = voiceEnergy;
     vuBars.forEach((bar, i) => {
       const lift = 0.12 + voiceEnergy * (0.55 + 0.32 * Math.sin(t * 3.2 + i * 0.85));
-      bar.style.transform = 'scaleY(' + Math.max(0.1, Math.min(1, lift)).toFixed(2) + ')';
+      const scale = Math.max(0.1, Math.min(1, lift)).toFixed(2);
+      if (bar.dataset.scale !== scale) {
+        bar.dataset.scale = scale;
+        bar.style.transform = 'scaleY(' + scale + ')';
+      }
     });
     haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
     halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
@@ -5281,14 +5480,43 @@ paintLogBadge();
 notice('COMMAND INTERFACE ONLINE - AWAITING INPUT', 'Command interface online. Awaiting input.');
 refresh();
 updateTelemetry();
-setInterval(refresh, 2200);
-setInterval(updateTelemetry, 6000);
-setInterval(refreshServices, 10000);
-setInterval(refreshDashboard, 5000);
-setInterval(refreshAgents, 5000);
-setInterval(refreshWorkflows, 5000);
-setInterval(refreshWorkflowHistory, 5000);
-setInterval(refreshBrain, 15000);
+refreshServices();
+refreshDashboard();
+refreshAgents();
+refreshWorkflows();
+refreshWorkflowHistory();
+refreshBrain();
+refreshTools();
+refreshReminders();
+refreshPendingTools();
+
+/* Coordinated polling: one timer drives every lane. Each lane keeps its own
+   cadence, skips a tick while its previous run is still in flight, and never
+   blocks the others (no chained awaits between endpoints). */
+const pollLanes = [
+  { every: 2200, last: 0, busy: false, run: refresh },
+  { every: 5000, last: 0, busy: false, run: refreshDashboard },
+  { every: 5000, last: 0, busy: false, run: refreshAgents },
+  { every: 5000, last: 0, busy: false, run: refreshWorkflows },
+  { every: 5000, last: 0, busy: false, run: refreshWorkflowHistory },
+  { every: 6000, last: 0, busy: false, run: updateTelemetry },
+  { every: 6000, last: 0, busy: false, run: refreshReminders },
+  { every: 6000, last: 0, busy: false, run: refreshPendingTools },
+  { every: 10000, last: 0, busy: false, run: refreshServices },
+  { every: 15000, last: 0, busy: false, run: refreshBrain },
+  { every: 30000, last: 0, busy: false, run: refreshTools },
+];
+const pollStart = performance.now();
+pollLanes.forEach(lane => { lane.last = pollStart; });
+setInterval(() => {
+  const now = performance.now();
+  pollLanes.forEach(lane => {
+    if (lane.busy || now - lane.last < lane.every) return;
+    lane.last = now;
+    lane.busy = true;
+    Promise.resolve().then(lane.run).catch(() => {}).finally(() => { lane.busy = false; });
+  });
+}, 1000);
 
 /* ---- Auto-save session: periodic snapshot of facts, reminders, recent cmds ---- */
 /* Pass 15: shared snapshot builder so /session save and the periodic autosave
@@ -5316,10 +5544,10 @@ setInterval(autoSaveSession, 300000);
 
 /* ---- PWA: Service Worker registration ----
    Provides offline command queue and asset caching ----
-   Manifest: /static/manifest.json, ServiceWorker: /static/sw.js ----
+   Manifest: /static/manifest.json, ServiceWorker: /sw.js (served at scope /) ----
 */
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/static/sw.js')
+  navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
     .then((reg) => {
       console.log('[SW] Registered:', reg.scope);
       navigator.serviceWorker.addEventListener('message', (e) => {

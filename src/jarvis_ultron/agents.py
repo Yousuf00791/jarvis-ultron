@@ -539,19 +539,19 @@ class Orchestrator:
                 for t in hist if t["status"] == "pending"]
 
     def approve_tool(self, pending_id: str) -> bool:
-        """Approve a pending tool by id."""
+        """Approve a pending tool by id. Only entries still awaiting a decision match."""
         for hist in self._pending_tools.values():
             for t in hist:
-                if t["id"] == pending_id:
+                if t["id"] == pending_id and t["status"] == "pending":
                     t["status"] = "approved"
                     return True
         return False
 
     def deny_tool(self, pending_id: str) -> bool:
-        """Deny a pending tool by id."""
+        """Deny a pending tool by id. Only entries still awaiting a decision match."""
         for hist in self._pending_tools.values():
             for t in hist:
-                if t["id"] == pending_id:
+                if t["id"] == pending_id and t["status"] == "pending":
                     t["status"] = "denied"
                     return True
         return False

@@ -507,6 +507,16 @@ class MemoryStore:
         self._conn.commit()
         return bool(new_active)
 
+    def set_api_key_active(self, key_id: int, active: bool) -> bool | None:
+        """Set API key active state explicitly. Returns the new state, or None if not found."""
+        cur = self._conn.execute("SELECT id FROM api_keys WHERE id = ?", (key_id,))
+        if cur.fetchone() is None:
+            return None
+        value = 1 if active else 0
+        self._conn.execute("UPDATE api_keys SET active = ? WHERE id = ?", (value, key_id))
+        self._conn.commit()
+        return bool(value)
+
     def get_api_key_by_id(self, key_id: int) -> dict | None:
         """Look up an API key by its integer id."""
         cur = self._conn.execute(

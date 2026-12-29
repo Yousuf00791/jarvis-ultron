@@ -678,7 +678,7 @@ class Assistant:
     def toggle_api_key(self, key_id: int) -> dict:
         """Enable/disable an API key."""
         new_active = self.memory.toggle_api_key(key_id)
-        if new_active is False:
+        if new_active is None:
             return {"error": "api key not found"}, 404
         return {"active": new_active, "id": key_id}
 

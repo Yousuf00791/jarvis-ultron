@@ -1,10 +1,18 @@
 // JARVIS-Ultron Service Worker
-// Provides offline command queue and asset caching for mobile PWA
-const CACHE_NAME = 'jarvis-ultron-v1';
+// Scope: / (served from /sw.js so it can control the page and static assets).
+// Strategy:
+//   - /api/*            : never intercepted. Live state stays live; a dead
+//                         backend surfaces as a real network error so the HUD
+//                         shows LINK LOST instead of stale cached telemetry.
+//   - navigations       : network-first, cached shell "/" as the offline fallback.
+//   - /static/* assets  : cache-first, refreshed from network on a miss/update.
+//   - offline commands  : queued in IndexedDB and replayed when back online.
+const CACHE_NAME = 'jarvis-ultron-v2';
+const LEGACY_CACHES = ['jarvis-ultron-v1', 'jarvis-ultron-api-v1'];
 const OFFLINE_URL = '/';
-const API_CACHE_NAME = 'jarvis-ultron-api-v1';
 
-// Assets to cache on install
+// Assets to precache on install (each is best-effort: one miss must not
+// abort the whole install and leave the app without a worker).
 const PRECACHE_URLS = [
   '/',
   '/static/app.css',
@@ -14,7 +22,9 @@ const PRECACHE_URLS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => Promise.all(
+        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => null))
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -23,104 +33,188 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME && key !== API_CACHE_NAME)
+        keys.filter((key) => key !== CACHE_NAME &&
+          (LEGACY_CACHES.includes(key) || key.startsWith('jarvis-ultron')))
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
 });
 
-// Serve cached assets, fall back to network
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+function isCacheable(response) {
+  return response && response.ok && response.status === 200 && response.type === 'basic';
+}
 
-  // Cache API responses (GET only)
-  if (url.pathname.startsWith('/api/') && event.request.method === 'GET') {
-    event.respondWith(
-      caches.open(API_CACHE_NAME)
-        .then((cache) => cache.match(event.request))
-        .then((cached) => {
-          if (cached) return cached;
-          return fetch(event.request)
-            .then((response) => {
-              if (response.ok) {
-                cache.put(event.request, response.clone());
-              }
-              return response;
-            })
-            .catch(() => new Response(JSON.stringify({ error: 'offline' }), {
-              status: 503,
-              headers: { 'Content-Type': 'application/json' }
-            }));
-        })
-    );
-    return;
-  }
+// Network-first for navigations: always try to get the freshest HUD shell.
+function handleNavigate(request) {
+  return fetch(request)
+    .then((response) => {
+      if (isCacheable(response)) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(OFFLINE_URL, copy)).catch(() => {});
+      }
+      return response;
+    })
+    .catch(() => caches.match(OFFLINE_URL).then((cached) => cached || new Response(
+      '<!doctype html><meta charset="utf-8"><title>JARVIS-Ultron offline</title>' +
+      '<body style="background:#05080f;color:#5ff2ff;font:14px monospace;padding:24px">' +
+      'JARVIS-Ultron is offline. Reconnect to resume the live HUD.</body>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    )));
+}
 
-  // For navigation requests, serve cached page or offline fallback
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      caches.match(event.request)
-        .then((cached) => cached || caches.match(OFFLINE_URL))
-        .catch(() => caches.match(OFFLINE_URL))
-    );
-    return;
-  }
-
-  // For other requests, try cache then network
-  event.respondWith(
-    caches.match(event.request)
-      .then((cached) => cached || fetch(event.request))
-  );
-});
-
-// Queue commands when offline and replay when back online
-const commandQueue = [];
-
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'QUEUE_COMMAND') {
-    commandQueue.push({
-      text: event.data.text,
-      timestamp: event.data.timestamp,
-      url: event.data.url || '/api/chat',
-    });
-    // Persist in IndexedDB-like storage (simple array for now)
-    console.log('[SW] Command queued:', event.data.text);
-  }
-
-  if (event.data && event.data.type === 'FLUSH_QUEUE') {
-    const queue = commandQueue.splice(0);
-    queue.forEach((cmd) => {
-      fetch(cmd.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cmd.text }),
-      }).catch((err) => {
-        console.error('[SW] Failed to replay command:', cmd.text, err);
-        commandQueue.unshift(cmd); // Put back at front
-      });
-    });
-  }
-});
-
-// Listen for online event to flush queue
-if (typeof self.addEventListener === 'function') {
-  self.addEventListener('online', () => {
-    const queue = commandQueue.splice(0);
-    queue.forEach((cmd) => {
-      fetch(cmd.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cmd.text }),
-      }).catch((err) => {
-        console.error('[SW] Failed to replay command:', cmd.text, err);
-        commandQueue.unshift(cmd);
-      });
-    });
-    self.clients.matchAll().then((clients) => {
-      clients.forEach((client) => {
-        client.postMessage({ type: 'QUEUE_FLUSHED', count: queue.length });
-      });
+// Cache-first for static assets, with a network refresh and cache fill.
+function handleStatic(request) {
+  return caches.match(request).then((cached) => {
+    if (cached) return cached;
+    return fetch(request).then((response) => {
+      if (isCacheable(response)) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+      }
+      return response;
     });
   });
 }
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  let url;
+  try { url = new URL(request.url); } catch (e) { return; }
+  if (url.origin !== self.location.origin) return;
+  // The API is never cached or intercepted: live state must stay live.
+  if (url.pathname.startsWith('/api/')) return;
+  // Never intercept the worker script itself.
+  if (url.pathname === '/sw.js' || url.pathname === '/static/sw.js') return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(handleNavigate(request));
+    return;
+  }
+  if (url.pathname.startsWith('/static/')) {
+    event.respondWith(handleStatic(request));
+    return;
+  }
+  // Anything else same-origin: network first, cache as fallback.
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (isCacheable(response)) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
+  );
+});
+
+/* ---- Offline command queue (persisted in IndexedDB) ---- */
+const QUEUE_DB = 'jarvis-ultron-queue';
+const QUEUE_STORE = 'commands';
+let memoryQueue = [];
+let queueSeq = 0;
+
+function openQueueDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('no indexedDB')); return; }
+    const req = indexedDB.open(QUEUE_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+        db.createObjectStore(QUEUE_STORE, { keyPath: 'id', autoIncrement: true });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function withStore(mode, fn) {
+  return openQueueDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, mode);
+    const store = tx.objectStore(QUEUE_STORE);
+    let result;
+    try { result = fn(store); } catch (e) { db.close(); reject(e); return; }
+    tx.oncomplete = () => { db.close(); resolve(result && result.__req ? result.__req.result : result); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('aborted')); };
+  }));
+}
+
+function enqueueCommand(cmd) {
+  const entry = {
+    text: String(cmd.text || ''),
+    timestamp: cmd.timestamp || Date.now(),
+    url: cmd.url || '/api/chat',
+  };
+  return withStore('readwrite', (store) => ({ __req: store.add(entry) }))
+    .catch(() => {
+      memoryQueue.push({ id: 'mem-' + (++queueSeq), ...entry });
+    });
+}
+
+function readQueue() {
+  return withStore('readonly', (store) => ({ __req: store.getAll() }))
+    .catch(() => memoryQueue.slice());
+}
+
+function removeQueued(id) {
+  return withStore('readwrite', (store) => { store.delete(id); return null; })
+    .catch(() => { memoryQueue = memoryQueue.filter((c) => c.id !== id); });
+}
+
+let flushing = false;
+
+// Replay queued commands in order. A command is removed only after the server
+// accepts it, so a mid-flush disconnect keeps the rest for the next attempt.
+function flushQueue() {
+  if (flushing) return Promise.resolve(0);
+  flushing = true;
+  let flushed = 0;
+  return readQueue().then((queue) => {
+    if (!queue || !queue.length) return 0;
+    const ordered = queue.slice().sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    return ordered.reduce((chain, cmd) => chain.then(() =>
+      fetch(cmd.url || '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cmd.text }),
+      }).then((res) => {
+        if (!res.ok) return null;
+        flushed += 1;
+        return removeQueued(cmd.id);
+      }).catch(() => null)
+    ), Promise.resolve());
+  }).then(() => {
+    flushing = false;
+    return flushed;
+  }).catch(() => {
+    flushing = false;
+    return flushed;
+  });
+}
+
+function notifyClients(count) {
+  if (!count || !self.clients || typeof self.clients.matchAll !== 'function') return Promise.resolve();
+  return self.clients.matchAll({ includeUncontrolled: false, type: 'window' }).then((clients) => {
+    clients.forEach((client) => client.postMessage({ type: 'QUEUE_FLUSHED', count }));
+  }).catch(() => {});
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'QUEUE_COMMAND') {
+    event.waitUntil(enqueueCommand(data).catch(() => {}));
+    return;
+  }
+  if (data.type === 'FLUSH_QUEUE') {
+    event.waitUntil(flushQueue().then((count) => notifyClients(count)));
+  }
+});
+
+// Back online: replay anything queued while offline.
+self.addEventListener('online', () => {
+  flushQueue().then((count) => notifyClients(count));
+});
