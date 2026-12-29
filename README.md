@@ -43,7 +43,9 @@ Sandboxed workspace file tools (list/read/search/write) + gated `run_command`, s
 search (`--embed hash|ollama`, auto re-index on model change), scheduled jobs (`--job Name:30:query`,
 checked by the listen loop/REPL), HUD chat + `/api/trigger` webhook + `/api/reminders`,
 browser screenshots, presets (`--preset morning-digest|deep-research|code-assistant|scheduled-monitor`),
-optional external OpenJarvis delegation (`--openjarvis-query` with `OPENJARVIS_COMMAND`), address
+optional external OpenJarvis delegation (`--openjarvis-query` with `OPENJARVIS_COMMAND`),
+OpenCode CLI delegation (`--opencode-query`, gated `ask_opencode` tool) and OmniRoute brain
+(`--brain omniroute`) sharing one local router, address
 learning (*"call me Alex"*), and a built-in eval harness (`--eval`, 10/10).
 
 **Voice:** faster-whisper mic loop, `--barge-in` (mic interrupts speech), wake-word detectors
@@ -73,6 +75,33 @@ uv run jarvis-ultron --openjarvis-query "what is 2 times 2?"
 ```
 Expect the upstream banner + answer, plus a harmless `openjarvis_rust` rate-limiter warning
 (the optional Rust bridge isn't installed). Native `--preset` commands need no external install.
+
+**OpenCode + OmniRoute (live-verified):** OmniRoute is a local OpenAI-compatible router
+(`http://127.0.0.1:20128/v1`) and OpenCode is configured with it as its `omniroute` provider
+(`~/.config/opencode/opencode.json`). jarvis-ultron connects to both sides:
+- **Brain:** `--brain omniroute` (or `JARVIS_BRAIN=omniroute`) sends chat to OmniRoute
+  (`OMNIROUTE_BASE_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL`, default
+  `kiro/claude-sonnet-4.5`; falls back to mock when the router is down).
+- **Delegation:** `--opencode-query "..."` (and the approval-gated `ask_opencode` tool) runs
+  the local OpenCode CLI with `--standalone`, routing through `OPENCODE_MODEL`
+  (e.g. `omniroute/kiro/claude-sonnet-4.5`; empty uses OpenCode's configured default).
+  Executable lookup: `OPENCODE_COMMAND` > `OPENCODE_PATH` > `~/.opencode/bin/opencode.exe`
+  > PATH > Rune desktop's bundled `opencode-cli.exe`.
+- **HUD:** an `omniroute` service card polls the router's HTTP endpoint, so the HUD shows
+  whether OmniRoute is up and can start/stop it (`OMNIROUTE_HOME`, default
+  `~/.omniroute`, plus a Node >= 22.22 runtime; a portable Node under
+  `~/.omniroute/runtime/node24/` is detected automatically).
+
+Start OmniRoute's dev server (needs Node >= 22.22; loopback only):
+```powershell
+cd $env:USERPROFILE\.omniroute
+$env:PORT="20128"; $env:HOST="127.0.0.1"
+node scripts/dev/run-next.mjs dev        # or your portable node.exe path
+```
+```powershell
+uv run jarvis-ultron --brain omniroute --once "hello"
+uv run jarvis-ultron --opencode-query "Reply with exactly: OK"
+```
 
 MCP servers: `--mcp-config servers.json` where the file is `[{"name":"fs","command":["npx","-y","@modelcontextprotocol/server-filesystem","C:\\path"]}]`.
 Android: install platform-tools, connect device with USB debugging, or set `--adb-path`.
@@ -136,6 +165,7 @@ you> /mode jarvis
 | `mock` (default) | Deterministic offline replies — proves the pipeline with no setup | — |
 | `ollama` | Local model via Ollama HTTP API (`think` disabled for latency — qwen3.5 thinking tokens otherwise take ~60s+/reply on CPU) | `OLLAMA_MODEL` (default `qwen3.5:2b`), `OLLAMA_BASE` |
 | `openrouter` | OpenRouter chat API (free `:free` models work) | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
+| `omniroute` | Local OmniRoute router (OpenAI-compatible, shared with OpenCode) | `OMNIROUTE_BASE_URL` (default `http://127.0.0.1:20128/v1`), `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL` (default `kiro/claude-sonnet-4.5`) |
 
 Copy `.env.example` values into your environment — **never commit keys**.
 The scaffold has no dotenv loader; set env vars in your shell, e.g.:
@@ -179,7 +209,7 @@ python -m unittest discover -s tests -v
 src/jarvis_ultron/
   modes.py    # Persona definitions (JARVIS/FRIDAY/ULTRON), wake-word parsing
   router.py   # Instant local intents: time, calc, memory, switch, jokes, help
-  brain.py    # Brain protocol: Mock / Ollama / OpenRouter (all mock-fallback)
+  brain.py    # Brain protocol: Mock / Ollama / OpenRouter / OmniRoute (all mock-fallback)
   memory.py   # SQLite facts + conversation log
   tools.py    # safe_calc (AST), time/date, approval-gated stubs
   voice.py    # PrintTTS / Pyttsx3TTS, TextSTT, FasterWhisperSTT

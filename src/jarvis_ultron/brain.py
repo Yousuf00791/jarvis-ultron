@@ -1,9 +1,10 @@
 """Brain backends for jarvis-ultron.
 
-Supports three backends:
+Supports four backends:
 - MockBrain: deterministic offline fallback (default)
 - OllamaBrain: local Ollama instance with streaming support
 - OpenRouterBrain: OpenRouter cloud API
+- OmniRouteBrain: local OmniRoute router (OpenAI-compatible gateway used by OpenCode)
 
 V19 Phase 3 additions:
 - Streaming SSE support for Ollama (real-time token delivery)
@@ -290,10 +291,104 @@ class OpenRouterBrain:
             return []
 
 
+class OmniRouteBrain:
+    """Local OmniRoute router backend (OpenAI-compatible API).
+
+    OmniRoute runs at http://127.0.0.1:20128/v1 by default and exposes a
+    large routed model catalog (``/models``) plus ``/chat/completions``.
+    OpenCode uses the same endpoint, so jarvis-ultron and OpenCode share
+    one provider gateway. Falls back to MockBrain when OmniRoute is down.
+    """
+
+    def __init__(self, base: str = "http://127.0.0.1:20128/v1",
+                 model: str = "kiro/claude-sonnet-4.5", api_key: str = "",
+                 fallback: Brain | None = None):
+        base = (base or "http://127.0.0.1:20128/v1").rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+        self.base = base
+        self.model = model or "auto"
+        self.api_key = api_key or ""
+        self.fallback = fallback or MockBrain()
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
+    @staticmethod
+    def _content_text(content) -> str:
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = []
+            for part in content:
+                if isinstance(part, dict):
+                    parts.append(str(part.get("text") or part.get("content") or ""))
+                elif part:
+                    parts.append(str(part))
+            return "".join(parts)
+        return ""
+
+    def complete(self, system: str, user: str, mode: Mode) -> str:
+        try:
+            data = _post_json(
+                f"{self.base}/chat/completions",
+                {
+                    "model": self.model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "stream": False,
+                },
+                headers=self._headers(),
+                timeout=600,
+            )
+            choices = data.get("choices") or []
+            if choices:
+                text = self._content_text((choices[0].get("message") or {}).get("content"))
+                if text:
+                    return text
+            return self.fallback.complete(system, user, mode)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return self.fallback.complete(system, user, mode) + f" [OmniRoute unreachable: {e}]"
+
+    def health(self) -> dict:
+        try:
+            data = _get_json(f"{self.base}/models", headers=self._headers(), timeout=15)
+            models = [m.get("id", "") for m in (data.get("data") or [])]
+            return {
+                "backend": "omniroute",
+                "online": True,
+                "base": self.base,
+                "current_model": self.model,
+                "models": models,
+                "model_available": self.model in models,
+            }
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return {
+                "backend": "omniroute",
+                "online": False,
+                "base": self.base,
+                "current_model": self.model,
+                "models": [],
+                "model_available": False,
+                "error": str(e),
+            }
+
+    def list_models(self) -> list[str]:
+        try:
+            data = _get_json(f"{self.base}/models", headers=self._headers(), timeout=15)
+            return [m.get("id", "") for m in (data.get("data") or [])]
+        except (urllib.error.URLError, OSError, ValueError):
+            return []
+
+
 def get_brain(settings: Settings) -> Brain:
     name = (settings.brain or "mock").lower()
     if name == "ollama":
         return OllamaBrain(settings.ollama_base, settings.ollama_model)
     if name == "openrouter":
         return OpenRouterBrain(settings.openrouter_api_key, settings.openrouter_model)
+    if name == "omniroute":
+        return OmniRouteBrain(settings.omniroute_base, settings.omniroute_model, settings.omniroute_api_key)
     return MockBrain()

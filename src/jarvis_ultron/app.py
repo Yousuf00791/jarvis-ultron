@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import glob
+import os
+import shutil
+import subprocess
 import threading
 import time
+from urllib.parse import urlparse
 
 from .actions import ToolContext, ToolRegistry, build_registry, gate_allows
 from .embeddings import get_embedder
@@ -397,9 +402,76 @@ class Assistant:
                 enabled=True,
                 auto_restart=False,
             ),
+            self._omniroute_service_spec(),
         ]
         for spec in services:
             self.service_registry.register(spec)
+
+    @staticmethod
+    def _node_version_ok(exe: str) -> bool:
+        """True when ``exe`` is a Node runtime accepted by OmniRoute."""
+        try:
+            out = subprocess.run([exe, "-v"], capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            return False
+        parts = out.lstrip("v").split(".")
+        try:
+            major, minor, patch = int(parts[0]), int(parts[1]), int(parts[2])
+        except (ValueError, IndexError):
+            return False
+        return (major == 22 and (minor, patch) >= (22, 2)) or major >= 24
+
+    def _find_omniroute_node(self, home: str) -> str:
+        """Prefer a portable Node 24 bundled under ~/.omniroute/runtime, then PATH."""
+        patterns = [
+            os.path.join(home, "runtime", "node24", "*", "node.exe"),
+            os.path.join(home, "runtime", "node24", "*", "bin", "node"),
+        ]
+        for pat in patterns:
+            for cand in sorted(glob.glob(pat), reverse=True):
+                if self._node_version_ok(cand):
+                    return cand
+        for name in ("node", "node.exe"):
+            found = shutil.which(name)
+            if found and self._node_version_ok(found):
+                return found
+        return ""
+
+    def _omniroute_service_spec(self) -> ServiceSpec:
+        """HUD service card for the local OmniRoute router shared with OpenCode."""
+        base = (getattr(self.settings, "omniroute_base", "") or "http://127.0.0.1:20128/v1").rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+        health_url = os.environ.get("OMNIROUTE_HEALTH_URL", "").strip() or f"{base}/models"
+        command = os.environ.get("OMNIROUTE_START_COMMAND", "").strip()
+        if not command:
+            home = os.environ.get("OMNIROUTE_HOME", "").strip() or os.path.join(
+                os.path.expanduser("~"), ".omniroute"
+            )
+            if os.path.exists(os.path.join(home, "scripts", "dev", "run-next.mjs")):
+                node = self._find_omniroute_node(home)
+                if node:
+                    port = urlparse(base).port or 20128
+                    if os.name == "nt":
+                        command = (
+                            f'cd /d "{home}" && set PORT={port}&& set HOST=127.0.0.1&& '
+                            f'"{node}" scripts\\dev\\run-next.mjs dev'
+                        )
+                    else:
+                        command = (
+                            f'cd "{home}" && PORT={port} HOST=127.0.0.1 '
+                            f'"{node}" scripts/dev/run-next.mjs dev'
+                        )
+        return ServiceSpec(
+            name="omniroute",
+            command=command,
+            interval=15,
+            risk="safe",
+            description="OmniRoute local AI router (OpenAI-compatible gateway shared with OpenCode)",
+            enabled=True,
+            auto_restart=False,
+            health_url=health_url,
+        )
 
     def list_services(self) -> list[dict]:
         """List all registered services with their current health status."""

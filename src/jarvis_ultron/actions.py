@@ -399,6 +399,16 @@ def _run_command(ctx: ToolContext, argv: list) -> str:
     return (out[:3000] or "(no output)") + ("" if proc.returncode == 0 else f"\n[exit {proc.returncode}]")
 
 
+def _ask_opencode(ctx: ToolContext, query: str, model: str = "") -> str:
+    from .presets import OpenCodeAdapter
+
+    chosen = model or getattr(getattr(ctx, "settings", None), "opencode_model", "") or None
+    try:
+        return OpenCodeAdapter(model=chosen).ask(query)
+    except Exception as e:
+        return f"OpenCode unavailable: {e}"
+
+
 def _memory_search(ctx: ToolContext, query: str) -> str:
     mem = ctx.memory
     if mem is None:
@@ -429,6 +439,8 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
     reg.register("browser_fill", "confirm", lambda selector, text: _get_browser_session(ctx).fill(selector, text), "Fill a form field in the browser")
     reg.register("browser_snapshot", "safe", lambda: _get_browser_session(ctx).content(), "Read the current page markup")
     reg.register("code_assistant", "safe", lambda: _code_assistant(ctx), "Suggest code for the current clipboard context")
+    reg.register("ask_opencode", "confirm", lambda query, model="": _ask_opencode(ctx, query, model),
+                 "Delegate a coding task to the local OpenCode CLI (routes via OmniRoute)")
     reg.register("web_search", "safe",
                  lambda query: _fmt_search(web_search_fn(query, opener=opener)), "Search the web and return result links")
     reg.register("weather", "safe", lambda city="": weather_fn(city, opener=opener), "Current weather for a city")

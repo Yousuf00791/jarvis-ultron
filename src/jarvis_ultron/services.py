@@ -7,9 +7,12 @@ and act on running systems.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -25,6 +28,7 @@ class ServiceSpec:
     description: str = ""
     enabled: bool = True
     auto_restart: bool = False        # auto-restart if health check fails
+    health_url: str = ""              # optional HTTP health endpoint (e.g. OmniRoute /v1/models)
 
     # Runtime state (updated by poller)
     status: str = "unknown"           # online | offline | starting | stopping | error
@@ -43,6 +47,7 @@ class ServiceSpec:
             "description": self.description,
             "enabled": self.enabled,
             "auto_restart": self.auto_restart,
+            "health_url": self.health_url,
             "status": self.status,
             "last_check": self.last_check,
             "last_output": self.last_output,
@@ -97,16 +102,20 @@ class ServiceRegistry:
                 return {"error": f"service not found: {name}"}
             if spec.status == "online":
                 return {"started": False, "name": name, "reason": "already running"}
+            if not (spec.command or "").strip():
+                return {"error": f"service {name!r} has no start command configured", "name": name}
 
             try:
                 spec.status = "starting"
                 spec.last_check = time.time()
+                # Output is not consumed anywhere; DEVNULL avoids the child
+                # blocking when a verbose service (e.g. a dev server) fills
+                # an unread pipe buffer.
                 proc = subprocess.Popen(
                     spec.command,
                     shell=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
                 spec.pid = proc.pid
                 self._processes[name] = proc
@@ -131,7 +140,16 @@ class ServiceRegistry:
                 return {"stopped": False, "name": name, "reason": "not running"}
 
             try:
-                proc.terminate()
+                if os.name == "nt":
+                    # Kill the whole tree (cmd.exe wrapper + spawned server).
+                    subprocess.run(
+                        ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=10,
+                    )
+                else:
+                    proc.terminate()
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
@@ -165,6 +183,30 @@ class ServiceRegistry:
                 return {"skipped": True, "name": name, "reason": "disabled"}
 
             spec.last_check = time.time()
+
+            # HTTP health check (external services such as OmniRoute): reachable
+            # with any non-5xx answer (401/403 still means the server is up).
+            if spec.health_url:
+                try:
+                    try:
+                        req = urllib.request.Request(spec.health_url, method="GET")
+                        with urllib.request.urlopen(req, timeout=2) as resp:  # noqa: S310 - user-configured health URL
+                            code = getattr(resp, "status", 200) or 200
+                    except urllib.error.HTTPError as e:
+                        code = e.code
+                    if code < 500:
+                        spec.status = "online"
+                        spec.error_message = None
+                        return {"status": "online", "name": name, "http_status": code}
+                    spec.status = "error"
+                    spec.error_message = f"health check returned HTTP {code}"
+                    return {"status": "error", "name": name, "http_status": code}
+                except (urllib.error.URLError, OSError, ValueError) as e:
+                    spec.status = "offline"
+                    spec.error_message = f"health check failed: {e}"
+                    if spec.auto_restart and self._processes.get(name) is None:
+                        return self.start(name)
+                    return {"status": "offline", "name": name, "error": spec.error_message}
 
             # A service is "online" if its process is still alive
             proc = self._processes.get(name)

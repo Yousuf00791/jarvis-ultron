@@ -14,7 +14,7 @@ from .voice import make_tts
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jarvis-ultron", description="JARVIS / FRIDAY / ULTRON modes assistant (scaffold)")
     p.add_argument("--mode", default="jarvis", choices=[m.value for m in Mode], help="starting persona")
-    p.add_argument("--brain", default=None, choices=["mock", "ollama", "openrouter"], help="brain provider (default: env JARVIS_BRAIN or mock)")
+    p.add_argument("--brain", default=None, choices=["mock", "ollama", "openrouter", "omniroute"], help="brain provider (default: env JARVIS_BRAIN or mock)")
     p.add_argument("--db", default=None, help="SQLite memory path")
     p.add_argument("--speak", action="store_true", help="use pyttsx3 TTS if installed (else prints)")
     p.add_argument("--tts", default=None, choices=["print", "pyttsx3", "kokoro", "piper"], help="TTS engine (default: pyttsx3 if --speak/--listen else print)")
@@ -32,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", default=None, choices=["morning-digest", "deep-research", "code-assistant", "scheduled-monitor"], help="run a preset and exit")
     p.add_argument("--preset-query", default="", help="query for --preset deep-research")
     p.add_argument("--openjarvis-query", default=None, help="ask an external OpenJarvis install (OPENJARVIS_COMMAND)")
+    p.add_argument("--opencode-query", default=None, help="delegate one prompt to the local OpenCode CLI (OPENCODE_PATH / OPENCODE_MODEL)")
+    p.add_argument("--opencode-model", default=None, help="override provider/model for --opencode-query (e.g. omniroute/kiro/claude-sonnet-4.5)")
     p.add_argument("--audio-file", default=None, help="transcribe a wav file through the listening pipeline and exit")
     p.add_argument("--allow-actions", action="store_true", help="permit stub side-effect tools (still stubs in scaffold)")
     p.add_argument("--once", default=None, help="handle one message and exit")
@@ -121,6 +123,17 @@ def main(argv=None) -> int:
             print(OpenJarvisAdapter().ask(args.openjarvis_query))
         except Exception as e:
             print(f"OpenJarvis unavailable: {e}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.opencode_query is not None:
+        from .presets import OpenCodeAdapter
+
+        try:
+            model = args.opencode_model or settings.opencode_model or None
+            print(OpenCodeAdapter(model=model).ask(args.opencode_query))
+        except Exception as e:
+            print(f"OpenCode unavailable: {e}", file=sys.stderr)
             return 2
         return 0
 
