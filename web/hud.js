@@ -479,6 +479,10 @@ let fpsLast = 0;
 const fpsEl = document.getElementById('fps');
 const clockEl = document.getElementById('clock');
 const clockDateEl = document.getElementById('clockDate');
+/* Pass 18: cinema slate readouts (decorative; the slate layer is aria-hidden). */
+const cineModeEl = document.getElementById('cineMode');
+const cineStateEl = document.getElementById('cineState');
+const cineTimeEl = document.getElementById('cineTime');
 const mTurns = document.getElementById('mTurns');
 const mLatency = document.getElementById('mLatency');
 const mUptime = document.getElementById('mUptime');
@@ -819,6 +823,7 @@ function setState(next) {
   activity = next;
   const pill = document.getElementById('statePill');
   if (pill) pill.textContent = next.toUpperCase();
+  if (cineStateEl) cineStateEl.textContent = next.toUpperCase();
   paintTitle();
   /* One polite channel: announce intent states only. Going back to idle is
      either self-evident or covered by the notice that caused it. */
@@ -1023,6 +1028,7 @@ function applyState(s) {
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
+  if (cineModeEl) cineModeEl.textContent = state.display;
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
   /* The idle suggestion cycles away from the persona the user is already in. */
@@ -3111,6 +3117,11 @@ keysBtn && (keysBtn.onclick = () => setLegend(!keysOverlay.classList.contains('o
 const keysClose = document.getElementById('keysClose');
 keysClose && (keysClose.onclick = () => setLegend(false));
 focusBtn && (focusBtn.onclick = () => setFocus(!document.body.classList.contains('focus-mode')));
+const cineBtn = document.getElementById('cineBtn');
+cineBtn && (cineBtn.onclick = () => {
+  const on = setCinema(!document.body.classList.contains('cinema'));
+  logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
+});
 
 /* ---- Dashboard toggle: the ops deck is a stage-level overlay ---- */
 const dashBtn = document.getElementById('dashBtn');
@@ -3686,6 +3697,7 @@ const COMMANDS = [
   { cmd: '/bind', desc: '/bind <key> <command or action>', tag: 'KEYS', args: true },
   { cmd: '/unbind', desc: '/unbind <key>', tag: 'KEYS', args: true },
   { cmd: '/crt', desc: 'toggle the CRT filter', tag: 'TOGGLE' },
+  { cmd: '/cinema', desc: 'toggle the cinema stage', tag: 'TOGGLE' },
   { cmd: '/voice', desc: '/voice [on|off] - voice stage or command line', tag: 'MODE', args: true },
   { cmd: '/audit', desc: 'export the audit log', tag: 'SAVE' },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
@@ -3933,6 +3945,12 @@ async function execSlash(raw) {
     toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
     return;
   }
+  if (name === '/cinema' || name === '/cine') {
+    const on = setCinema(!document.body.classList.contains('cinema'));
+    logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
+    toast('sys', on ? 'Cinema stage engaged' : 'Cinema stage released');
+    return;
+  }
   if (name === '/voice') {
     const want = (args[0] || '').toLowerCase();
     if (!want || want === 'toggle') { setVoiceOnly(!voiceOnly); return; }
@@ -4114,6 +4132,7 @@ const PALETTE_ACTIONS = [
   { id: 'focus', tag: 'FOCUS', title: 'Toggle focus mode', desc: 'dim everything but the core and the directive deck' },
   { id: 'voice', tag: 'MODE', title: 'Toggle voice-only mode', desc: 'voice stage with mic, caption and orb, or the full command line' },
   { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
+  { id: 'cinema', tag: 'CINE', title: 'Toggle cinema stage', desc: 'letterbox frame, live slate and volumetric stage light' },
   { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
   { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
   { id: 'audit', tag: 'SAVE', title: 'Export audit log', desc: 'download the assistant audit trail as a text file' },
@@ -4462,6 +4481,17 @@ function setCrt(on) {
   return enabled;
 }
 
+/* Pass 18: cinema stage. Root-level letterbox frame, live slate, light shafts
+   and the voice-reactive aperture; persisted like CRT. */
+function setCinema(on) {
+  const enabled = !!on;
+  document.body.classList.toggle('cinema', enabled);
+  const btn = document.getElementById('cineBtn');
+  if (btn) btn.setAttribute('aria-pressed', String(enabled));
+  savePrefs({ cinema: enabled });
+  return enabled;
+}
+
 function runPaletteAction(id) {
   if (!id) return;
   logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
@@ -4482,6 +4512,12 @@ function runPaletteAction(id) {
     const on = setCrt(!document.body.classList.contains('crt'));
     logEvent(on ? 'CRT ON' : 'CRT OFF', 'sys');
     toast('sys', on ? 'CRT filter enabled' : 'CRT filter disabled');
+    return;
+  }
+  if (id === 'cinema') {
+    const on = setCinema(!document.body.classList.contains('cinema'));
+    logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
+    toast('sys', on ? 'Cinema stage engaged' : 'Cinema stage released');
     return;
   }
   if (id === 'copy') { execSlash('/copy'); return; }
@@ -5078,6 +5114,9 @@ document.addEventListener('keydown', e => {
     setMemory(!memDrawer.classList.contains('open'));
   } else if (e.key === 'f' || e.key === 'F') {
     setFocus(!document.body.classList.contains('focus-mode'));
+  } else if (e.key === 'x' || e.key === 'X') {
+    const on = setCinema(!document.body.classList.contains('cinema'));
+    logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
   } else if (e.key === 't' || e.key === 'T') {
     setTools(!toolsDrawer.classList.contains('open'));
   } else if (e.key === 'l' || e.key === 'L') {
@@ -5348,6 +5387,10 @@ function applyPrefs() {
   document.body.classList.toggle('crt', !!p.crt);
   const cc = document.getElementById('chipCrt');
   if (cc) cc.setAttribute('aria-pressed', String(!!p.crt));
+  /* Pass 18: cinema stage persists across reloads like CRT. */
+  document.body.classList.toggle('cinema', !!p.cinema);
+  const cb = document.getElementById('cineBtn');
+  if (cb) cb.setAttribute('aria-pressed', String(!!p.cinema));
 }
 
 function ensureAudio() {
@@ -5451,7 +5494,9 @@ function uptimeText() {
 function updateClock() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
-  if (clockEl) clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  const stamp = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  if (clockEl) clockEl.textContent = stamp;
+  if (cineTimeEl) cineTimeEl.textContent = stamp;
   if (clockDateEl) {
     clockDateEl.textContent = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }).toUpperCase();
   }

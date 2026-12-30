@@ -192,6 +192,8 @@ _PAGE = """<!doctype html>
 <div class="vignette" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
 <div class="scanline" aria-hidden="true"></div>
+<div class="cine-atmo" aria-hidden="true"><i class="beam a"></i><i class="beam b"></i><span class="warp w1"></span><span class="warp w2"></span><span class="warp w3"></span></div>
+<div class="cine-layer" aria-hidden="true"><i class="cine-bar top"></i><i class="cine-bar bottom"></i><div class="cine-aperture"></div><b class="cine-tick tl"></b><b class="cine-tick tr"></b><b class="cine-tick bl"></b><b class="cine-tick br"></b><div class="cine-slate"><span class="cine-rec"><b></b>CINE</span><span id="cineMode">JARVIS</span><span id="cineState">IDLE</span><span id="cineTime">00:00:00</span></div></div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
@@ -356,6 +358,7 @@ _PAGE = """<!doctype html>
     <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="NOTIF">NOTIF</button>
     <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
     <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
+    <button type="button" class="head-btn" id="cineBtn" aria-pressed="false" title="Cinema stage (X)">CINE</button>
     <button type="button" class="head-btn" id="focusBtn" aria-pressed="false">FOCUS</button>
     <button type="button" class="head-btn" id="toolsBtn" aria-expanded="false" aria-controls="toolsDrawer">TOOLS</button>
     <button type="button" class="head-btn" id="logBtn" aria-expanded="false" aria-controls="logDrawer">LOGS<b class="log-badge" id="logBadge" hidden aria-hidden="true"></b></button>
@@ -516,6 +519,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>V</kbd></dt><dd>voice capture</dd></div>
     <div><dt><kbd>C</kbd></dt><dd>voice / command line</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
+    <div><dt><kbd>X</kbd></dt><dd>cinema stage</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>ops deck dashboard</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
