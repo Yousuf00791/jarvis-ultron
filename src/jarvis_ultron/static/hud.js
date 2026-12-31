@@ -2244,6 +2244,9 @@ async function updateTelemetry() {
     else if (Math.abs(memNow - memSeen) >= 4) { memSeen = memNow; logEvent('MEM ' + memNow + '%'); }
     if (mDisk) mDisk.style.width = Math.max(0, Math.min(100,
       (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100)) + '%';
+    /* Pass 19: mirror the same sample into the tactical load arcs. */
+    paintTacticalArcs(Number(d.cpu_percent) || 0, memNow,
+      (Number(d.disk_used_gb) / (Number(d.disk_total_gb) || 1)) * 100);
     /* Telemetry only paints itself; the other polls run in their own lanes. */
   } catch (e) { /* non-critical */ }
 }
@@ -3434,6 +3437,12 @@ function notify(text, kind) {
 function paintNotifyBadge() {
   const btn = document.getElementById('notifyBtn');
   if (!btn) return;
+  /* Pass 19 deep-review: the name is computed from the button's own content
+     (visible NOTIF + this sr-only count), not a static aria-label, so the
+     unread badge can never drift out of the accessible name (axe
+     label-content-name-mismatch). */
+  const sr = document.getElementById('notifySr');
+  if (sr) sr.textContent = notifySeen > 0 ? ' ' + notifySeen + ' unread' : '';
   const existing = btn.querySelector('.log-badge');
   if (notifySeen > 0) {
     if (!existing) {
@@ -3698,6 +3707,7 @@ const COMMANDS = [
   { cmd: '/unbind', desc: '/unbind <key>', tag: 'KEYS', args: true },
   { cmd: '/crt', desc: 'toggle the CRT filter', tag: 'TOGGLE' },
   { cmd: '/cinema', desc: 'toggle the cinema stage', tag: 'TOGGLE' },
+  { cmd: '/tactical', desc: '/tactical [on|off] — load arcs + reticle scan', tag: 'HUD' },
   { cmd: '/voice', desc: '/voice [on|off] - voice stage or command line', tag: 'MODE', args: true },
   { cmd: '/audit', desc: 'export the audit log', tag: 'SAVE' },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
@@ -3951,6 +3961,14 @@ async function execSlash(raw) {
     toast('sys', on ? 'Cinema stage engaged' : 'Cinema stage released');
     return;
   }
+  if (name === '/tactical' || name === '/tac' || name === '/grid') {
+    const want = (args[0] || '').toLowerCase();
+    const next = want === 'on' ? true : want === 'off' ? false : !document.body.classList.contains('tactical');
+    const on = setTactical(next);
+    logEvent(on ? 'TACTICAL ON' : 'TACTICAL OFF', 'sys');
+    toast('sys', on ? 'Tactical HUD engaged' : 'Tactical HUD released');
+    return;
+  }
   if (name === '/voice') {
     const want = (args[0] || '').toLowerCase();
     if (!want || want === 'toggle') { setVoiceOnly(!voiceOnly); return; }
@@ -4133,6 +4151,7 @@ const PALETTE_ACTIONS = [
   { id: 'voice', tag: 'MODE', title: 'Toggle voice-only mode', desc: 'voice stage with mic, caption and orb, or the full command line' },
   { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
   { id: 'cinema', tag: 'CINE', title: 'Toggle cinema stage', desc: 'letterbox frame, live slate and volumetric stage light' },
+  { id: 'tactical', tag: 'TAC', title: 'Toggle tactical HUD', desc: 'radial CPU, memory and disk load arcs with a live reticle scan' },
   { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
   { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
   { id: 'audit', tag: 'SAVE', title: 'Export audit log', desc: 'download the assistant audit trail as a text file' },
@@ -4492,6 +4511,39 @@ function setCinema(on) {
   return enabled;
 }
 
+/* Pass 19: tactical HUD stage. Radial CPU/MEM/DISK load arcs, precision
+   reticle and scanner sweep around the core; persisted like cinema. The
+   layer is decorative (aria-hidden) and CSS-guarded for paused motion. */
+let tacLoad = null;
+function paintTacticalArcs(cpu, mem, disk) {
+  const c = Math.max(0, Math.min(100, Number(cpu) || 0));
+  const m = Math.max(0, Math.min(100, Number(mem) || 0));
+  const k = Math.max(0, Math.min(100, Number(disk) || 0));
+  tacLoad = { cpu: c, mem: m, disk: k };
+  const paint = (arcId, txtId, pct) => {
+    const txt = document.getElementById(txtId);
+    if (txt) txt.textContent = Math.round(pct) + '%';
+    const arc = document.getElementById(arcId);
+    if (!arc) return;
+    const r = Number(arc.getAttribute('r')) || 100;
+    const len = 2 * Math.PI * r;
+    const next = (len * pct / 100).toFixed(2) + ' ' + len.toFixed(2);
+    if (arc.getAttribute('stroke-dasharray') !== next) arc.setAttribute('stroke-dasharray', next);
+    const level = pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : 'ok';
+    if (arc.dataset.level !== level) arc.dataset.level = level;
+  };
+  paint('tacArcCpu', 'tacCpu', c);
+  paint('tacArcMem', 'tacMem', m);
+  paint('tacArcDisk', 'tacDisk', k);
+}
+function setTactical(on) {
+  const enabled = !!on;
+  document.body.classList.toggle('tactical', enabled);
+  savePrefs({ tactical: enabled });
+  if (enabled && tacLoad) paintTacticalArcs(tacLoad.cpu, tacLoad.mem, tacLoad.disk);
+  return enabled;
+}
+
 function runPaletteAction(id) {
   if (!id) return;
   logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
@@ -4518,6 +4570,12 @@ function runPaletteAction(id) {
     const on = setCinema(!document.body.classList.contains('cinema'));
     logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
     toast('sys', on ? 'Cinema stage engaged' : 'Cinema stage released');
+    return;
+  }
+  if (id === 'tactical') {
+    const on = setTactical(!document.body.classList.contains('tactical'));
+    logEvent(on ? 'TACTICAL ON' : 'TACTICAL OFF', 'sys');
+    toast('sys', on ? 'Tactical HUD engaged' : 'Tactical HUD released');
     return;
   }
   if (id === 'copy') { execSlash('/copy'); return; }
@@ -5117,6 +5175,10 @@ document.addEventListener('keydown', e => {
   } else if (e.key === 'x' || e.key === 'X') {
     const on = setCinema(!document.body.classList.contains('cinema'));
     logEvent(on ? 'CINEMA ON' : 'CINEMA OFF', 'sys');
+  } else if (e.key === 'g' || e.key === 'G') {
+    /* Pass 19: G flips the tactical HUD stage. */
+    const on = setTactical(!document.body.classList.contains('tactical'));
+    logEvent(on ? 'TACTICAL ON' : 'TACTICAL OFF', 'sys');
   } else if (e.key === 't' || e.key === 'T') {
     setTools(!toolsDrawer.classList.contains('open'));
   } else if (e.key === 'l' || e.key === 'L') {
@@ -5391,6 +5453,8 @@ function applyPrefs() {
   document.body.classList.toggle('cinema', !!p.cinema);
   const cb = document.getElementById('cineBtn');
   if (cb) cb.setAttribute('aria-pressed', String(!!p.cinema));
+  /* Pass 19: tactical HUD stage persists across reloads too. */
+  document.body.classList.toggle('tactical', !!p.tactical);
 }
 
 function ensureAudio() {

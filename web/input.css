@@ -3104,3 +3104,132 @@ body.motion-paused .cine-layer { transition:none !important; }
   .cine-tick.tl, .cine-tick.tr { top:calc(var(--cine-bar) + 12px); }
   .cine-tick.bl, .cine-tick.br { bottom:calc(var(--cine-bar-b) + 10px); }
 }
+
+/* =====================================================================
+   PASS 19 - TACTICAL HUD STAGE + DEEP-REVIEW INTERFACE FIXES
+   Adds the persisted tactical stage mode: three live radial load arcs
+   (CPU / MEM / DISK) around the core, a precision tick reticle, a scanner
+   sweep and a targeting corner frame, all reactive to persona and core
+   state. Also fixes two deep-review findings: the event log console no
+   longer spills its children outside the panel at 320x568, and CLEAR ALL
+   in the notification center keeps its full label at desktop widths.
+   Pass 8 core layout, the orb and the four-channel overlay doctrine stay
+   untouched: the new layer is root-level, decorative and motion-guarded.
+   ===================================================================== */
+
+/* ---- Tactical HUD stage layer: hidden and inert until body.tactical ---- */
+.tac-layer { position:fixed; inset:0; z-index:3; pointer-events:none; opacity:0; visibility:hidden;
+  --tac-size:calc(var(--orb-size) * 1.28);
+  --tac-arc:var(--c);
+  transition:opacity .5s ease, visibility .5s ease; }
+body.tactical .tac-layer { opacity:1; visibility:visible; }
+body.tactical.focus-mode .tac-layer { opacity:.32; }
+.tac-wrap { position:absolute; left:50%; top:var(--orb-top);
+  width:var(--tac-size); height:var(--tac-size);
+  margin:calc(var(--tac-size) * -.5) 0 0 calc(var(--tac-size) * -.5);
+  transition:width .5s cubic-bezier(.2,.7,.2,1), height .5s cubic-bezier(.2,.7,.2,1),
+    top .5s cubic-bezier(.2,.7,.2,1), margin .5s cubic-bezier(.2,.7,.2,1); }
+.tac-dial { position:absolute; inset:0; width:100%; height:100%; overflow:visible; fill:none; }
+.tac-track { stroke:color-mix(in srgb, var(--c) 14%, transparent); stroke-width:1.1; }
+.tac-val { stroke:var(--tac-arc); stroke-width:2.6; stroke-linecap:round;
+  transition:stroke-dasharray .7s cubic-bezier(.2,.8,.2,1), stroke .4s ease, opacity .4s ease;
+  filter:drop-shadow(0 0 4px color-mix(in srgb, var(--tac-arc) 55%, transparent)); }
+.tac-val[data-level="warn"] { --tac-arc:var(--color-friday); }
+.tac-val[data-level="hot"] { --tac-arc:var(--color-ultron); }
+
+/* Precision tick reticle: a toothed ring on the dial's outer rim. */
+.tac-reticle { position:absolute; inset:-1.5%; border-radius:50%; opacity:.6;
+  background:repeating-conic-gradient(from 0deg,
+    color-mix(in srgb, var(--c) 72%, transparent) 0deg .8deg,
+    transparent .8deg 6deg,
+    color-mix(in srgb, var(--c) 44%, transparent) 6deg 6.7deg,
+    transparent 6.7deg 15deg);
+  -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  mask:radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
+/* Scanner sweep: a soft cone band between the orb and the load arcs. */
+.tac-sweep { position:absolute; inset:2%; border-radius:50%; opacity:.5;
+  background:conic-gradient(from 0deg, color-mix(in srgb, var(--c) 46%, transparent) 0deg,
+    color-mix(in srgb, var(--c) 12%, transparent) 18deg, transparent 48deg, transparent 360deg);
+  -webkit-mask:radial-gradient(farthest-side, transparent 77%, #000 78%);
+  mask:radial-gradient(farthest-side, transparent 77%, #000 78%); }
+/* Crosshair hairlines run past the dial edge; the core hides the centre. */
+.tac-cross { position:absolute; inset:-11%; }
+.tac-cross::before, .tac-cross::after { content:""; position:absolute; }
+.tac-cross::before { left:0; right:0; top:50%; height:1px;
+  background:linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--c) 36%, transparent) 18%, transparent 40%, transparent 60%, color-mix(in srgb, var(--c) 36%, transparent) 82%, transparent 100%); }
+.tac-cross::after { top:0; bottom:0; left:50%; width:1px;
+  background:linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--c) 36%, transparent) 18%, transparent 40%, transparent 60%, color-mix(in srgb, var(--c) 36%, transparent) 82%, transparent 100%); }
+/* Live load tags parked in the dial's empty corners. */
+.tac-tag { position:absolute; display:inline-flex; align-items:baseline; gap:5px;
+  padding:4px 7px; border-radius:3px; white-space:nowrap;
+  font-family:var(--font-display); font-size:10px; font-weight:600; letter-spacing:.14em; line-height:1;
+  color:color-mix(in srgb, var(--c) 74%, #fff);
+  background:color-mix(in srgb, var(--bg) 70%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+.tac-tag b { font-family:var(--font-mono); font-size:10px; font-weight:700; letter-spacing:.02em;
+  color:#eefcff; font-variant-numeric:tabular-nums; }
+.tg-cpu { left:3%; top:6%; }
+.tg-mem { right:3%; top:6%; }
+.tg-disk { left:3%; bottom:6%; }
+
+/* Targeting corners: the viewport frame sharpens while tactical is live. */
+.tac-corners { position:absolute; inset:24px; }
+.tac-corners i { position:absolute; width:26px; height:26px; border:0 solid color-mix(in srgb, var(--c) 62%, transparent); }
+.tac-corners i:nth-child(1) { left:0; top:0; border-left-width:2px; border-top-width:2px; }
+.tac-corners i:nth-child(2) { right:0; top:0; border-right-width:2px; border-top-width:2px; }
+.tac-corners i:nth-child(3) { left:0; bottom:0; border-left-width:2px; border-bottom-width:2px; }
+.tac-corners i:nth-child(4) { right:0; bottom:0; border-right-width:2px; border-bottom-width:2px; }
+
+/* Live motion only while tactical is engaged; state drives speed and hue. */
+body.tactical .tac-reticle { animation:tacTickSpin 54s linear infinite reverse; }
+body.tactical .tac-sweep { animation:tacSweep 7s linear infinite; }
+body.tactical.state-listening .tac-wrap { --tac-arc:var(--c); }
+body.tactical.state-listening .tac-sweep { animation-duration:3.2s; opacity:.8; }
+body.tactical.state-listening .tac-reticle { opacity:.85; }
+body.tactical.state-thinking .tac-wrap { --tac-arc:var(--color-friday); }
+body.tactical.state-thinking .tac-sweep { animation-duration:2.2s; opacity:.7; }
+body.tactical.state-speaking .tac-wrap { --tac-arc:#eefcff; }
+body.tactical.state-speaking .tac-dial { opacity:calc(.7 + var(--voice, .4) * .3); }
+body.tactical.state-speaking .tac-sweep { animation-duration:1.4s; opacity:.9; }
+@keyframes tacTickSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+@keyframes tacSweep { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+
+/* ---- Pass 19 motion guards: paused, reduced motion and explicit opt-in ---- */
+body.motion-paused .tac-layer,
+body.motion-paused .tac-wrap { transition:none !important; }
+body.motion-paused .tac-reticle,
+body.motion-paused .tac-sweep { animation-play-state:paused !important; }
+body.motion-paused .tac-sweep { opacity:.16 !important; }
+body.motion-paused .tac-val { transition:none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tac-layer, .tac-wrap, .tac-val { transition:none !important; }
+  .tac-reticle, .tac-sweep { animation:none !important; }
+  .tac-sweep { opacity:.14 !important; }
+  body.motion-allowed.tactical .tac-reticle { animation:tacTickSpin 54s linear infinite reverse !important; }
+  body.motion-allowed.tactical .tac-sweep { opacity:.5 !important; animation:tacSweep 7s linear infinite !important; }
+  body.motion-allowed.tactical.state-listening .tac-sweep { animation-duration:3.2s !important; opacity:.8 !important; }
+  body.motion-allowed.tactical.state-thinking .tac-sweep { animation-duration:2.2s !important; }
+  body.motion-allowed.tactical.state-speaking .tac-sweep { animation-duration:1.4s !important; }
+}
+
+@media (max-width:900px) {
+  .tac-tag { display:none; }
+  .tac-corners { inset:14px; }
+  .tac-corners i { width:16px; height:16px; }
+}
+
+/* ---- Fix 1: log console is a scroll container on every viewport ---- */
+.log-drawer { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent; }
+.log-drawer > * { flex-shrink:0; }
+@media (max-width:700px) {
+  .log-drawer { padding:12px 14px 14px; gap:8px; }
+  .log-drawer .log-console-list { flex:1 1 auto; min-height:72px; max-height:none; flex-shrink:1; }
+}
+
+/* ---- Fix 2: notification header keeps CLEAR ALL on one unclipped line ---- */
+.notify-drawer .mem-head { gap:8px; }
+.notify-drawer .mem-head #notifyTitle { min-width:0; }
+.notify-drawer .mem-head .head-btn { flex:0 0 auto; padding-inline:9px; }

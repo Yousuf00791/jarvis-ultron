@@ -194,6 +194,26 @@ _PAGE = """<!doctype html>
 <div class="scanline" aria-hidden="true"></div>
 <div class="cine-atmo" aria-hidden="true"><i class="beam a"></i><i class="beam b"></i><span class="warp w1"></span><span class="warp w2"></span><span class="warp w3"></span></div>
 <div class="cine-layer" aria-hidden="true"><i class="cine-bar top"></i><i class="cine-bar bottom"></i><div class="cine-aperture"></div><b class="cine-tick tl"></b><b class="cine-tick tr"></b><b class="cine-tick bl"></b><b class="cine-tick br"></b><div class="cine-slate"><span class="cine-rec"><b></b>CINE</span><span id="cineMode">JARVIS</span><span id="cineState">IDLE</span><span id="cineTime">00:00:00</span></div></div>
+<!-- Pass 19: tactical HUD stage layer (root-level, decorative, off by default) -->
+<div id="tacLayer" class="tac-layer" aria-hidden="true">
+  <div class="tac-wrap">
+    <svg class="tac-dial" viewBox="0 0 400 400" focusable="false" aria-hidden="true">
+      <circle class="tac-track" cx="200" cy="200" r="164"/>
+      <circle class="tac-track" cx="200" cy="200" r="179"/>
+      <circle class="tac-track" cx="200" cy="200" r="194"/>
+      <circle class="tac-val tv-cpu" id="tacArcCpu" cx="200" cy="200" r="164" transform="rotate(-90 200 200)" stroke-dasharray="0 1030.5"/>
+      <circle class="tac-val tv-mem" id="tacArcMem" cx="200" cy="200" r="179" transform="rotate(-90 200 200)" stroke-dasharray="0 1124.7"/>
+      <circle class="tac-val tv-disk" id="tacArcDisk" cx="200" cy="200" r="194" transform="rotate(-90 200 200)" stroke-dasharray="0 1218.9"/>
+    </svg>
+    <i class="tac-reticle"></i>
+    <i class="tac-sweep"></i>
+    <i class="tac-cross"></i>
+    <span class="tac-tag tg-cpu">CPU <b id="tacCpu">--</b></span>
+    <span class="tac-tag tg-mem">MEM <b id="tacMem">--</b></span>
+    <span class="tac-tag tg-disk">DISK <b id="tacDisk">--</b></span>
+  </div>
+  <div class="tac-corners"><i></i><i></i><i></i><i></i></div>
+</div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
@@ -355,7 +375,7 @@ _PAGE = """<!doctype html>
   </div>
   <span class="head-tools">
     <button type="button" class="head-btn palette-btn" id="paletteBtn" aria-haspopup="dialog" aria-controls="paletteOverlay" aria-expanded="false" aria-label="Open command palette" title="Command palette (Ctrl+K)">PALETTE</button>
-    <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false" aria-label="NOTIF">NOTIF</button>
+    <button type="button" class="head-btn" id="notifyBtn" aria-haspopup="dialog" aria-controls="notifyDrawer" aria-expanded="false">NOTIF<span class="sr-only" id="notifySr"></span></button>
     <button type="button" class="head-btn" id="memBtn" aria-expanded="false" aria-controls="memDrawer">MEMORY</button>
     <button type="button" class="head-btn" id="exportBtn">EXPORT</button>
     <button type="button" class="head-btn" id="cineBtn" aria-pressed="false" title="Cinema stage (X)">CINE</button>
@@ -520,6 +540,7 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>C</kbd></dt><dd>voice / command line</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>X</kbd></dt><dd>cinema stage</dd></div>
+    <div><dt><kbd>G</kbd></dt><dd>tactical HUD</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>ops deck dashboard</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
