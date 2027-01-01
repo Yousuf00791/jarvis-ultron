@@ -476,9 +476,10 @@ class Assistant:
     def list_services(self) -> list[dict]:
         """List all registered services with their current health status."""
         # Poll only services whose last check is stale; the background poller
-        # keeps the rest fresh, so frequent HUD dashboard/service polls do not
-        # each block on slow external health endpoints.
-        self.service_registry.poll_all(max_age=5.0)
+        # (10 s interval plus a slow probe) keeps the rest fresh, so frequent
+        # HUD dashboard/service polls do not each block on slow external health
+        # endpoints.
+        self.service_registry.poll_all(max_age=15.0)
         return self.service_registry.list_services()
 
     def service_action(self, name: str, action: str) -> dict:

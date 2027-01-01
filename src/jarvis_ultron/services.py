@@ -67,6 +67,17 @@ class ServiceRegistry:
         self._poller_thread: Optional[threading.Thread] = None
         self._poller_stop = threading.Event()
         self._processes: dict[str, subprocess.Popen] = {}
+        # Per-service generations guard against a slow in-flight HTTP health
+        # probe overwriting a start/stop/restart or a newer poll result.
+        self._generations: dict[str, int] = {}
+        # Monotonic timestamp of the last check, for age comparisons that
+        # cannot go negative when the wall clock steps backwards.
+        self._last_mono: dict[str, float] = {}
+
+    def _bump(self, name: str) -> int:
+        gen = self._generations.get(name, 0) + 1
+        self._generations[name] = gen
+        return gen
 
     # ------------------------------------------------------------------ #
     # Registration
@@ -74,6 +85,8 @@ class ServiceRegistry:
     def register(self, spec: ServiceSpec) -> None:
         with self._lock:
             self._services[spec.name] = spec
+            self._last_mono.pop(spec.name, None)
+            self._bump(spec.name)
 
     def unregister(self, name: str) -> bool:
         with self._lock:
@@ -81,6 +94,8 @@ class ServiceRegistry:
                 return False
             self.stop(name)
             del self._services[name]
+            self._generations.pop(name, None)
+            self._last_mono.pop(name, None)
             return True
 
     def list_services(self) -> list[dict]:
@@ -102,6 +117,7 @@ class ServiceRegistry:
                 return {"error": f"service not found: {name}"}
             if spec.status == "online":
                 return {"started": False, "name": name, "reason": "already running"}
+            self._bump(name)
             if not (spec.command or "").strip():
                 return {"error": f"service {name!r} has no start command configured", "name": name}
 
@@ -134,6 +150,7 @@ class ServiceRegistry:
             spec = self._services.get(name)
             if spec is None:
                 return {"error": f"service not found: {name}"}
+            self._bump(name)
             proc = self._processes.pop(name, None)
             if proc is None:
                 spec.status = "offline"
@@ -182,6 +199,8 @@ class ServiceRegistry:
             if not spec.enabled:
                 return {"skipped": True, "name": name, "reason": "disabled"}
 
+            gen = self._bump(name)
+            self._last_mono[name] = time.monotonic()
             spec.last_check = time.time()
             health_url = spec.health_url
 
@@ -225,6 +244,8 @@ class ServiceRegistry:
             with self._lock:
                 if self._services.get(name) is not spec:
                     return {"error": f"service not found: {name}"}
+                if self._generations.get(name) != gen:
+                    return {"status": spec.status, "name": name, "stale": True}
                 spec.status = "offline"
                 spec.error_message = f"health check failed: {e}"
                 if spec.auto_restart and self._processes.get(name) is None:
@@ -234,6 +255,10 @@ class ServiceRegistry:
         with self._lock:
             if self._services.get(name) is not spec:
                 return {"error": f"service not found: {name}"}
+            if self._generations.get(name) != gen:
+                # A lifecycle action or newer poll happened while this probe
+                # was in flight; that newer state wins.
+                return {"status": spec.status, "name": name, "stale": True}
             if code < 500:
                 spec.status = "online"
                 spec.error_message = None
@@ -251,11 +276,19 @@ class ServiceRegistry:
         """
         results: dict[str, dict] = {}
         now = time.time()
+        now_mono = time.monotonic()
         with self._lock:
-            names = [
-                name for name, spec in self._services.items()
-                if not (max_age > 0 and spec.last_check is not None and now - spec.last_check < max_age)
-            ]
+            names: list[str] = []
+            for name, spec in self._services.items():
+                if max_age > 0:
+                    mono = self._last_mono.get(name)
+                    if mono is not None:
+                        fresh = (now_mono - mono) < max_age
+                    else:
+                        fresh = spec.last_check is not None and 0.0 <= now - spec.last_check < max_age
+                    if fresh:
+                        continue
+                names.append(name)
         for name in names:
             results[name] = self.poll_service(name)
         return results
