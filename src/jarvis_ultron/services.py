@@ -183,58 +183,79 @@ class ServiceRegistry:
                 return {"skipped": True, "name": name, "reason": "disabled"}
 
             spec.last_check = time.time()
+            health_url = spec.health_url
 
-            # HTTP health check (external services such as OmniRoute): reachable
-            # with any non-5xx answer (401/403 still means the server is up).
-            if spec.health_url:
-                try:
-                    try:
-                        req = urllib.request.Request(spec.health_url, method="GET")
-                        with urllib.request.urlopen(req, timeout=2) as resp:  # noqa: S310 - user-configured health URL
-                            code = getattr(resp, "status", 200) or 200
-                    except urllib.error.HTTPError as e:
-                        code = e.code
-                    if code < 500:
-                        spec.status = "online"
-                        spec.error_message = None
-                        return {"status": "online", "name": name, "http_status": code}
-                    spec.status = "error"
-                    spec.error_message = f"health check returned HTTP {code}"
-                    return {"status": "error", "name": name, "http_status": code}
-                except (urllib.error.URLError, OSError, ValueError) as e:
+            # Process-backed services only inspect in-memory state, so that
+            # path stays under the lock. External HTTP checks run below,
+            # outside the lock, so a slow endpoint cannot stall listing,
+            # service detail or service actions.
+            if not health_url:
+                # A service is "online" if its process is still alive
+                proc = self._processes.get(name)
+                if proc is None:
                     spec.status = "offline"
-                    spec.error_message = f"health check failed: {e}"
-                    if spec.auto_restart and self._processes.get(name) is None:
+                    spec.error_message = "process not running"
+                    if spec.auto_restart:
                         return self.start(name)
                     return {"status": "offline", "name": name, "error": spec.error_message}
 
-            # A service is "online" if its process is still alive
-            proc = self._processes.get(name)
-            if proc is None:
+                if proc.poll() is not None:
+                    # Process has exited
+                    spec.status = "offline"
+                    spec.pid = None
+                    del self._processes[name]
+                    spec.error_message = f"process exited with code {proc.returncode}"
+                    if spec.auto_restart:
+                        return self.start(name)
+                    return {"status": "offline", "name": name, "error": spec.error_message}
+
+                spec.status = "online"
+                return {"status": "online", "name": name}
+
+        # HTTP health check (external services such as OmniRoute): reachable
+        # with any non-5xx answer (401/403 still means the server is up).
+        try:
+            try:
+                req = urllib.request.Request(health_url, method="GET")
+                with urllib.request.urlopen(req, timeout=2) as resp:  # noqa: S310 - user-configured health URL
+                    code = getattr(resp, "status", 200) or 200
+            except urllib.error.HTTPError as e:
+                code = e.code
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            with self._lock:
+                if self._services.get(name) is not spec:
+                    return {"error": f"service not found: {name}"}
                 spec.status = "offline"
-                spec.error_message = "process not running"
-                if spec.auto_restart:
+                spec.error_message = f"health check failed: {e}"
+                if spec.auto_restart and self._processes.get(name) is None:
                     return self.start(name)
                 return {"status": "offline", "name": name, "error": spec.error_message}
 
-            if proc.poll() is not None:
-                # Process has exited
-                spec.status = "offline"
-                spec.pid = None
-                del self._processes[name]
-                spec.error_message = f"process exited with code {proc.returncode}"
-                if spec.auto_restart:
-                    return self.start(name)
-                return {"status": "offline", "name": name, "error": spec.error_message}
-
-            spec.status = "online"
-            return {"status": "online", "name": name}
-
-    def poll_all(self) -> dict[str, dict]:
-        """Poll all enabled services."""
-        results: dict[str, dict] = {}
         with self._lock:
-            names = list(self._services.keys())
+            if self._services.get(name) is not spec:
+                return {"error": f"service not found: {name}"}
+            if code < 500:
+                spec.status = "online"
+                spec.error_message = None
+                return {"status": "online", "name": name, "http_status": code}
+            spec.status = "error"
+            spec.error_message = f"health check returned HTTP {code}"
+            return {"status": "error", "name": name, "http_status": code}
+
+    def poll_all(self, max_age: float = 0.0) -> dict[str, dict]:
+        """Poll services.
+
+        With ``max_age`` > 0, services checked more recently than that many
+        seconds are skipped so on-demand callers reuse fresh poller results
+        instead of repeating external health requests on every HUD poll.
+        """
+        results: dict[str, dict] = {}
+        now = time.time()
+        with self._lock:
+            names = [
+                name for name, spec in self._services.items()
+                if not (max_age > 0 and spec.last_check is not None and now - spec.last_check < max_age)
+            ]
         for name in names:
             results[name] = self.poll_service(name)
         return results

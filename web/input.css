@@ -3184,12 +3184,16 @@ body.tactical.focus-mode .tac-layer { opacity:.32; }
 /* Live motion only while tactical is engaged; state drives speed and hue. */
 body.tactical .tac-reticle { animation:tacTickSpin 54s linear infinite reverse; }
 body.tactical .tac-sweep { animation:tacSweep 7s linear infinite; }
-body.tactical.state-listening .tac-wrap { --tac-arc:var(--c); }
+/* State hue applies on the arcs themselves: --tac-arc set on .tac-wrap was
+   inherited, so a warn/hot arc's own --tac-arc (set above, on .tac-val)
+   always won and live states never repainted a loaded arc. Thinking uses the
+   violet --color-thinking token so it stays distinct from warn amber. */
+body.tactical.state-listening .tac-val { --tac-arc:var(--c); }
 body.tactical.state-listening .tac-sweep { animation-duration:3.2s; opacity:.8; }
 body.tactical.state-listening .tac-reticle { opacity:.85; }
-body.tactical.state-thinking .tac-wrap { --tac-arc:var(--color-friday); }
+body.tactical.state-thinking .tac-val { --tac-arc:var(--color-thinking); }
 body.tactical.state-thinking .tac-sweep { animation-duration:2.2s; opacity:.7; }
-body.tactical.state-speaking .tac-wrap { --tac-arc:#eefcff; }
+body.tactical.state-speaking .tac-val { --tac-arc:#eefcff; }
 body.tactical.state-speaking .tac-dial { opacity:calc(.7 + var(--voice, .4) * .3); }
 body.tactical.state-speaking .tac-sweep { animation-duration:1.4s; opacity:.9; }
 @keyframes tacTickSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
