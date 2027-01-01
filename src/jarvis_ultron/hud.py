@@ -222,7 +222,7 @@ _PAGE = """<!doctype html>
   <div class="memmap-nodes"></div>
   <i class="memmap-sweep"></i>
   <span class="memmap-empty">MEMORY FIELD EMPTY</span>
-  <span class="memmap-tag"><b id="memMapCount">0</b> NODES LINKED</span>
+  <span class="memmap-tag"><b id="memMapCount">0</b> <span id="memMapUnit">NODES</span> LINKED</span>
 </div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span><span id="sceneMeta" class="scene-meta">BRIDGE</span></div>

@@ -445,6 +445,10 @@ const chroma = new ShaderPass(ChromaticShader);
 composer.addPass(chroma);
 
 let color = '#5ff2ff';
+/* Pass 20: the persona accent from /api/state, kept apart from `color` (the
+   effective accent after any skin pack) so state polling only re-runs
+   applyColor when the persona colour itself changes. */
+let personaColor = '#5ff2ff';
 let state = { mode: 'jarvis', display: 'JARVIS', greeting: 'At your service.' };
 let activity = 'idle';
 let t = 0;
@@ -780,12 +784,19 @@ function paintPersonaChrome(hex) {
    while leaving the orb geometry, rings and Pass 8 layout untouched. */
 const SKINS = [
   { id: 'standard', label: 'PERSONA', note: 'Active persona accent' },
-  { id: 'ember', label: 'EMBER', accent: '#ff8a3d', ring: '#ffb066', core: '#fff0dc' },
-  { id: 'arctic', label: 'ARCTIC', accent: '#9fe8ff', ring: '#d6f7ff', core: '#ffffff' },
-  { id: 'violet', label: 'VIOLET', accent: '#c084fc', ring: '#d8b4fe', core: '#faf0ff' },
-  { id: 'solar', label: 'SOLAR', accent: '#ffd166', ring: '#ffe29a', core: '#fffbe6' },
+  { id: 'ember', label: 'EMBER', note: 'Warm ember glow', accent: '#ff8a3d', ring: '#ffb066', core: '#fff0dc' },
+  { id: 'arctic', label: 'ARCTIC', note: 'Cool arctic cyan', accent: '#9fe8ff', ring: '#d6f7ff', core: '#ffffff' },
+  { id: 'violet', label: 'VIOLET', note: 'Ultraviolet drift', accent: '#c084fc', ring: '#d8b4fe', core: '#faf0ff' },
+  { id: 'solar', label: 'SOLAR', note: 'Solar gold flare', accent: '#ffd166', ring: '#ffe29a', core: '#fffbe6' },
 ];
-const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
+/* Null-prototype lookup so crafted pref values ("constructor", "__proto__")
+   miss the map instead of resolving to Object.prototype members. */
+function listById(list) {
+  const m = Object.create(null);
+  for (const it of list) m[it.id] = it;
+  return m;
+}
+const SKIN_BY_ID = listById(SKINS);
 let skin = 'standard';
 function skinPack() { return SKIN_BY_ID[skin] || SKIN_BY_ID.standard; }
 
@@ -797,12 +808,13 @@ const SCENES = [
   { id: 'reactor', label: 'REACTOR', note: 'Amber core glow' },
   { id: 'abyss', label: 'ABYSS', note: 'Cold steel starlight' },
 ];
-const SCENE_BY_ID = Object.fromEntries(SCENES.map(s => [s.id, s]));
+const SCENE_BY_ID = listById(SCENES);
 let stageScene = 'bridge';
 
 function applyColor(hex, immediate = false) {
   /* A non-standard skin swaps the accent for its pack colour; "standard"
      falls straight through to the persona colour exactly as before. */
+  personaColor = hex;
   const pack = skinPack();
   const accent = pack.accent || hex;
   color = accent;
@@ -1049,7 +1061,7 @@ function applyState(s) {
   state = s;
   document.body.dataset.mode = state.mode;
   paintTitle();
-  if (state.color !== color) applyColor(state.color);
+  if (state.color !== personaColor) applyColor(state.color);
   else personaFx();
   if (autonomyTag) autonomyTag.textContent = String(state.autonomy || 'confirm').toUpperCase();
   if (loggedMode !== state.mode) { logEvent('MODE ' + state.display); loggedMode = state.mode; }
@@ -1057,6 +1069,7 @@ function applyState(s) {
   const orbTag = document.getElementById('orbTag');
   if (orbName) orbName.textContent = state.display;
   if (orbTag) orbTag.textContent = state.tagline;
+  if (memMapOn) placeMemMapTag();
   if (cineModeEl) cineModeEl.textContent = state.display;
   const mobileInitial = document.getElementById('mobileInitial');
   if (mobileInitial) mobileInitial.textContent = state.display[0];
@@ -4690,6 +4703,9 @@ function paintMemMap() {
   }
   const rxPx = Math.min(vw * 0.37, 520);
   const ryPx = Math.min(vh * 0.35, 360);
+  /* Labels are hidden at <=700px (dot only); wider screens keep a label + dot
+     chip inside the viewport (max label 120px + dot + padding ~= 143px). */
+  const edgePad = vw <= 700 ? 14 : 82;
   const n = entries.length;
   const pts = entries.map((e, i) => {
     const jitter = (memMapHash(e.seed) - 0.5) * 0.42;
@@ -4699,7 +4715,7 @@ function paintMemMap() {
     let yPx = (cy / 100) * vh + Math.sin(ang) * ryPx * spread;
     const minY = Math.max(84, vh * 0.11);
     const maxY = vh - Math.max(72, vh * 0.1);
-    xPx = Math.max(54, Math.min(vw - 54, xPx));
+    xPx = Math.max(edgePad, Math.min(vw - edgePad, xPx));
     yPx = Math.max(minY, Math.min(maxY, yPx));
     return Object.assign({}, e, { x: (xPx / vw) * 100, y: (yPx / vh) * 100 });
   });
@@ -4738,6 +4754,22 @@ function paintMemMap() {
   });
   stage.dataset.empty = String(n === 0);
   if (countEl) countEl.textContent = String(n);
+  const unitEl = document.getElementById('memMapUnit');
+  if (unitEl) unitEl.textContent = n === 1 ? 'NODE' : 'NODES';
+  placeMemMapTag();
+}
+
+/* Keep the node-count tag clear of the caption block: the caption's height
+   changes with breakpoints and tagline length, so measure its bottom edge
+   rather than relying on a fixed orb offset (the CSS fallback covers it if
+   the caption is hidden or not laid out yet). */
+function placeMemMapTag() {
+  const stage = document.getElementById('memMap');
+  if (!stage) return;
+  const cap = document.querySelector('.orbit-caption');
+  const cr = cap ? cap.getBoundingClientRect() : null;
+  if (cr && cr.height > 0) stage.style.setProperty('--memtag-top', Math.round(cr.bottom + 10) + 'px');
+  else stage.style.removeProperty('--memtag-top');
 }
 
 async function refreshMemMap(force) {
@@ -5387,9 +5419,12 @@ document.addEventListener('keydown', e => {
   /* Pass 12: the diagnostic matrix is modal — it swallows stage shortcuts. */
   if (diagOverlay && diagOverlay.classList.contains('open')) return;
   if (e.repeat) return;
-  /* Pass 15: a user-bound key overrides a built-in shortcut of the same key. */
+  /* Pass 15: a user-bound key overrides a built-in shortcut of the same key.
+     Pass 20: a single-letter bind owns the unshifted key only, so Shift+S
+     and Shift+M stay available to the built-in stage shortcuts. */
   const bindKey = normalizeBindKey(e.key);
-  if (bindKey && customBinds[bindKey]) {
+  const shiftReserved = e.shiftKey && (bindKey === 's' || bindKey === 'm');
+  if (bindKey && customBinds[bindKey] && !shiftReserved) {
     e.preventDefault();
     if (runCustomBind(bindKey)) return;
   }
@@ -5410,6 +5445,7 @@ document.addEventListener('keydown', e => {
       /* Pass 20: Shift+M toggles the memory constellation stage. */
       const on = setConstellation(!memMapOn);
       logEvent(on ? 'CONSTELLATION ON' : 'CONSTELLATION OFF', 'sys');
+      announce(on ? 'Memory constellation on' : 'Memory constellation off');
     } else {
       setMemory(!memDrawer.classList.contains('open'));
     }
@@ -5418,9 +5454,11 @@ document.addEventListener('keydown', e => {
     if (e.shiftKey) {
       const next = cycleSkin(1);
       logEvent('SKIN ' + SKIN_BY_ID[next].label, 'sys');
+      announce('Skin ' + SKIN_BY_ID[next].label);
     } else {
       const next = cycleScene(1);
       logEvent('SCENE ' + SCENE_BY_ID[next].label, 'sys');
+      announce('Scene ' + SCENE_BY_ID[next].label);
     }
   } else if (e.key === 'f' || e.key === 'F') {
     setFocus(!document.body.classList.contains('focus-mode'));
