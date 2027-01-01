@@ -471,6 +471,12 @@ let pendingAiLine = null;
 let objectUrl = null;
 let voiceEnergy = 0;
 let lastOutPct = 34;        // coOut callout only repaints on a real change
+/* Per-frame HUD writes are cached so identical values skip style invalidation
+   (settled pointer parallax, idle voice energy, held meter swings). */
+let lastPxStr = '', lastPyStr = '', lastVoiceStr = '', lastFloorVoiceStr = '';
+let audioFrame = 0;
+let voiceTargetEnergy = 0;
+let cachedAccent = '';
 let haloBase = 0.4;
 let ringBase = 0.55;
 let glintBase = 0.26;
@@ -615,12 +621,16 @@ function recordTurn(ms) {
 }
 /* A paused interface shows rested meters, never a mid-swing needle. */
 function calmMeters() {
-  waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
-  vuBars.forEach(bar => { bar.style.transform = 'scaleY(0.12)'; });
+  waveBars.forEach(bar => { bar.dataset.scale = '0.60'; bar.style.transform = 'scaleY(0.6)'; });
+  vuBars.forEach(bar => { bar.dataset.scale = '0.12'; bar.style.transform = 'scaleY(0.12)'; });
   /* Pass 12: hand the island meter back to its resting bars and CSS pause. */
   if (siMeter) {
     siMeter.classList.remove('si-live');
-    siBars.forEach((bar, i) => { bar.style.transform = 'scaleY(' + (0.3 + (i % 3) * 0.12).toFixed(2) + ')'; });
+    siBars.forEach((bar, i) => {
+      const s = (0.3 + (i % 3) * 0.12).toFixed(2);
+      bar.dataset.scale = s;
+      bar.style.transform = 'scaleY(' + s + ')';
+    });
   }
 }
 let audioCtx = null;
@@ -818,6 +828,7 @@ function applyColor(hex, immediate = false) {
   const pack = skinPack();
   const accent = pack.accent || hex;
   color = accent;
+  cachedAccent = accent;
   document.documentElement.style.setProperty('--c', accent);
   paintPersonaChrome(accent);
   if (typeof window.applyPersonaBehavior === 'function') {
@@ -3643,6 +3654,7 @@ const trendData = { mem: [], lat: [], fps: [], cpu: [], disk: [] };
 const TREND_MAX = 48;
 const trendValue = { mem: 'trMemV', lat: 'trLatV', fps: 'trFpsV' };
 const trendCanvas = { mem: ['trMem', 'dvMem'], lat: ['trLat'], fps: ['trFps'], cpu: ['dvCpu'], disk: ['dvDisk'] };
+const trendCtx = new WeakMap();
 
 function pushTrend(key, value) {
   if (typeof value !== 'number' || !isFinite(value)) return;
@@ -3661,7 +3673,8 @@ function drawTrend(key) {
   const data = trendData[key];
   if (!data || !data.length) return;
   const ids = trendCanvas[key] || ['tr' + key.charAt(0).toUpperCase() + key.slice(1)];
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
+  if (!cachedAccent) cachedAccent = getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#5ff2ff';
+  const accent = cachedAccent;
   const hi = Math.max.apply(null, data);
   const lo = Math.min.apply(null, data);
   const span = Math.max(hi - lo, hi * 0.08, 1);
@@ -3670,7 +3683,12 @@ function drawTrend(key) {
     if (!cv || !cv.getContext) continue;
     const w = cv.width;
     const h = cv.height;
-    const ctx = cv.getContext('2d');
+    let ctx = trendCtx.get(cv);
+    if (!ctx) {
+      ctx = cv.getContext('2d');
+      if (!ctx) continue;
+      trendCtx.set(cv, ctx);
+    }
     ctx.clearRect(0, 0, w, h);
     const x = i => (i / (TREND_MAX - 1)) * (w - 3) + 1.5;
     const y = v => h - 3 - ((v - lo) / span) * (h - 8);
@@ -5622,24 +5640,35 @@ function animate() {
       fpsLast = now;
     }
     if (audioActive && analyser) {
-      analyser.getByteFrequencyData(freqData);
       waveIdle = false;
-      /* Bass energy drives a restrained core pulse and halo flare. */
-      let low = 0;
-      const bins = Math.min(10, freqData.length);
-      for (let i = 0; i < bins; i++) low += freqData[i];
-      voiceEnergy += (Math.min(1, low / (bins * 255) * 1.15) - voiceEnergy) * 0.18;
-      waveBars.forEach((bar, i) => {
-        const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
-        bar.style.transform = 'scaleY(' + (0.4 + v * 5).toFixed(2) + ')';
-      });
-      /* VU meter canvas: draw voice level bars. */
-      paintVuMeter(true, freqData);
+      /* FFT bins, waveform bars and the VU canvas run at ~30Hz on every other
+         frame; the smoothed energy still follows on every frame. */
+      if ((audioFrame++ & 1) === 0) {
+        analyser.getByteFrequencyData(freqData);
+        /* Bass energy drives a restrained core pulse and halo flare. */
+        let low = 0;
+        const bins = Math.min(10, freqData.length);
+        for (let i = 0; i < bins; i++) low += freqData[i];
+        voiceTargetEnergy = Math.min(1, low / (bins * 255) * 1.15);
+        waveBars.forEach((bar, i) => {
+          const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
+          const scale = (0.4 + v * 5).toFixed(2);
+          if (bar.dataset.scale !== scale) {
+            bar.dataset.scale = scale;
+            bar.style.transform = 'scaleY(' + scale + ')';
+          }
+        });
+        /* VU meter canvas: draw voice level bars. */
+        paintVuMeter(true, freqData);
+      }
+      voiceEnergy += (voiceTargetEnergy - voiceEnergy) * 0.18;
     } else {
+      audioFrame = 0;
+      voiceTargetEnergy = 0;
       voiceEnergy += (0 - voiceEnergy) * 0.1;
       if (!waveIdle) {
         waveIdle = true;
-        waveBars.forEach(bar => { bar.style.transform = 'scaleY(0.6)'; });
+        waveBars.forEach(bar => { bar.dataset.scale = '0.60'; bar.style.transform = 'scaleY(0.6)'; });
       }
       paintVuMeter(false);
     }
@@ -5668,10 +5697,13 @@ function animate() {
     /* Smoothed pointer depth drives the radar and star-chart parallax. */
     pxNow += (pxTarget - pxNow) * 0.05;
     pyNow += (pyTarget - pyNow) * 0.05;
-    rootStyle.setProperty('--px', pxNow.toFixed(3));
-    rootStyle.setProperty('--py', pyNow.toFixed(3));
+    const pxStr = pxNow.toFixed(3);
+    if (pxStr !== lastPxStr) { lastPxStr = pxStr; rootStyle.setProperty('--px', pxStr); }
+    const pyStr = pyNow.toFixed(3);
+    if (pyStr !== lastPyStr) { lastPyStr = pyStr; rootStyle.setProperty('--py', pyStr); }
     /* Root-level voice energy drives the status-island signal meter. */
-    rootStyle.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+    const voiceStr = (0.34 + voiceEnergy * 0.66).toFixed(3);
+    if (voiceStr !== lastVoiceStr) { lastVoiceStr = voiceStr; rootStyle.setProperty('--voice', voiceStr); }
     /* Pass 12: island meter bars ride the same activity/voice energy in real time. */
     if (siMeter && siBars.length) {
       if (!siMeter.classList.contains('si-live')) siMeter.classList.add('si-live');
@@ -5683,7 +5715,11 @@ function animate() {
         else if (activity === 'thinking') h = (0.44 + 0.2 * Math.sin(t * 4.6)) * (0.55 + 0.45 * swing);
         else if (activity === 'listening') h = (0.34 + 0.2 * Math.abs(Math.sin(t * 3.8)) + voiceEnergy * 0.2) * (0.55 + 0.45 * swing);
         else h = 0.22 + 0.3 * swing;
-        bar.style.transform = 'scaleY(' + Math.max(0.16, Math.min(1, h)).toFixed(2) + ')';
+        const scale = Math.max(0.16, Math.min(1, h)).toFixed(2);
+        if (bar.dataset.scale !== scale) {
+          bar.dataset.scale = scale;
+          bar.style.transform = 'scaleY(' + scale + ')';
+        }
       });
     }
     /* The voice-core callout reports the same energy instead of a fixed number. */
@@ -5693,7 +5729,10 @@ function animate() {
       coOut.textContent = 'OUTPUT ' + outPct + '%';
     }
     /* The floor light pool breathes with voice energy. */
-    if (stageFloor) stageFloor.style.setProperty('--voice', (0.34 + voiceEnergy * 0.66).toFixed(3));
+    if (stageFloor && voiceStr !== lastFloorVoiceStr) {
+      lastFloorVoiceStr = voiceStr;
+      stageFloor.style.setProperty('--voice', voiceStr);
+    }
     composer.render();
   });
 }
