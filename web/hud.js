@@ -56,6 +56,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false
 renderer.setClearColor(0x000000, 0);
 renderer.setClearAlpha(0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+/* Mobile fill-rate guard: high-DPI phones cap the backing store at 1.5x so
+   the bloom and chromatic passes stay inside the frame budget. Desktop and
+   1x displays keep the 2x cap above untouched. */
+if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 700px)').matches) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 camera.position.set(0, 0, 4.6);
@@ -619,18 +625,22 @@ function recordTurn(ms) {
   paintSession();
   logEvent('TURN ' + String(turns).padStart(2, '0'));
 }
+/* Meter bar scales are cached off-DOM so settled swings skip style writes
+   without adding an attribute mutation next to every changed transform. */
+const meterScales = new WeakMap();
+function setMeterScale(bar, scale) {
+  if (meterScales.get(bar) === scale) return;
+  meterScales.set(bar, scale);
+  bar.style.transform = 'scaleY(' + scale + ')';
+}
 /* A paused interface shows rested meters, never a mid-swing needle. */
 function calmMeters() {
-  waveBars.forEach(bar => { bar.dataset.scale = '0.60'; bar.style.transform = 'scaleY(0.6)'; });
-  vuBars.forEach(bar => { bar.dataset.scale = '0.12'; bar.style.transform = 'scaleY(0.12)'; });
+  waveBars.forEach(bar => setMeterScale(bar, '0.60'));
+  vuBars.forEach(bar => setMeterScale(bar, '0.12'));
   /* Pass 12: hand the island meter back to its resting bars and CSS pause. */
   if (siMeter) {
     siMeter.classList.remove('si-live');
-    siBars.forEach((bar, i) => {
-      const s = (0.3 + (i % 3) * 0.12).toFixed(2);
-      bar.dataset.scale = s;
-      bar.style.transform = 'scaleY(' + s + ')';
-    });
+    siBars.forEach((bar, i) => setMeterScale(bar, (0.3 + (i % 3) * 0.12).toFixed(2)));
   }
 }
 let audioCtx = null;
@@ -2693,6 +2703,9 @@ function syncMotionButton() {
     rootStyle.setProperty('--px', '0');
     rootStyle.setProperty('--py', '0');
     rootStyle.setProperty('--voice', '.4');
+    /* Keep the per-frame write guards in step with the flattened values so
+       resuming motion writes the live values again instead of skipping them. */
+    lastPxStr = '0'; lastPyStr = '0'; lastVoiceStr = '.4';
   }
 }
 if (motionBtn) motionBtn.onclick = () => {
@@ -5652,11 +5665,7 @@ function animate() {
         voiceTargetEnergy = Math.min(1, low / (bins * 255) * 1.15);
         waveBars.forEach((bar, i) => {
           const v = freqData[Math.floor(i * freqData.length / waveBars.length)] / 255;
-          const scale = (0.4 + v * 5).toFixed(2);
-          if (bar.dataset.scale !== scale) {
-            bar.dataset.scale = scale;
-            bar.style.transform = 'scaleY(' + scale + ')';
-          }
+          setMeterScale(bar, (0.4 + v * 5).toFixed(2));
         });
         /* VU meter canvas: draw voice level bars. */
         paintVuMeter(true, freqData);
@@ -5668,18 +5677,14 @@ function animate() {
       voiceEnergy += (0 - voiceEnergy) * 0.1;
       if (!waveIdle) {
         waveIdle = true;
-        waveBars.forEach(bar => { bar.dataset.scale = '0.60'; bar.style.transform = 'scaleY(0.6)'; });
+        waveBars.forEach(bar => setMeterScale(bar, '0.60'));
       }
       paintVuMeter(false);
     }
     cloudUniforms.uVoice.value = voiceEnergy;
     vuBars.forEach((bar, i) => {
       const lift = 0.12 + voiceEnergy * (0.55 + 0.32 * Math.sin(t * 3.2 + i * 0.85));
-      const scale = Math.max(0.1, Math.min(1, lift)).toFixed(2);
-      if (bar.dataset.scale !== scale) {
-        bar.dataset.scale = scale;
-        bar.style.transform = 'scaleY(' + scale + ')';
-      }
+      setMeterScale(bar, Math.max(0.1, Math.min(1, lift)).toFixed(2));
     });
     haloMat.opacity = haloBase + voiceEnergy * 0.1 + 0.025 * Math.sin(t * 1.5);
     halo.scale.setScalar(2.75 + 0.12 * Math.sin(t * 1.2) + voiceEnergy * 0.16);
@@ -5715,11 +5720,7 @@ function animate() {
         else if (activity === 'thinking') h = (0.44 + 0.2 * Math.sin(t * 4.6)) * (0.55 + 0.45 * swing);
         else if (activity === 'listening') h = (0.34 + 0.2 * Math.abs(Math.sin(t * 3.8)) + voiceEnergy * 0.2) * (0.55 + 0.45 * swing);
         else h = 0.22 + 0.3 * swing;
-        const scale = Math.max(0.16, Math.min(1, h)).toFixed(2);
-        if (bar.dataset.scale !== scale) {
-          bar.dataset.scale = scale;
-          bar.style.transform = 'scaleY(' + scale + ')';
-        }
+        setMeterScale(bar, Math.max(0.16, Math.min(1, h)).toFixed(2));
       });
     }
     /* The voice-core callout reports the same energy instead of a fixed number. */

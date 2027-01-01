@@ -3382,3 +3382,16 @@ body.motion-paused .memmap-sweep { animation-play-state:paused !important; opaci
   .memmap-node { padding:4px; }
   .memmap-tag, .memmap-empty { letter-spacing:.12em; }
 }
+
+/* ---- Mobile paint budget: stacked glass surfaces use a smaller blur kernel
+   on narrow / coarse-pointer screens, where full-radius backdrop-filter is the
+   dominant compositing cost. Desktop rules above keep their original radii. ---- */
+@media (max-width:700px), (pointer:coarse) {
+  .hud-glass, .status-chips, .head-tools, .palette-overlay, .palette,
+  .health-quadrant, .dashboard-grid, .quick-chips, .macro-chips,
+  .loading-overlay, .modal-overlay, .slash-pop, .tele-strip, .toast,
+  .mem-drawer, .keys-overlay, .notify-drawer, .modal {
+    -webkit-backdrop-filter:blur(8px);
+    backdrop-filter:blur(8px);
+  }
+}
