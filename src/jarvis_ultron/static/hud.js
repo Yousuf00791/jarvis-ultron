@@ -775,17 +775,46 @@ function paintPersonaChrome(hex) {
   }
 }
 
+/* Pass 20: orb skins (accent theme packs). "standard" follows the active
+   persona palette; every other pack overrides the accent, ring and core tint
+   while leaving the orb geometry, rings and Pass 8 layout untouched. */
+const SKINS = [
+  { id: 'standard', label: 'PERSONA', note: 'Active persona accent' },
+  { id: 'ember', label: 'EMBER', accent: '#ff8a3d', ring: '#ffb066', core: '#fff0dc' },
+  { id: 'arctic', label: 'ARCTIC', accent: '#9fe8ff', ring: '#d6f7ff', core: '#ffffff' },
+  { id: 'violet', label: 'VIOLET', accent: '#c084fc', ring: '#d8b4fe', core: '#faf0ff' },
+  { id: 'solar', label: 'SOLAR', accent: '#ffd166', ring: '#ffe29a', core: '#fffbe6' },
+];
+const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
+let skin = 'standard';
+function skinPack() { return SKIN_BY_ID[skin] || SKIN_BY_ID.standard; }
+
+/* Pass 20: stage scene presets. Backdrop only - the ambient field hue shifts
+   while the persona accent and the core keep their identity. */
+const SCENES = [
+  { id: 'bridge', label: 'BRIDGE', note: 'Clean command deck' },
+  { id: 'nebula', label: 'NEBULA', note: 'Violet deep-space field' },
+  { id: 'reactor', label: 'REACTOR', note: 'Amber core glow' },
+  { id: 'abyss', label: 'ABYSS', note: 'Cold steel starlight' },
+];
+const SCENE_BY_ID = Object.fromEntries(SCENES.map(s => [s.id, s]));
+let stageScene = 'bridge';
+
 function applyColor(hex, immediate = false) {
-  color = hex;
-  document.documentElement.style.setProperty('--c', hex);
-  paintPersonaChrome(hex);
+  /* A non-standard skin swaps the accent for its pack colour; "standard"
+     falls straight through to the persona colour exactly as before. */
+  const pack = skinPack();
+  const accent = pack.accent || hex;
+  color = accent;
+  document.documentElement.style.setProperty('--c', accent);
+  paintPersonaChrome(accent);
   if (typeof window.applyPersonaBehavior === 'function') {
     window.applyPersonaBehavior(state.mode);
   }
   const fx = PERSONA[state.mode] || PERSONA.jarvis;
-  const edge = new THREE.Color(hex);
-  const core = new THREE.Color(fx.core);
-  const ring = new THREE.Color(fx.ring);
+  const edge = new THREE.Color(accent);
+  const core = new THREE.Color(pack.core || fx.core);
+  const ring = new THREE.Color(pack.ring || fx.ring);
   const animate = hasGsap && !immediate && !motionOff();
   for (const [uniform, target] of [[cloudUniforms.uEdge, edge], [cloudUniforms.uCore, core]]) {
     if (animate) gsap.to(uniform.value, { r: target.r, g: target.g, b: target.b, duration: 0.35, overwrite: true });
@@ -2762,6 +2791,11 @@ async function renderMemory() {
     pending: d.pending || [],
   };
   paintMemory();
+  /* Pass 20: the constellation stage rides the same memory snapshot. */
+  if (memMapOn) {
+    memMapData = { facts: memCache.facts, pending: memCache.pending };
+    paintMemMap();
+  }
 }
 
 function setMemQuery(value) {
@@ -3708,6 +3742,9 @@ const COMMANDS = [
   { cmd: '/crt', desc: 'toggle the CRT filter', tag: 'TOGGLE' },
   { cmd: '/cinema', desc: 'toggle the cinema stage', tag: 'TOGGLE' },
   { cmd: '/tactical', desc: '/tactical [on|off] — load arcs + reticle scan', tag: 'HUD' },
+  { cmd: '/scene', desc: '/scene [bridge|nebula|reactor|abyss] — stage backdrop preset', tag: 'STAGE' },
+  { cmd: '/skin', desc: '/skin [standard|ember|arctic|violet|solar] — orb accent pack', tag: 'SKIN' },
+  { cmd: '/constellation', desc: '/constellation [on|off] — memory node map', tag: 'STAGE' },
   { cmd: '/voice', desc: '/voice [on|off] - voice stage or command line', tag: 'MODE', args: true },
   { cmd: '/audit', desc: 'export the audit log', tag: 'SAVE' },
   { cmd: '/help', desc: 'list every command', tag: 'LIST' },
@@ -3969,6 +4006,34 @@ async function execSlash(raw) {
     toast('sys', on ? 'Tactical HUD engaged' : 'Tactical HUD released');
     return;
   }
+  if (name === '/scene') {
+    const want = (args[0] || '').toLowerCase();
+    let next;
+    if (!want) next = cycleScene(1);
+    else if (SCENE_BY_ID[want]) next = setScene(want);
+    else return usage('/scene bridge | nebula | reactor | abyss');
+    logEvent('SCENE ' + SCENE_BY_ID[next].label, 'sys');
+    toast('sys', 'Scene: ' + SCENE_BY_ID[next].label + ' — ' + SCENE_BY_ID[next].note);
+    return;
+  }
+  if (name === '/skin') {
+    const want = (args[0] || '').toLowerCase();
+    let next;
+    if (!want) next = cycleSkin(1);
+    else if (SKIN_BY_ID[want]) next = setSkin(want);
+    else return usage('/skin standard | ember | arctic | violet | solar');
+    logEvent('SKIN ' + SKIN_BY_ID[next].label, 'sys');
+    toast('sys', 'Skin: ' + SKIN_BY_ID[next].label + ' — ' + SKIN_BY_ID[next].note);
+    return;
+  }
+  if (name === '/constellation' || name === '/memmap' || name === '/stars') {
+    const want = (args[0] || '').toLowerCase();
+    const next = want === 'on' ? true : want === 'off' ? false : !memMapOn;
+    const on = setConstellation(next);
+    logEvent(on ? 'CONSTELLATION ON' : 'CONSTELLATION OFF', 'sys');
+    toast('sys', on ? 'Memory constellation engaged' : 'Memory constellation released');
+    return;
+  }
   if (name === '/voice') {
     const want = (args[0] || '').toLowerCase();
     if (!want || want === 'toggle') { setVoiceOnly(!voiceOnly); return; }
@@ -4152,6 +4217,9 @@ const PALETTE_ACTIONS = [
   { id: 'crt', tag: 'CRT', title: 'Toggle CRT filter', desc: 'retro scanline and phosphor layer over the stage' },
   { id: 'cinema', tag: 'CINE', title: 'Toggle cinema stage', desc: 'letterbox frame, live slate and volumetric stage light' },
   { id: 'tactical', tag: 'TAC', title: 'Toggle tactical HUD', desc: 'radial CPU, memory and disk load arcs with a live reticle scan' },
+  { id: 'scene', tag: 'STAGE', title: 'Cycle stage scene', desc: 'backdrop presets: bridge, nebula, reactor, abyss' },
+  { id: 'skin', tag: 'SKIN', title: 'Cycle orb skin', desc: 'persona accent plus ember, arctic, violet and solar theme packs' },
+  { id: 'constellation', tag: 'STAGE', title: 'Toggle memory constellation', desc: 'plot stored facts and reminders as linked nodes around the core' },
   { id: 'copy', tag: 'COPY', title: 'Copy last reply', desc: 'put the most recent answer on the clipboard' },
   { id: 'export', tag: 'SAVE', title: 'Export transcript', desc: 'download this session as a text file' },
   { id: 'audit', tag: 'SAVE', title: 'Export audit log', desc: 'download the assistant audit trail as a text file' },
@@ -4544,6 +4612,157 @@ function setTactical(on) {
   return enabled;
 }
 
+/* Pass 20: stage scene + orb skin controls. Both write a body attribute,
+   persist locally, and leave the Pass 8 orb geometry and washes untouched. */
+function setScene(id, opts = {}) {
+  const o = opts || {};
+  const want = SCENE_BY_ID[id] ? id : 'bridge';
+  stageScene = want;
+  document.body.dataset.scene = want;
+  const meta = document.getElementById('sceneMeta');
+  if (meta) meta.textContent = SCENE_BY_ID[want].label;
+  if (o.persist !== false) savePrefs({ scene: want });
+  return want;
+}
+function cycleScene(step = 1) {
+  const i = Math.max(0, SCENES.findIndex(s => s.id === stageScene));
+  return setScene(SCENES[(i + step + SCENES.length) % SCENES.length].id);
+}
+
+function setSkin(id, opts = {}) {
+  const o = opts || {};
+  const want = SKIN_BY_ID[id] ? id : 'standard';
+  skin = want;
+  document.body.dataset.skin = want;
+  if (o.persist !== false) savePrefs({ skin: want });
+  if (!o.deferColor) {
+    const base = (state && state.color) || '#5ff2ff';
+    applyColor(base, !!o.immediate);
+  }
+  return want;
+}
+function cycleSkin(step = 1) {
+  const i = Math.max(0, SKINS.findIndex(s => s.id === skin));
+  return setSkin(SKINS[(i + step + SKINS.length) % SKINS.length].id);
+}
+
+/* Pass 20: memory constellation stage. Facts and pending reminders become
+   linked nodes on a root-level decorative layer; the layer itself is
+   aria-hidden, so the toggle announces through toast/notice instead. */
+let memMapOn = false;
+let memMapData = { facts: [], pending: [] };
+
+function memMapHash(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+function paintMemMap() {
+  const stage = document.getElementById('memMap');
+  if (!stage) return;
+  const nodesEl = stage.querySelector('.memmap-nodes');
+  const linksEl = stage.querySelector('.memmap-links');
+  const countEl = document.getElementById('memMapCount');
+  if (!nodesEl || !linksEl) return;
+  const facts = (memMapData.facts || [])
+    .filter(f => Array.isArray(f) && !String(f[0]).startsWith('session:'))
+    .slice(0, 12);
+  const pending = (memMapData.pending || []).slice(0, 4);
+  const entries = facts.map(f => ({ kind: 'fact', label: String(f[0] || ''), seed: 'f:' + f[0] }))
+    .concat(pending.map((r, i) => ({ kind: 'reminder', label: String((r && r.text) || ''),
+      seed: 'r:' + ((r && r.id) != null ? r.id : i) })))
+    .filter(e => e.label);
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 720;
+  let cx = 50, cy = 37;
+  const orbEl = document.getElementById('orb');
+  if (orbEl) {
+    const r = orbEl.getBoundingClientRect();
+    if (r.width && r.height) {
+      cx = ((r.left + r.width / 2) / vw) * 100;
+      cy = ((r.top + r.height / 2) / vh) * 100;
+    }
+  }
+  const rxPx = Math.min(vw * 0.37, 520);
+  const ryPx = Math.min(vh * 0.35, 360);
+  const n = entries.length;
+  const pts = entries.map((e, i) => {
+    const jitter = (memMapHash(e.seed) - 0.5) * 0.42;
+    const ang = -Math.PI / 2 + (i / Math.max(1, n)) * Math.PI * 2 + jitter;
+    const spread = 0.82 + memMapHash(e.seed + ':r') * 0.3;
+    let xPx = (cx / 100) * vw + Math.cos(ang) * rxPx * spread;
+    let yPx = (cy / 100) * vh + Math.sin(ang) * ryPx * spread;
+    const minY = Math.max(84, vh * 0.11);
+    const maxY = vh - Math.max(72, vh * 0.1);
+    xPx = Math.max(54, Math.min(vw - 54, xPx));
+    yPx = Math.max(minY, Math.min(maxY, yPx));
+    return Object.assign({}, e, { x: (xPx / vw) * 100, y: (yPx / vh) * 100 });
+  });
+  nodesEl.replaceChildren();
+  linksEl.replaceChildren();
+  const NS = 'http://www.w3.org/2000/svg';
+  if (n > 1) {
+    const guide = document.createElementNS(NS, 'ellipse');
+    guide.setAttribute('class', 'memmap-orbit');
+    guide.setAttribute('cx', '50');
+    guide.setAttribute('cy', cy.toFixed(2));
+    guide.setAttribute('rx', ((rxPx / vw) * 100).toFixed(2));
+    guide.setAttribute('ry', ((ryPx / vh) * 100).toFixed(2));
+    linksEl.appendChild(guide);
+  }
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % n];
+    if (n > 1) {
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('class', 'memmap-link');
+      ln.setAttribute('x1', p.x.toFixed(2));
+      ln.setAttribute('y1', p.y.toFixed(2));
+      ln.setAttribute('x2', q.x.toFixed(2));
+      ln.setAttribute('y2', q.y.toFixed(2));
+      linksEl.appendChild(ln);
+    }
+    const node = document.createElement('span');
+    node.className = 'memmap-node';
+    node.dataset.kind = p.kind;
+    node.style.left = p.x.toFixed(2) + '%';
+    node.style.top = p.y.toFixed(2) + '%';
+    const b = document.createElement('b');
+    b.textContent = p.label;
+    node.appendChild(b);
+    nodesEl.appendChild(node);
+  });
+  stage.dataset.empty = String(n === 0);
+  if (countEl) countEl.textContent = String(n);
+}
+
+async function refreshMemMap(force) {
+  if (!memMapOn && !force) return;
+  const d = await fetchJson('/api/memory', {}, 6000).catch(() => null);
+  if (!d) return;
+  memMapData = { facts: d.facts || [], pending: d.pending || [] };
+  paintMemMap();
+}
+
+function setConstellation(on, opts = {}) {
+  const o = opts || {};
+  memMapOn = !!on;
+  document.body.classList.toggle('memmap-on', memMapOn);
+  if (o.persist !== false) savePrefs({ memmap: memMapOn });
+  if (memMapOn) {
+    if (memCache && ((memCache.facts || []).length || (memCache.pending || []).length)) {
+      memMapData = { facts: memCache.facts || [], pending: memCache.pending || [] };
+      paintMemMap();
+    }
+    refreshMemMap(true);
+  }
+  return memMapOn;
+}
+
 function runPaletteAction(id) {
   if (!id) return;
   logEvent('ACTION ' + String(id).toUpperCase(), 'cmd');
@@ -4576,6 +4795,24 @@ function runPaletteAction(id) {
     const on = setTactical(!document.body.classList.contains('tactical'));
     logEvent(on ? 'TACTICAL ON' : 'TACTICAL OFF', 'sys');
     toast('sys', on ? 'Tactical HUD engaged' : 'Tactical HUD released');
+    return;
+  }
+  if (id === 'scene') {
+    const next = cycleScene(1);
+    logEvent('SCENE ' + SCENE_BY_ID[next].label, 'sys');
+    toast('sys', 'Scene: ' + SCENE_BY_ID[next].label);
+    return;
+  }
+  if (id === 'skin') {
+    const next = cycleSkin(1);
+    logEvent('SKIN ' + SKIN_BY_ID[next].label, 'sys');
+    toast('sys', 'Skin: ' + SKIN_BY_ID[next].label);
+    return;
+  }
+  if (id === 'constellation') {
+    const on = setConstellation(!memMapOn);
+    logEvent(on ? 'CONSTELLATION ON' : 'CONSTELLATION OFF', 'sys');
+    toast('sys', on ? 'Memory constellation engaged' : 'Memory constellation released');
     return;
   }
   if (id === 'copy') { execSlash('/copy'); return; }
@@ -5169,7 +5406,22 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     setVoiceOnly(!voiceOnly);
   } else if (e.key === 'm' || e.key === 'M') {
-    setMemory(!memDrawer.classList.contains('open'));
+    if (e.shiftKey) {
+      /* Pass 20: Shift+M toggles the memory constellation stage. */
+      const on = setConstellation(!memMapOn);
+      logEvent(on ? 'CONSTELLATION ON' : 'CONSTELLATION OFF', 'sys');
+    } else {
+      setMemory(!memDrawer.classList.contains('open'));
+    }
+  } else if (e.key === 's' || e.key === 'S') {
+    /* Pass 20: S cycles the stage scene, Shift+S the orb skin. */
+    if (e.shiftKey) {
+      const next = cycleSkin(1);
+      logEvent('SKIN ' + SKIN_BY_ID[next].label, 'sys');
+    } else {
+      const next = cycleScene(1);
+      logEvent('SCENE ' + SCENE_BY_ID[next].label, 'sys');
+    }
   } else if (e.key === 'f' || e.key === 'F') {
     setFocus(!document.body.classList.contains('focus-mode'));
   } else if (e.key === 'x' || e.key === 'X') {
@@ -5208,6 +5460,7 @@ function resize() {
   camera.aspect = 1;
   camera.updateProjectionMatrix();
   composer.render();
+  if (memMapOn) paintMemMap();
 }
 window.addEventListener('resize', resize);
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
@@ -5455,6 +5708,10 @@ function applyPrefs() {
   if (cb) cb.setAttribute('aria-pressed', String(!!p.cinema));
   /* Pass 19: tactical HUD stage persists across reloads too. */
   document.body.classList.toggle('tactical', !!p.tactical);
+  /* Pass 20: stage scene, orb skin and memory constellation persist. */
+  setScene(SCENE_BY_ID[p.scene] ? p.scene : 'bridge', { persist: false });
+  setSkin(SKIN_BY_ID[p.skin] ? p.skin : 'standard', { persist: false, immediate: true });
+  setConstellation(!!p.memmap, { persist: false });
 }
 
 function ensureAudio() {
@@ -5614,6 +5871,7 @@ const pollLanes = [
   { every: 10000, last: 0, busy: false, run: refreshServices },
   { every: 15000, last: 0, busy: false, run: refreshBrain },
   { every: 30000, last: 0, busy: false, run: refreshTools },
+  { every: 12000, last: 0, busy: false, run: refreshMemMap },
 ];
 const pollStart = performance.now();
 pollLanes.forEach(lane => { lane.last = pollStart; });

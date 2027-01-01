@@ -3233,3 +3233,148 @@ body.motion-paused .tac-val { transition:none !important; }
 .notify-drawer .mem-head { gap:8px; }
 .notify-drawer .mem-head #notifyTitle { min-width:0; }
 .notify-drawer .mem-head .head-btn { flex:0 0 auto; padding-inline:9px; }
+
+/* =====================================================================
+   PASS 20 - STAGE & VISUALS: SCENES, ORB SKINS, MEMORY CONSTELLATION
+   Adds three persisted stage layers: backdrop scene presets, orb skin
+   theme packs (accent overlay on top of the persona palette) and the
+   memory constellation stage that plots stored facts and pending
+   reminders as linked nodes around the core. Pass 8 layout, orb geometry,
+   persona washes and the four-channel overlay doctrine stay untouched:
+   every new layer is root-level, decorative and motion-guarded.
+   ===================================================================== */
+
+/* ---- Scene presets: backdrop-only shifts, persona accent untouched ---- */
+body[data-scene="nebula"] { --scene-a:#a855f7; --scene-b:#38bdf8; --scene-grid:#38bdf8; --scene-glow:#c084fc; }
+body[data-scene="reactor"] { --scene-a:#ff7a1a; --scene-b:#ff3b30; --scene-grid:#ff8a3d; --scene-glow:#ff5a1f; }
+body[data-scene="abyss"] { --scene-a:#3b82f6; --scene-b:#64748b; --scene-grid:#60a5fa; --scene-glow:#3b82f6; }
+
+body[data-scene="nebula"] .aura,
+body[data-scene="reactor"] .aura,
+body[data-scene="abyss"] .aura {
+  background:
+    radial-gradient(46% 40% at 50% var(--orb-top), color-mix(in srgb, var(--scene-a) 14%, transparent), transparent 72%),
+    radial-gradient(64% 34% at 50% 104%, color-mix(in srgb, var(--scene-b) 9%, transparent), transparent 70%);
+}
+body[data-scene="nebula"] .aurora::before,
+body[data-scene="reactor"] .aurora::before,
+body[data-scene="abyss"] .aurora::before {
+  background:radial-gradient(circle, color-mix(in srgb, var(--scene-a) 20%, transparent) 0%, transparent 66%);
+}
+body[data-scene="nebula"] .aurora::after,
+body[data-scene="reactor"] .aurora::after,
+body[data-scene="abyss"] .aurora::after {
+  background:radial-gradient(circle, color-mix(in srgb, var(--scene-b) 15%, transparent) 0%, transparent 66%);
+}
+body[data-scene="nebula"] .stage-floor::before,
+body[data-scene="reactor"] .stage-floor::before,
+body[data-scene="abyss"] .stage-floor::before {
+  background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--scene-grid) 34%, transparent) 28%,
+    color-mix(in srgb, var(--scene-grid) 62%, transparent) 50%, color-mix(in srgb, var(--scene-grid) 34%, transparent) 72%, transparent);
+  box-shadow:0 0 30px 4px color-mix(in srgb, var(--scene-glow) 16%, transparent);
+}
+body[data-scene="nebula"] .stage-floor::after,
+body[data-scene="reactor"] .stage-floor::after,
+body[data-scene="abyss"] .stage-floor::after {
+  background-image:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--scene-grid) 22%, transparent) 0 1px, transparent 1px 88px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--scene-grid) 17%, transparent) 0 1px, transparent 1px 56px);
+}
+body[data-scene="nebula"] .floor-glow,
+body[data-scene="reactor"] .floor-glow,
+body[data-scene="abyss"] .floor-glow {
+  background:radial-gradient(ellipse at 50% 22%, color-mix(in srgb, var(--scene-glow) 20%, transparent) 0%,
+    color-mix(in srgb, var(--scene-glow) 8%, transparent) 34%, transparent 70%);
+}
+body[data-scene="nebula"] .cosmos { opacity:1; }
+body[data-scene="reactor"] .cosmos { opacity:.66; }
+body[data-scene="abyss"] .cosmos { opacity:.58; }
+body[data-scene="nebula"] .constellation.a { opacity:.58; }
+body[data-scene="nebula"] .constellation.b { opacity:.4; }
+body[data-scene="abyss"] .constellation { opacity:.2; }
+.hud-meta .scene-meta { font-size:10px; letter-spacing:.14em; white-space:nowrap;
+  color:color-mix(in srgb, var(--text) 72%, var(--muted)); }
+.hud-meta .scene-meta::before { content:"//"; margin-right:6px; color:color-mix(in srgb, var(--c) 58%, transparent); }
+
+/* ---- Orb skins: accent theme packs (standard = active persona) ---- */
+.skin-wash { position:fixed; inset:0; z-index:1; pointer-events:none; opacity:0; visibility:hidden;
+  transition:opacity .6s ease, visibility .6s ease;
+  background:
+    radial-gradient(52% 38% at 12% 0%, color-mix(in srgb, var(--skin-a, #fff) 10%, transparent), transparent 70%),
+    radial-gradient(46% 40% at 92% 100%, color-mix(in srgb, var(--skin-b, #fff) 9%, transparent), transparent 70%); }
+body[data-skin="ember"] { --c:#ff8a3d; --skin-a:#ff8a3d; --skin-b:#ff3b30; }
+body[data-skin="arctic"] { --c:#9fe8ff; --skin-a:#9fe8ff; --skin-b:#38bdf8; }
+body[data-skin="violet"] { --c:#c084fc; --skin-a:#c084fc; --skin-b:#7c3aed; }
+body[data-skin="solar"] { --c:#ffd166; --skin-a:#ffd166; --skin-b:#ff9f1a; }
+body[data-skin="ember"] .skin-wash,
+body[data-skin="arctic"] .skin-wash,
+body[data-skin="violet"] .skin-wash,
+body[data-skin="solar"] .skin-wash { opacity:1; visibility:visible; }
+
+/* ---- Memory constellation stage: hidden and inert until body.memmap-on ---- */
+.memmap-stage { position:fixed; inset:0; z-index:3; pointer-events:none; overflow:hidden;
+  opacity:0; visibility:hidden; transition:opacity .55s ease, visibility .55s ease; }
+body.memmap-on .memmap-stage { opacity:1; visibility:visible; }
+body.memmap-on.focus-mode .memmap-stage { opacity:.3; }
+.memmap-links { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.memmap-orbit, .memmap-link { fill:none; vector-effect:non-scaling-stroke; }
+.memmap-orbit { stroke:color-mix(in srgb, var(--c) 14%, transparent); stroke-width:1;
+  stroke-dasharray:3 7; }
+.memmap-link { stroke:color-mix(in srgb, var(--c) 28%, transparent); stroke-width:1; }
+.memmap-nodes { position:absolute; inset:0; }
+.memmap-node { position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center; gap:5px;
+  padding:3px 6px 3px 5px; border-radius:999px; white-space:nowrap;
+  background:color-mix(in srgb, var(--bg) 62%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  color:color-mix(in srgb, var(--c) 80%, #fff);
+  font-family:var(--font-mono); font-size:10px; line-height:1; letter-spacing:.1em; text-transform:uppercase;
+  -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
+.memmap-node::before { content:""; width:5px; height:5px; border-radius:50%; background:var(--c);
+  box-shadow:0 0 8px var(--c); flex:0 0 auto; }
+.memmap-node b { font-weight:600; max-width:120px; overflow:hidden; text-overflow:ellipsis; }
+.memmap-node[data-kind="reminder"]::before { border-radius:1px; background:var(--color-friday);
+  box-shadow:0 0 8px var(--color-friday); }
+.memmap-sweep { position:absolute; left:50%; top:var(--orb-top);
+  width:calc(var(--orb-size) * 1.9); height:calc(var(--orb-size) * 1.9);
+  margin:calc(var(--orb-size) * -.95) 0 0 calc(var(--orb-size) * -.95); border-radius:50%;
+  background:conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--c) 10%, transparent) 296deg,
+    color-mix(in srgb, var(--c) 30%, transparent) 356deg, transparent 360deg);
+  -webkit-mask:radial-gradient(farthest-side, transparent 56%, #000 58%, #000 98%, transparent 100%);
+  mask:radial-gradient(farthest-side, transparent 56%, #000 58%, #000 98%, transparent 100%);
+  opacity:.5; }
+body.memmap-on .memmap-sweep { animation:memmapSweep 18s linear infinite; }
+@keyframes memmapSweep { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+.memmap-tag, .memmap-empty { position:absolute; left:50%; transform:translateX(-50%);
+  font-family:var(--font-display); font-size:10px; font-weight:600; letter-spacing:.16em; line-height:1;
+  white-space:nowrap; pointer-events:none; }
+.memmap-tag { top:calc(var(--orb-top) + var(--orb-size) * .5 + 86px);
+  display:inline-flex; align-items:baseline; gap:5px; padding:4px 8px; border-radius:3px;
+  color:color-mix(in srgb, var(--c) 74%, #fff);
+  background:color-mix(in srgb, var(--bg) 68%, transparent);
+  border:1px solid color-mix(in srgb, var(--c) 24%, transparent);
+  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+.memmap-tag b { font-family:var(--font-mono); font-size:10px; font-weight:700; letter-spacing:.02em;
+  color:#eefcff; font-variant-numeric:tabular-nums; }
+.memmap-empty { top:calc(var(--orb-top) + var(--orb-size) * .5 + 86px); display:none;
+  padding:4px 8px; border-radius:3px; color:color-mix(in srgb, var(--c) 62%, var(--muted));
+  background:color-mix(in srgb, var(--bg) 62%, transparent);
+  border:1px dashed color-mix(in srgb, var(--c) 24%, transparent); }
+.memmap-stage[data-empty="true"] .memmap-empty { display:block; }
+.memmap-stage[data-empty="true"] .memmap-tag { display:none; }
+
+/* ---- Pass 20 motion guards: paused, reduced motion and explicit opt-in ---- */
+body.motion-paused .skin-wash { transition:none !important; }
+body.motion-paused .memmap-stage { transition:none !important; }
+body.motion-paused .memmap-sweep { animation-play-state:paused !important; opacity:.12 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-wash, .memmap-stage { transition:none !important; }
+  .memmap-sweep { animation:none !important; opacity:.12 !important; }
+  body.motion-allowed.memmap-on .memmap-sweep { animation:memmapSweep 18s linear infinite !important; }
+}
+
+@media (max-width:700px) {
+  .memmap-node b { display:none; }
+  .memmap-node { padding:4px; }
+  .memmap-tag, .memmap-empty { letter-spacing:.12em; }
+}

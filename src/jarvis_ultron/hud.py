@@ -190,6 +190,8 @@ _PAGE = """<!doctype html>
 <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div class="aura" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
+<!-- Pass 20: theme skin wash (root-level, decorative, hidden until a non-default skin is active) -->
+<div class="skin-wash" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
 <div class="scanline" aria-hidden="true"></div>
 <div class="cine-atmo" aria-hidden="true"><i class="beam a"></i><i class="beam b"></i><span class="warp w1"></span><span class="warp w2"></span><span class="warp w3"></span></div>
@@ -214,8 +216,16 @@ _PAGE = """<!doctype html>
   </div>
   <div class="tac-corners"><i></i><i></i><i></i><i></i></div>
 </div>
+<!-- Pass 20: memory constellation stage (root-level, decorative, off by default) -->
+<div id="memMap" class="memmap-stage" aria-hidden="true" data-empty="true">
+  <svg class="memmap-links" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" aria-hidden="true"></svg>
+  <div class="memmap-nodes"></div>
+  <i class="memmap-sweep"></i>
+  <span class="memmap-empty">MEMORY FIELD EMPTY</span>
+  <span class="memmap-tag"><b id="memMapCount">0</b> NODES LINKED</span>
+</div>
 <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span></div>
+<div class="hud-meta left" aria-hidden="true"><b></b><span id="sysMeta">SYS // ONLINE</span><span id="sceneMeta" class="scene-meta">BRIDGE</span></div>
 <div class="hud-meta right" aria-hidden="true"><span id="fps">--</span> FPS &middot; <span id="clockDate">--- --</span> &middot; <span id="clock">--:--:--</span></div>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div class="core-ring" aria-hidden="true"><i></i><i></i></div>
@@ -541,6 +551,9 @@ _PAGE = """<!doctype html>
     <div><dt><kbd>F</kbd></dt><dd>focus mode</dd></div>
     <div><dt><kbd>X</kbd></dt><dd>cinema stage</dd></div>
     <div><dt><kbd>G</kbd></dt><dd>tactical HUD</dd></div>
+    <div><dt><kbd>S</kbd></dt><dd>cycle stage scene</dd></div>
+    <div><dt><kbd>Shift</kbd><kbd>S</kbd></dt><dd>cycle orb skin</dd></div>
+    <div><dt><kbd>Shift</kbd><kbd>M</kbd></dt><dd>memory constellation</dd></div>
     <div><dt><kbd>H</kbd></dt><dd>show / hide overlays</dd></div>
     <div><dt><kbd>O</kbd></dt><dd>ops deck dashboard</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>this legend</dd></div>
