@@ -7,40 +7,74 @@ External MCP tools register in actions.ToolRegistry as mcp_<server>_<tool> (conf
 from __future__ import annotations
 
 import json
+import queue
 import subprocess
 import threading
 from typing import Callable
 
 
 class StdioTransport:
-    def __init__(self, command: list[str]):
+    def __init__(self, command: list[str], timeout: float = 30.0):
         self.command = command
+        self.timeout = timeout
         self._proc = None
         self._lock = threading.Lock()
         self._next_id = 1
+        self._lines: queue.Queue = queue.Queue()
+
+    @staticmethod
+    def _read_loop(proc, lines: queue.Queue):
+        try:
+            assert proc.stdout
+            for line in proc.stdout:
+                lines.put(line)
+        except Exception:
+            pass
+        finally:
+            lines.put(None)  # EOF sentinel
 
     def start(self):
-        self._proc = subprocess.Popen(  # noqa: S603 - user-configured server command, no shell
-            self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, bufsize=1,
-        )
+        with self._lock:
+            if self._proc is not None and self._proc.poll() is None:
+                return self
+            lines: queue.Queue = queue.Queue()
+            proc = subprocess.Popen(  # noqa: S603 - user-configured server command, no shell
+                self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True, bufsize=1,
+            )
+            self._proc = proc
+            self._lines = lines
+            threading.Thread(target=self._read_loop, args=(proc, lines), daemon=True).start()
         return self
 
     def request(self, method: str, params: dict | None = None) -> dict:
         if self._proc is None:
             self.start()
         with self._lock:
+            proc = self._proc
+            if proc is None:
+                raise RuntimeError("MCP transport is closed")
             req_id = self._next_id
             self._next_id += 1
             payload = {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params or {}}
-            assert self._proc.stdin and self._proc.stdout
-            self._proc.stdin.write(json.dumps(payload) + "\n")
-            self._proc.stdin.flush()
+            assert proc.stdin
+            try:
+                proc.stdin.write(json.dumps(payload) + "\n")
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError) as e:
+                raise RuntimeError("MCP server closed the connection") from e
             while True:
-                line = self._proc.stdout.readline()
-                if not line:
+                try:
+                    line = self._lines.get(timeout=self.timeout)
+                except queue.Empty:
+                    raise RuntimeError(f"MCP server timed out after {self.timeout:g}s") from None
+                if line is None:
+                    self._lines.put(None)  # fail fast for later calls too
                     raise RuntimeError("MCP server closed the connection")
-                msg = json.loads(line)
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
                 if msg.get("id") == req_id:
                     if "error" in msg:
                         raise RuntimeError(f"MCP error: {msg['error']}")
@@ -50,16 +84,39 @@ class StdioTransport:
     def notify(self, method: str, params: dict | None = None) -> None:
         if self._proc is None:
             self.start()
-        assert self._proc.stdin
-        self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params or {}}) + "\n")
-        self._proc.stdin.flush()
+        with self._lock:
+            proc = self._proc
+            if proc is None:
+                raise RuntimeError("MCP transport is closed")
+            assert proc.stdin
+            try:
+                proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params or {}}) + "\n")
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError) as e:
+                raise RuntimeError("MCP server closed the connection") from e
 
     def close(self):
-        if self._proc:
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+        if proc:
             try:
-                self._proc.terminate()
-            finally:
-                self._proc = None
+                proc.terminate()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            for stream in (proc.stdin, proc.stdout):
+                try:
+                    if stream:
+                        stream.close()
+                except Exception:
+                    pass
 
 
 class McpClient:

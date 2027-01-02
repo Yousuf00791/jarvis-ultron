@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import shutil
 import ssl
+import subprocess
+import tempfile
+import threading
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -17,6 +21,59 @@ from .modes import PERSONAS
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 _MAX_BODY_BYTES = 65536  # 64 KB max request body
+_MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB max recording upload (browser STT)
+
+_stt_cache: dict[str, object] = {}
+_stt_lock = threading.Lock()
+
+
+def _get_stt():
+    """Return the shared faster-whisper model wrapper (loading it once)."""
+    stt = _stt_cache.get("tiny")
+    if stt is None:
+        with _stt_lock:
+            stt = _stt_cache.get("tiny")
+            if stt is None:
+                from .voice import FasterWhisperSTT
+
+                stt = FasterWhisperSTT(model_size="tiny")
+                _stt_cache["tiny"] = stt
+    return stt
+
+
+def _transcribe_upload(audio_bytes: bytes) -> str:
+    """Transcribe a browser recording (WAV or WebM/Opus) via faster-whisper.
+
+    FasterWhisperSTT takes raw int16 PCM bytes or a .wav path, never a
+    container format. Browser MediaRecorder emits WebM/Opus, so decode it
+    with ffmpeg to 16 kHz mono WAV first. WAV uploads are passed straight
+    through (the WAV reader resamples as needed).
+    """
+    if not audio_bytes:
+        raise ValueError("empty audio")
+    stt = _get_stt()
+    with tempfile.TemporaryDirectory(prefix="ju-stt-") as td:
+        if audio_bytes[:4] == b"RIFF":
+            wav = Path(td) / "clip.wav"
+            wav.write_bytes(audio_bytes)
+            return stt.transcribe(str(wav))
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("ffmpeg is required to transcribe browser recordings")
+        src = Path(td) / "clip.bin"
+        dst = Path(td) / "clip.wav"
+        src.write_bytes(audio_bytes)
+        try:
+            proc = subprocess.run(
+                [ffmpeg, "-y", "-loglevel", "error", "-i", str(src),
+                 "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)],
+                capture_output=True, timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"could not decode audio ({e})") from e
+        if proc.returncode != 0 or not dst.exists():
+            raise RuntimeError("could not decode audio")
+        return stt.transcribe(str(dst))
 
 
 class RateLimiter:
@@ -29,27 +86,35 @@ class RateLimiter:
         self.rate_per_min = rate_per_min
         self.burst = burst
         self._buckets: dict[str, deque] = defaultdict(deque)
+        self._lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
         now = time.time()
-        window = self._buckets[key]
-        # Remove timestamps older than 1 minute
-        while window and window[0] < now - 60:
-            window.popleft()
-        if len(window) >= self.rate_per_min:
-            return False
-        # Burst check: the burst-th most recent request must be outside the
-        # burst window (i.e. no more than `burst` requests per burst window).
-        if len(window) >= self.burst:
-            burst_window = now - (60.0 * self.burst / self.rate_per_min)
-            if window[len(window) - self.burst] > burst_window:
+        with self._lock:
+            # Bound memory: drop idle buckets once the table grows large.
+            if len(self._buckets) > 4096:
+                stale = [k for k, v in self._buckets.items() if not v or v[-1] < now - 60]
+                for k in stale:
+                    self._buckets.pop(k, None)
+            window = self._buckets[key]
+            # Remove timestamps older than 1 minute
+            while window and window[0] < now - 60:
+                window.popleft()
+            if len(window) >= self.rate_per_min:
                 return False
-        window.append(now)
-        return True
+            # Burst check: the burst-th most recent request must be outside the
+            # burst window (i.e. no more than `burst` requests per burst window).
+            if len(window) >= self.burst:
+                burst_window = now - (60.0 * self.burst / self.rate_per_min)
+                if window[len(window) - self.burst] > burst_window:
+                    return False
+            window.append(now)
+            return True
 
     def reset(self) -> None:
         """Clear all buckets (used by tests and server restarts)."""
-        self._buckets.clear()
+        with self._lock:
+            self._buckets.clear()
 
 
 # Shared rate limiter instances: one per client IP, one per API key
@@ -73,8 +138,26 @@ class MetricsCollector:
         self._start_time: float = time.time()
         self._lock = __import__("threading").RLock()
 
+    @staticmethod
+    def _endpoint_label(endpoint: str) -> str:
+        """Normalize a request path into a bounded, Prometheus-safe label."""
+        path = str(endpoint).split("?", 1)[0].split("#", 1)[0]
+        clean = []
+        for part in path.split("/"):
+            if not part:
+                clean.append(part)
+            elif any(ch.isdigit() for ch in part) or len(part) > 20:
+                clean.append(":id")
+            else:
+                clean.append(part)
+        label = "/".join(clean) or "/"
+        label = label[:120]
+        return label.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
     def record_request(self, method: str, endpoint: str, status: int, duration_ms: float):
         """Record a completed HTTP request."""
+        endpoint = self._endpoint_label(endpoint)
+        method = str(method).replace('"', "")
         with self._lock:
             key = f"{method}:{endpoint}:{status}"
             self._request_count[key] += 1
@@ -84,6 +167,8 @@ class MetricsCollector:
 
     def record_active_request(self, method: str, endpoint: str, delta: int):
         """Track active/in-flight requests."""
+        endpoint = self._endpoint_label(endpoint)
+        method = str(method).replace('"', "")
         with self._lock:
             key = f"{method}:{endpoint}"
             self._active_requests[key] += delta
@@ -774,6 +859,29 @@ def make_server(
                     duration_ms = (time.time() - start_time) * 1000
                     _metrics.record_request(self.command, self.path, status, duration_ms)
 
+        def _content_length(self, limit: int = _MAX_BODY_BYTES):
+            """Parse Content-Length safely.
+
+            Returns the validated length, or None after sending a 400/413
+            response. Rejects non-numeric and negative values (which would
+            otherwise reach rfile.read(-1) and block until EOF).
+            """
+            raw = (self.headers.get("Content-Length") or "").strip()
+            if not raw:
+                return 0
+            try:
+                length = int(raw)
+            except ValueError:
+                self._json({"error": "invalid Content-Length"}, 400)
+                return None
+            if length < 0:
+                self._json({"error": "invalid Content-Length"}, 400)
+                return None
+            if length > limit:
+                self._json({"error": "request body too large"}, 413)
+                return None
+            return length
+
         def _rate_limited(self):
             # Exempt static file requests (HTML, CSS, JS, images) from rate limiting
             if not self.path.startswith("/api/"):
@@ -1127,9 +1235,8 @@ def make_server(
             self._request_start_time = time.time()
             if self._rate_limited():
                 return
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > _MAX_BODY_BYTES:
-                self._json({"error": "request body too large"}, 413)
+            length = self._content_length(_MAX_AUDIO_BYTES if self.path == "/api/stt" else _MAX_BODY_BYTES)
+            if length is None:
                 return
             key, err = self._auth_required()
             if err:
@@ -1141,10 +1248,6 @@ def make_server(
                     self._json({"error": "rate limited per API key", "retry_after": 60}, 429)
                     return
             if self.path in ("/api/chat", "/api/trigger"):
-                length = int(self.headers.get("Content-Length") or 0)
-                if length > _MAX_BODY_BYTES:
-                    self._json({"error": "request body too large"}, 413)
-                    return
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text") or data.get("query") or "").strip()
@@ -1156,10 +1259,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/chat/stream":
-                length = int(self.headers.get("Content-Length") or 0)
-                if length > _MAX_BODY_BYTES:
-                    self._json({"error": "request body too large"}, 413)
-                    return
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text") or data.get("query") or "").strip()
@@ -1177,7 +1276,6 @@ def make_server(
             elif self.path == "/api/listen-cancel":
                 self._json({"cancelled": assistant.cancel_listen()})
             elif self.path == "/api/tts":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text") or "").strip()[:2000]
@@ -1197,20 +1295,13 @@ def make_server(
                 except Exception as e:
                     self._json({"error": str(e)}, 503)
             elif self.path == "/api/stt":
-                length = int(self.headers.get("Content-Length") or 0)
-                if length > _MAX_BODY_BYTES:
-                    self._json({"error": "request body too large"}, 413)
-                    return
                 audio_bytes = self.rfile.read(length)
                 try:
-                    from .voice import FasterWhisperSTT
-                    stt = FasterWhisperSTT(model_size="tiny")
-                    text = stt.transcribe(audio_bytes)
+                    text = _transcribe_upload(audio_bytes)
                     self._json({"text": text})
                 except Exception as e:
                     self._json({"error": str(e)}, 503)
             elif self.path == "/api/mode":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     from .modes import parse_mode
@@ -1224,7 +1315,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/forget":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     key = str(data.get("key", "")).strip()
@@ -1237,7 +1327,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/remember":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     key = str(data.get("key", "")).strip()
@@ -1251,7 +1340,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/reminders/complete":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     rid = int(data.get("id"))
@@ -1265,7 +1353,6 @@ def make_server(
                 except (ValueError, TypeError, KeyError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/macros":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     action = str(data.get("action", "")).strip()
@@ -1290,7 +1377,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/keybinds":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     key = str(data.get("key", "")).strip()
@@ -1306,7 +1392,6 @@ def make_server(
             elif self.path == "/api/reminders":
                 # Direct reminder creation (used by session restore so the
                 # original due time is kept instead of "in 1 hour").
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     text = str(data.get("text", "")).strip()
@@ -1347,7 +1432,6 @@ def make_server(
                 except (ValueError, TypeError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/session/save":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1361,7 +1445,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/session/load":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1396,7 +1479,6 @@ def make_server(
                     tools = []
                 self._json({"tools": tools})
             elif self.path == "/api/services":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     action = str(data.get("action", "")).strip()
@@ -1411,15 +1493,7 @@ def make_server(
                         self._json(result)
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
-            elif self.path == "/api/macros":
-                try:
-                    with assistant._lock:
-                        macros = assistant.memory.get_macros()
-                except Exception:
-                    macros = []
-                self._json({"macros": macros})
             elif self.path == "/api/models/switch":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     model = str(data.get("model", "")).strip()
@@ -1431,7 +1505,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/embed/set":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     kind = str(data.get("kind", "")).strip()
@@ -1470,7 +1543,6 @@ def make_server(
                 else:
                     self._json(result)
             elif self.path == "/api/plugins":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     action = str(data.get("action", "")).strip()
@@ -1483,7 +1555,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/commands/custom":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     action = str(data.get("action", "")).strip()
@@ -1497,7 +1568,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/workflows":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1514,7 +1584,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/workflows/execute":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1530,7 +1599,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/auth/keys":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1545,7 +1613,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/audit/add":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     actor = str(data.get("actor", "")).strip()
@@ -1560,7 +1627,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/webhooks":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     action = str(data.get("action", "")).strip()
@@ -1573,7 +1639,6 @@ def make_server(
                 except (ValueError, json.JSONDecodeError):
                     self._json({"error": "bad request"}, 400)
             elif self.path == "/api/jobs":
-                length = int(self.headers.get("Content-Length") or 0)
                 try:
                     data = json.loads(self.rfile.read(length) or b"{}")
                     name = str(data.get("name", "")).strip()
@@ -1671,9 +1736,8 @@ def make_server(
             self._request_start_time = time.time()
             if self._rate_limited():
                 return
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > _MAX_BODY_BYTES:
-                self._json({"error": "request body too large"}, 413)
+            length = self._content_length()
+            if length is None:
                 return
             key, err = self._auth_required()
             if err:
@@ -1687,7 +1751,6 @@ def make_server(
             if self.path.startswith("/api/reminders/"):
                 try:
                     rid = int(self.path.split("/api/reminders/")[1])
-                    length = int(self.headers.get("Content-Length") or 0)
                     data = json.loads(self.rfile.read(length) or b"{}")
                     due_at_str = str(data.get("due_at", "")).strip()
                     if not due_at_str:
@@ -1708,12 +1771,12 @@ def make_server(
             elif self.path.startswith("/api/auth/keys/"):
                 try:
                     key_id = int(self.path.split("/api/auth/keys/")[1])
-                    length = int(self.headers.get("Content-Length") or 0)
                     data = json.loads(self.rfile.read(length) or b"{}")
                     if "active" not in data:
                         self._json({"error": "active required"}, 400)
                         return
-                    new_active = assistant.memory.set_api_key_active(key_id, bool(data.get("active")))
+                    with assistant._lock:
+                        new_active = assistant.memory.set_api_key_active(key_id, bool(data.get("active")))
                     if new_active is None:
                         self._json({"error": "api key not found"}, 404)
                         return
@@ -1725,44 +1788,72 @@ def make_server(
 
         def _stream_chat(self, assistant, text: str):
             """SSE stream chat response from the brain."""
+            aborted = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+            system = assistant.persona.system_prompt
             try:
-                system = assistant.persona.system_prompt
+                facts = assistant.memory.relevant_context(text, assistant.embedder)
+            except Exception:
+                facts = ""
+            if not facts:
                 try:
-                    facts = assistant.memory.relevant_context(text, assistant.embedder)
+                    facts = assistant.memory.facts_context()
                 except Exception:
                     facts = ""
-                if not facts:
-                    facts = assistant.memory.facts_context()
-                if facts:
-                    system = system + " " + facts
+            if facts:
+                system = system + " " + facts
 
-                # Try streaming if the brain supports it
-                brain = getattr(assistant, "brain", None)
-                stream_fn = getattr(brain, "complete_stream", None) if brain else None
+            # Try streaming if the brain supports it
+            brain = getattr(assistant, "brain", None)
+            stream_fn = getattr(brain, "complete_stream", None) if brain else None
 
-                if stream_fn:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.send_header("Cache-Control", "no-cache")
-                    self.send_header("Connection", "keep-alive")
-                    self.end_headers()
-
-                    try:
-                        for chunk in stream_fn(system, text, assistant.mode):
-                            if chunk:
-                                data = json.dumps({"chunk": chunk, "done": False})
-                                self.wfile.write(f"data: {data}\n\n".encode())
-                                self.wfile.flush()
-                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                        pass
-                    try:
-                        self.wfile.write(b"data: {\"done\": true}\n\n")
+            if stream_fn:
+                try:
+                    assistant.memory.log("user", text, assistant.mode.value)
+                except Exception:
+                    pass
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                parts: list[str] = []
+                try:
+                    for chunk in stream_fn(system, text, assistant.mode):
+                        if not chunk:
+                            continue
+                        parts.append(chunk)
+                        data = json.dumps({"chunk": chunk, "done": False})
+                        self.wfile.write(f"data: {data}\n\n".encode())
                         self.wfile.flush()
-                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                except aborted:
+                    return
+                except Exception as e:
+                    try:
+                        err = json.dumps({"error": str(e), "done": True})
+                        self.wfile.write(f"data: {err}\n\n".encode())
+                        self.wfile.flush()
+                    except aborted:
                         pass
-                else:
-                    # Fallback: non-streaming response as single SSE event
+                    return
+                reply = "".join(parts)
+                if reply:
+                    try:
+                        assistant.memory.log("assistant", reply, assistant.mode.value)
+                    except Exception:
+                        pass
+                try:
+                    self.wfile.write(b"data: {\"done\": true}\n\n")
+                    self.wfile.flush()
+                except aborted:
+                    pass
+            else:
+                # Fallback: non-streaming response as a single SSE event
+                try:
                     reply = assistant.handle(text, speak=False)
+                except Exception as e:
+                    self._json({"error": str(e)}, 500)
+                    return
+                try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.send_header("Cache-Control", "no-cache")
@@ -1770,8 +1861,8 @@ def make_server(
                     self.end_headers()
                     data = json.dumps({"chunk": reply, "done": True})
                     self.wfile.write(f"data: {data}\n\n".encode())
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                pass
+                except aborted:
+                    pass
 
         def do_OPTIONS(self):
             self._request_start_time = time.time()

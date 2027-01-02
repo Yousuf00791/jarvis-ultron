@@ -92,8 +92,10 @@ class ServiceRegistry:
         with self._lock:
             if name not in self._services:
                 return False
-            self.stop(name)
-            del self._services[name]
+        # Stop outside the lock: taskkill/wait can block for seconds.
+        self.stop(name)
+        with self._lock:
+            self._services.pop(name, None)
             self._generations.pop(name, None)
             self._last_mono.pop(name, None)
             return True
@@ -150,36 +152,45 @@ class ServiceRegistry:
             spec = self._services.get(name)
             if spec is None:
                 return {"error": f"service not found: {name}"}
-            self._bump(name)
+            gen = self._bump(name)
             proc = self._processes.pop(name, None)
             if proc is None:
                 spec.status = "offline"
                 return {"stopped": False, "name": name, "reason": "not running"}
+            spec.status = "stopping"
 
+        # Kill and wait outside the lock: taskkill (timeout 10s) and
+        # proc.wait (timeout 5s) must not stall list_services/poll callers.
+        try:
+            if os.name == "nt":
+                # Kill the whole tree (cmd.exe wrapper + spawned server).
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                )
+            else:
+                proc.terminate()
             try:
-                if os.name == "nt":
-                    # Kill the whole tree (cmd.exe wrapper + spawned server).
-                    subprocess.run(
-                        ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        timeout=10,
-                    )
-                else:
-                    proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=5)
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+        except Exception as e:
+            with self._lock:
+                # A newer start/stop may already own the state.
+                if self._services.get(name) is spec and self._generations.get(name) == gen:
+                    spec.status = "error"
+                    spec.error_message = str(e)
+            return {"error": str(e), "name": name}
+
+        with self._lock:
+            if self._services.get(name) is spec and self._generations.get(name) == gen:
                 spec.status = "offline"
                 spec.pid = None
                 spec.error_message = None
-                return {"stopped": True, "name": name}
-            except Exception as e:
-                spec.status = "error"
-                spec.error_message = str(e)
-                return {"error": str(e), "name": name}
+        return {"stopped": True, "name": name}
 
     def restart(self, name: str) -> dict:
         """Restart a service (stop then start)."""

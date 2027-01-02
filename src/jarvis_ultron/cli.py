@@ -90,9 +90,18 @@ def main(argv=None) -> int:
 
         from .mcp_client import McpClient
 
-        with open(args.mcp_config, encoding="utf-8") as f:
-            for entry in json.load(f):
-                mcp_clients.append(McpClient(entry.get("name", "mcp"), command=list(entry.get("command") or [])))
+        try:
+            with open(args.mcp_config, encoding="utf-8") as f:
+                entries = json.load(f)
+            if not isinstance(entries, list):
+                raise ValueError("expected a JSON list of {name, command} entries")
+        except (OSError, ValueError) as e:
+            print(f"Invalid --mcp-config {args.mcp_config!r}: {e}", file=sys.stderr)
+            return 2
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            mcp_clients.append(McpClient(entry.get("name", "mcp"), command=list(entry.get("command") or [])))
 
     assistant = Assistant(
         settings=settings,
@@ -105,15 +114,33 @@ def main(argv=None) -> int:
 
     for spec in args.job or []:
         parts = spec.split(":", 2)
-        if len(parts) != 3:
+        if len(parts) != 3 or not parts[0].strip():
             print(f"Invalid --job {spec!r} (expected NAME:MINUTES:QUERY)", file=sys.stderr)
             return 2
-        assistant.memory.add_job_if_new(parts[0], int(parts[1]), parts[2])
+        try:
+            minutes = int(parts[1])
+        except ValueError:
+            minutes = 0
+        if minutes <= 0:
+            print(f"Invalid --job {spec!r} (expected NAME:MINUTES:QUERY, MINUTES > 0)", file=sys.stderr)
+            return 2
+        assistant.memory.add_job_if_new(parts[0], minutes, parts[2])
 
     if args.eval:
-        from .evals import run_evals
+        from dataclasses import replace
 
-        summary = run_evals(assistant)
+        from .evals import run_evals
+        from .memory import MemoryStore
+
+        # Evals write facts ("my name is EvalUser"); never let them touch the
+        # configured memory DB.
+        eval_assistant = Assistant(
+            settings=replace(settings, db_path=":memory:"),
+            tts=make_tts(engine="print"),
+            mode=Mode(args.mode),
+            memory=MemoryStore(":memory:"),
+        )
+        summary = run_evals(eval_assistant)
         return 0 if summary["passed"] == summary["total"] else 1
 
     if args.openjarvis_query is not None:
@@ -149,7 +176,7 @@ def main(argv=None) -> int:
                 on_partial=(lambda t: print(f"[hearing] {t}")) if args.stream else None,
             )
             loop.run_once()
-        except RuntimeError as e:
+        except (RuntimeError, OSError) as e:
             print(f"Audio file failed: {e}", file=sys.stderr)
             return 2
         return 0
@@ -177,14 +204,27 @@ def main(argv=None) -> int:
 
             import pyttsx3
 
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
-                path = tf.name
-            engine_obj = pyttsx3.init()
-            engine_obj.save_to_file(text, path)
-            engine_obj.runAndWait()
-            engine_obj.stop()
-            with open(path, "rb") as f:
-                return f.read()
+            path = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                    path = tf.name
+                engine_obj = pyttsx3.init()
+                try:
+                    engine_obj.save_to_file(text, path)
+                    engine_obj.runAndWait()
+                finally:
+                    try:
+                        engine_obj.stop()
+                    except Exception:
+                        pass
+                with open(path, "rb") as f:
+                    return f.read()
+            finally:
+                if path:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
 
         bot = TelegramBot(
             token, assistant,
@@ -193,7 +233,13 @@ def main(argv=None) -> int:
             tts_wav_fn=_reply_wav,
         )
         print("Telegram bot polling...")
-        bot.run_polling()
+        try:
+            bot.run_polling()
+        except KeyboardInterrupt:
+            pass
+        except Exception as e:
+            print(f"Telegram bot stopped: {e}", file=sys.stderr)
+            return 2
         return 0
 
     if args.listen:

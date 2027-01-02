@@ -7,6 +7,7 @@ Tools degrade with setup instructions when no token is configured.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -21,28 +22,37 @@ class GoogleClient:
         self.token_path = token_path
         self._opener = opener or urllib.request.urlopen
         self._token: dict | None = None
+        self._lock = threading.RLock()
 
     def _load_token(self) -> dict:
-        if self._token is None:
-            try:
-                with open(self.token_path, encoding="utf-8") as f:
-                    self._token = json.load(f)
-            except (OSError, ValueError) as e:
-                raise GoogleNotConfigured(
-                    "Google is not connected. Run: python scripts/google_auth.py "
-                    "(needs an OAuth Desktop client_secret.json; see README)."
-                ) from e
-        return self._token
+        with self._lock:
+            if self._token is None:
+                try:
+                    with open(self.token_path, encoding="utf-8") as f:
+                        self._token = json.load(f)
+                except (OSError, ValueError) as e:
+                    raise GoogleNotConfigured(
+                        "Google is not connected. Run: python scripts/google_auth.py "
+                        "(needs an OAuth Desktop client_secret.json; see README)."
+                    ) from e
+            return self._token
 
     def _access_token(self) -> str:
-        tok = self._load_token()
-        expires = float(tok.get("expires_at") or 0)
-        if expires and expires < time.time() and tok.get("refresh_token"):
-            self._refresh(tok)
-        token = tok.get("access_token")
-        if not token:
-            raise GoogleNotConfigured("Google token has no access_token; re-run scripts/google_auth.py.")
-        return str(token)
+        with self._lock:
+            tok = self._load_token()
+            expires = float(tok.get("expires_at") or 0)
+            if expires and expires < time.time():
+                if not tok.get("refresh_token"):
+                    raise GoogleNotConfigured(
+                        "Google access token expired and no refresh_token is stored; "
+                        "re-run scripts/google_auth.py."
+                    )
+                # Serialized by self._lock so concurrent calls refresh once.
+                self._refresh(tok)
+            token = tok.get("access_token")
+            if not token:
+                raise GoogleNotConfigured("Google token has no access_token; re-run scripts/google_auth.py.")
+            return str(token)
 
     def _refresh(self, tok: dict) -> None:
         body = urllib.parse.urlencode({

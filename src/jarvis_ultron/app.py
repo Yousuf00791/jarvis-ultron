@@ -144,7 +144,8 @@ class Assistant:
         if spec is None:
             return f"Unknown tool: {name}"
         if not gate_allows(spec.risk, self.persona, bool(self.settings.allow_actions), approved):
-            self._pending = (name, dict(args))
+            with self._lock:
+                self._pending = (name, dict(args))
             return (f"That needs approval before I run '{name}'. "
                     "Say 'approve' to proceed, or start me with --allow-actions.")
         result = self.registry.call(name, args)
@@ -303,8 +304,9 @@ class Assistant:
             return {"error": "model required"}, 400
         try:
             from .brain import OllamaBrain
-            self.brain = OllamaBrain(self.settings.ollama_base, model_name, fallback=self.brain)
-            self.settings.ollama_model = model_name
+            with self._lock:
+                self.brain = OllamaBrain(self.settings.ollama_base, model_name, fallback=self.brain)
+                self.settings.ollama_model = model_name
             return {"switched": True, "model": model_name}, 200
         except Exception as e:
             return {"error": str(e)}, 500
@@ -317,27 +319,33 @@ class Assistant:
         try:
             from .embeddings import get_embedder
             model = model or self.settings.embed_model
-            self.embedder = get_embedder(kind, self.settings.ollama_base, model)
-            self.memory.set_embedder(self.embedder)
-            self.settings.embed = kind
-            self.settings.embed_model = model
+            new_embedder = get_embedder(kind, self.settings.ollama_base, model)
+            with self._lock:
+                self.embedder = new_embedder
+                self.memory.set_embedder(new_embedder)
+                self.settings.embed = kind
+                self.settings.embed_model = model
             return {"switched": True, "provider": kind, "model": model}, 200
         except Exception as e:
             return {"error": str(e)}, 500
 
     def get_pending(self) -> dict | None:
         """Return the pending tool call awaiting approval, or None."""
-        if self._pending is None:
+        with self._lock:
+            pending = self._pending
+        if pending is None:
             return None
-        name, args = self._pending
+        name, args = pending
         return {"name": name, "args": args}
 
     def approve_pending(self) -> str:
         """Approve the pending tool call and execute it."""
-        if self._pending is None:
+        with self._lock:
+            pending = self._pending
+            self._pending = None
+        if pending is None:
             return "Nothing pending."
-        name, args = self._pending
-        self._pending = None
+        name, args = pending
         reply = self.execute_tool(name, args, approved=True)
         self.memory.log("assistant", reply, self.mode.value)
         if speak_enabled():
@@ -346,10 +354,12 @@ class Assistant:
 
     def deny_pending(self) -> str:
         """Deny/cancel the pending tool call."""
-        if self._pending is None:
+        with self._lock:
+            pending = self._pending
+            self._pending = None
+        if pending is None:
             return "Nothing pending."
-        name, _ = self._pending
-        self._pending = None
+        name, _ = pending
         reply = f"Cancelled. I won't run '{name}'."
         self.memory.log("assistant", reply, self.mode.value)
         return reply

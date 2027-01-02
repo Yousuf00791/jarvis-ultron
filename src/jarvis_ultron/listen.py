@@ -293,6 +293,7 @@ class ListenLoop:
 
     def run_forever(self, max_turns: int = 0) -> int:
         turns = 0
+        utterances = 0
         print("Listening... say an exit word to stop. Ctrl+C also stops.")
         while max_turns == 0 or turns < max_turns:
             if self.scheduler is not None:
@@ -308,9 +309,13 @@ class ListenLoop:
             turns += 1
             if result == "exit":
                 break
-            if turns % 10 == 0:
-                try:
-                    self.assistant.maybe_compact()
-                except Exception:
-                    pass
+            # Silence / rejected wake words return None; only count real
+            # processed utterances toward the compaction cadence.
+            if result is not None:
+                utterances += 1
+                if utterances % 10 == 0:
+                    try:
+                        self.assistant.maybe_compact()
+                    except Exception:
+                        pass
         return turns

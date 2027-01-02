@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import functools
 import sqlite3
+import threading
 from datetime import datetime, timezone
 
 
@@ -10,6 +12,9 @@ class MemoryStore:
     def __init__(self, path: str = ":memory:"):
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # One connection is shared across HTTP worker threads; all public
+        # methods serialize on this re-entrant lock (see module footer).
+        self._lock = threading.RLock()
         self._conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS facts (
@@ -71,19 +76,22 @@ class MemoryStore:
         return key.strip().lower()
 
     def remember(self, key: str, value: str) -> None:
-        self._conn.execute(
-            "INSERT INTO facts(key, value, created_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, created_at=excluded.created_at",
-            (self._norm(key), value.strip(), datetime.now(timezone.utc).isoformat()),
-        )
-        if self._fts:
-            self._conn.execute("DELETE FROM facts_fts WHERE key = ?", (self._norm(key),))
-            self._conn.execute("INSERT INTO facts_fts(key, value) VALUES (?, ?)", (self._norm(key), value.strip()))
-        self._conn.commit()
-        if self._embedder is not None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO facts(key, value, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, created_at=excluded.created_at",
+                (self._norm(key), value.strip(), datetime.now(timezone.utc).isoformat()),
+            )
+            if self._fts:
+                self._conn.execute("DELETE FROM facts_fts WHERE key = ?", (self._norm(key),))
+                self._conn.execute("INSERT INTO facts_fts(key, value) VALUES (?, ?)", (self._norm(key), value.strip()))
+            self._conn.commit()
+            embedder = self._embedder
+        # Embedding can be a remote call; never hold the DB lock across it.
+        if embedder is not None:
             try:
-                vec = self._embedder.embed(f"{self._norm(key)} {value.strip()}")
-                self.set_embedding(self._norm(key), vec, getattr(self._embedder, "name", "embedder"))
+                vec = embedder.embed(f"{self._norm(key)} {value.strip()}")
+                self.set_embedding(self._norm(key), vec, getattr(embedder, "name", "embedder"))
             except Exception:
                 pass
 
@@ -122,23 +130,24 @@ class MemoryStore:
             qvec = embedder.embed(query)
         except Exception:
             return []
-        cur = self._conn.execute("SELECT v.key, v.embedding FROM vectors v JOIN facts f ON f.key = v.key")
-        scored = []
-        for row in cur.fetchall():
-            try:
-                vec = _json.loads(row["embedding"])
-            except ValueError:
-                continue
-            if len(vec) != len(qvec):
-                continue
-            scored.append((row["key"], cosine(qvec, vec)))
-        scored.sort(key=lambda x: -x[1])
-        out = []
-        for key, score in scored[:limit]:
-            val = self.recall(key)
-            if val is not None:
-                out.append((key, val, round(score, 3)))
-        return out
+        with self._lock:
+            cur = self._conn.execute("SELECT v.key, v.embedding FROM vectors v JOIN facts f ON f.key = v.key")
+            scored = []
+            for row in cur.fetchall():
+                try:
+                    vec = _json.loads(row["embedding"])
+                except ValueError:
+                    continue
+                if len(vec) != len(qvec):
+                    continue
+                scored.append((row["key"], cosine(qvec, vec)))
+            scored.sort(key=lambda x: -x[1])
+            out = []
+            for key, score in scored[:limit]:
+                val = self.recall(key)
+                if val is not None:
+                    out.append((key, val, round(score, 3)))
+            return out
 
     # Scheduled jobs (monitor): run a query every N minutes
     def add_job(self, name: str, interval_minutes: int, query: str) -> int:
@@ -551,3 +560,28 @@ class MemoryStore:
             return None
         self.touch_api_key(key_hash)
         return key
+
+
+def _locked(method):
+    """Serialize a MemoryStore public method on its shared connection lock."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
+# Wrap every public method except the ones that make a (possibly remote)
+# embedder call: those lock only their DB sections themselves so a slow
+# embedding never blocks HTTP status/dashboard reads.
+_UNWRAPPED = {"remember", "reembed_all", "search_semantic", "relevant_context"}
+for _name, _member in list(MemoryStore.__dict__.items()):
+    if _name.startswith("_") or _name in _UNWRAPPED:
+        continue
+    if isinstance(_member, (staticmethod, classmethod)):
+        continue
+    if callable(_member):
+        setattr(MemoryStore, _name, _locked(_member))
+del _name, _member

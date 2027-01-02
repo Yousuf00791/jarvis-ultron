@@ -150,6 +150,14 @@ _MEDIA_VK = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2,
              "mute": 0xAD, "volume_up": 0xAF, "volume_down": 0xAE}
 
 
+def _temp_png(prefix: str) -> str:
+    """Unique temp path per call so concurrent screenshots never collide."""
+    import tempfile
+    import uuid
+
+    return os.path.join(tempfile.gettempdir(), f"{prefix}_{uuid.uuid4().hex[:12]}.png")
+
+
 def _default_media_key(key: str) -> None:
     if not sys.platform.startswith("win"):
         raise RuntimeError("media keys are Windows-only in this build")
@@ -298,9 +306,7 @@ def _vision_describe(ctx: ToolContext, b64: str, fallback_note: str) -> str:
 
 
 def describe_screen(ctx: ToolContext) -> str:
-    import tempfile
-
-    shot = os.path.join(tempfile.gettempdir(), "jarvis_screen.png")
+    shot = _temp_png("jarvis_screen")
     (ctx.screenshot_fn or _default_screenshot)(shot)
     return _vision_describe(ctx, _image_file_to_b64(shot), f"Screenshot saved to {shot}.")
 
@@ -450,7 +456,12 @@ def build_registry(ctx: ToolContext, mcp_clients=()) -> ToolRegistry:
     reg.register("clipboard_copy", "confirm",
                  lambda text: _clip_set(ctx, text) or "Copied to clipboard.", "Overwrite the system clipboard")
     reg.register("clipboard_get", "safe", lambda: (ctx.clipboard_get or _default_clipboard_get)(), "Read the system clipboard")
-    reg.register("media_key", "safe", lambda key: _media(ctx, key), "Press a media key: play, pause, next, prev, volup, voldown")
+    reg.register(
+        "media_key",
+        "safe",
+        lambda key: _media(ctx, key),
+        "Press a media key: play_pause, next, previous, stop, mute, volume_up, volume_down",
+    )
     reg.register("morning_brief", "safe", lambda: _morning_brief(ctx), "Assemble the morning briefing")
     reg.register("deep_research", "safe", lambda query: _research(ctx, query), "Run a multi-source research pass on a topic")
     reg.register("gmail_list", "safe", lambda: _gmail_list(ctx), "List recent Gmail messages")
@@ -565,9 +576,7 @@ class BrowserSession:
         return f"{page.title()}\n{page.inner_text('body')[:limit]}"
 
     def screenshot(self) -> str:
-        import tempfile
-
-        path = os.path.join(tempfile.gettempdir(), "jarvis_browser_session.png")
+        path = _temp_png("jarvis_browser_session")
         self._ensure().screenshot(path=path)
         return path
 
@@ -588,9 +597,7 @@ def _get_browser_session(ctx: ToolContext) -> BrowserSession:
 
 
 def _browser_screenshot(url: str, _factory=None) -> str:
-    import tempfile
-
-    path = os.path.join(tempfile.gettempdir(), "jarvis_browser.png")
+    path = _temp_png("jarvis_browser")
     with _playwright_page(_factory) as page:
         page.goto(url, timeout=30000)
         page.screenshot(path=path)
@@ -616,9 +623,7 @@ def _fmt_search(results: list[dict]) -> str:
 
 
 def _shot(ctx: ToolContext) -> str:
-    import tempfile
-
-    path = os.path.join(tempfile.gettempdir(), "jarvis_screen.png")
+    path = _temp_png("jarvis_screen")
     saved = (ctx.screenshot_fn or _default_screenshot)(path)
     return f"Screenshot saved to {saved}"
 
@@ -705,10 +710,8 @@ def _adb_devices(ctx: ToolContext) -> str:
 
 
 def _adb_screenshot(ctx: ToolContext) -> str:
-    import tempfile
-
     png = _adb(ctx).screencap_png()
-    path = os.path.join(tempfile.gettempdir(), "jarvis_android.png")
+    path = _temp_png("jarvis_android")
     with open(path, "wb") as f:
         f.write(png)
     return f"Android screenshot saved to {path} ({len(png)} bytes)."

@@ -55,7 +55,9 @@ class TelegramBot:
     def get_file_bytes(self, file_id: str) -> bytes:
         info = self._api("getFile", {"file_id": file_id})
         path = (info.get("result") or {}).get("file_path", "")
-        url = f"https://api.telegram.org/file/bot{self.token}/{path}"
+        if not path:
+            raise RuntimeError("telegram getFile returned no file_path")
+        url = f"{self.api_base}/file/bot{self.token}/{path}"
         with self._opener(url, timeout=60) as resp:
             return resp.read()
 
@@ -71,7 +73,9 @@ class TelegramBot:
             if self._converter is not None:
                 self._converter(src, dst)
             elif shutil.which("ffmpeg"):
-                subprocess.run(["ffmpeg", "-y", "-i", src, dst], capture_output=True, timeout=60)  # noqa: S603 - fixed argv
+                proc = subprocess.run(["ffmpeg", "-y", "-i", src, dst], capture_output=True, timeout=60)  # noqa: S603 - fixed argv
+                if proc.returncode != 0 or not os.path.exists(dst):
+                    raise RuntimeError("ffmpeg failed to convert voice note")
             else:
                 return self.stt.transcribe(src)
             return self.stt.transcribe(dst)
@@ -86,7 +90,16 @@ class TelegramBot:
         if not text and (msg.get("voice") or msg.get("audio")):
             was_voice = True
             file_id = (msg.get("voice") or msg.get("audio")).get("file_id", "")
-            text = self._voice_to_text(file_id) if file_id else ""
+            if file_id:
+                try:
+                    text = self._voice_to_text(file_id)
+                except Exception as e:
+                    import sys
+
+                    print(f"[telegram] voice transcription failed: {e}", file=sys.stderr)
+                    text = ""
+            else:
+                text = ""
         if not text:
             return None
         reply = self.assistant.handle(text, speak=False)
@@ -106,11 +119,33 @@ class TelegramBot:
         updates = data.get("result") or []
         for upd in updates:
             self.offset = int(upd.get("update_id", self.offset)) + 1
-            self.handle_update(upd)
+            try:
+                self.handle_update(upd)
+            except Exception as e:
+                import sys
+
+                print(f"[telegram] update failed: {e}", file=sys.stderr)
         return len(updates)
 
     def run_polling(self, max_cycles: int = 0) -> int:
+        import sys
+        import time
+
         cycles = 0
+        failures = 0
+        backoff = 1.0
         while max_cycles == 0 or cycles < max_cycles:
-            cycles += self.poll_cycle()
+            try:
+                cycles += self.poll_cycle()
+                failures = 0
+                backoff = 1.0
+            except KeyboardInterrupt:
+                raise
+            except Exception as e:
+                failures += 1
+                print(f"[telegram] poll failed: {e}", file=sys.stderr)
+                if max_cycles and failures >= max_cycles:
+                    raise
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 30.0)
         return cycles
