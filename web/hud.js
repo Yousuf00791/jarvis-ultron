@@ -2247,8 +2247,8 @@ function createToastContainer() {
   const c = document.createElement('div');
   c.id = 'toastContainer';
   c.className = 'toast-container';
-  c.setAttribute('aria-live', 'polite');
-  c.setAttribute('aria-atomic', 'true');
+  /* Toasts are announced once through #announce; a second live region here
+     would make screen readers read every toast twice. */
   c.addEventListener('click', e => {
     const btn = e.target && e.target.closest ? e.target.closest('.toast-dismiss') : null;
     if (btn && btn.parentElement) btn.parentElement.remove();
@@ -2972,7 +2972,7 @@ function rescheduleReminder(r, li) {
   const wrap = document.createElement('div');
   wrap.className = 'resched-wrap';
   wrap.innerHTML = `
-    <input type="datetime-local" class="resched-input" value="${String(r.due_at || '').replace(' ', 'T').slice(0, 16)}">
+    <input type="datetime-local" class="resched-input" value="${escapeHtml(String(r.due_at || '').replace(' ', 'T').slice(0, 16))}">
     <button type="button" class="resched-save">SET</button>
     <button type="button" class="resched-abort">CANCEL</button>
   `;

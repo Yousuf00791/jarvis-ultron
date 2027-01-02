@@ -5,7 +5,7 @@
 //                         backend surfaces as a real network error so the HUD
 //                         shows LINK LOST instead of stale cached telemetry.
 //   - navigations       : network-first, cached shell "/" as the offline fallback.
-//   - /static/* assets  : cache-first, refreshed from network on a miss/update.
+//   - /static/* assets  : cache-first with background refresh (stale-while-revalidate).
 //   - offline commands  : queued in IndexedDB and replayed when back online.
 const CACHE_NAME = 'jarvis-ultron-v2';
 const LEGACY_CACHES = ['jarvis-ultron-v1', 'jarvis-ultron-api-v1'];
@@ -16,6 +16,7 @@ const OFFLINE_URL = '/';
 const PRECACHE_URLS = [
   '/',
   '/static/app.css',
+  '/static/hud.js',
   '/static/manifest.json',
 ];
 
@@ -37,6 +38,20 @@ self.addEventListener('activate', (event) => {
           (LEGACY_CACHES.includes(key) || key.startsWith('jarvis-ultron')))
           .map((key) => caches.delete(key))
       ))
+      // Drop every non-precached /static/* entry left by older workers. The
+      // old cache-first strategy kept stale hud.js/app.css forever; install
+      // re-precaches the shell with cache:'reload', and everything else is
+      // refetched from the network on demand (then refreshed via SWR).
+      .then(() => caches.open(CACHE_NAME))
+      .then((cache) => cache.keys().then((requests) => Promise.all(
+        requests
+          .filter((request) => {
+            let path;
+            try { path = new URL(request.url).pathname; } catch (e) { return false; }
+            return path.startsWith('/static/') && !PRECACHE_URLS.includes(path);
+          })
+          .map((request) => cache.delete(request))
+      )))
       .then(() => self.clients.claim())
   );
 });
@@ -63,17 +78,24 @@ function handleNavigate(request) {
     )));
 }
 
-// Cache-first for static assets, with a network refresh and cache fill.
-function handleStatic(request) {
+// Cache-first for static assets with stale-while-revalidate: serve the cached
+// copy immediately, then refresh it from the network in the background so an
+// updated hud.js/app.css lands on the next load without a CACHE_NAME bump.
+function handleStatic(request, event) {
+  const refresh = fetch(request).then((response) => {
+    if (isCacheable(response)) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+    }
+    return response;
+  });
   return caches.match(request).then((cached) => {
-    if (cached) return cached;
-    return fetch(request).then((response) => {
-      if (isCacheable(response)) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
-      }
-      return response;
-    });
+    if (cached) {
+      const update = refresh.catch(() => {});
+      if (event && typeof event.waitUntil === 'function') event.waitUntil(update);
+      return cached;
+    }
+    return refresh;
   });
 }
 
@@ -93,7 +115,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/static/')) {
-    event.respondWith(handleStatic(request));
+    event.respondWith(handleStatic(request, event));
     return;
   }
   // Anything else same-origin: network first, cache as fallback.
